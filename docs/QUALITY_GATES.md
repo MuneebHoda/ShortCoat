@@ -50,5 +50,8 @@ regardless of percentages. Hosted coverage requires separate authorization.
 CODEOWNERS covers workflows/enforcement scripts, but a PR can propose changes to
 the checks judging it. Trusted-base validation, independent code-owner review and
 GitHub access restrictions are needed; repository scripts are not a tamper-proof
-security boundary. Branch protection is currently blocked and only the owner is
-an eligible reviewer. Documentation does not close those enforcement gaps.
+security boundary. Branch protection remains blocked. Separate user
+`tahanasim11` has verified write access and can independently review, but no
+approval has been received. Base CODEOWNERS is recognized and still names only
+PR author `MuneebHoda`; its proposed additional owner is pending merge.
+Documentation does not close those enforcement gaps.

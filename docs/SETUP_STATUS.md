@@ -19,16 +19,17 @@ The setup branch contains the user-approved revised handover documents, unchange
 | Read-only default Actions token | verified active | `default_workflow_permissions=read`; workflow approval permission false. |
 | PRs required on main | blocked | Protection API returned HTTP 403 requiring GitHub Pro for this private repository; branch readback `protected=false`. |
 | Required aggregate CI gate | blocked | Workflow is in the PR; selecting `required-ci` as a merge requirement requires supported branch protection. |
-| One independent approval and code-owner review | blocked | Only collaborator is owner/PR author `MuneebHoda`; an author cannot independently approve their own PR. Plan protection also unavailable. |
+| Independent human review | pending merge | Existing collaborator `tahanasim11` has verified write access and can review; no approval has been submitted. The owner-authored PR cannot be self-approved. |
+| Required code-owner review | blocked | Plan protection remains unavailable; the base branch currently names only the PR author as code owner. |
 | Stale approval dismissal and last-push approval | blocked | Included in attempted policy; GitHub rejected the protection request. |
 | Resolved review conversations | blocked | Included in attempted policy; same plan block. |
 | No force pushes, branch deletion, admin/agent bypass | blocked | Attempted `allow_force_pushes=false`, `allow_deletions=false`, `enforce_admins=true`; no rule became active. |
-| CODEOWNERS file | verified active | Exists on main with the verified admin username covering all files and sensitive paths. |
-| GitHub CODEOWNERS recognition/enforcement | blocked | Errors endpoint returned HTTP 404; recognition could not be verified. Do not equate file presence with enforcement. |
+| CODEOWNERS file and recognition | verified active | Exists on main, covers sensitive paths, and GitHub now returns `errors: []`. |
+| Additional code owner | pending merge | This PR adds existing write-access collaborator `tahanasim11`; the base branch policy governs this initial PR. |
 | CI workflow, issue forms, PR template, Dependabot | pending merge | Validated setup-branch files; default-branch activation awaits human merge. |
 | Private Project | blocked | Current token lacks project scope; no Project was created. |
 
-Official GitHub documentation describes [private branch-protection plan availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches). The repository was kept private; no paid plan or collaborator invitation was initiated.
+Official GitHub documentation describes [private branch-protection plan availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches). The repository was kept private; the bootstrap initiated no paid plan or collaborator invitation. A later readback detected the already-added reviewer account.
 
 The intended protection requires `required-ci` from the GitHub Actions app, strict up-to-date checks, one code-owner approval, stale-approval dismissal, last-push approval, resolved conversations, and admin enforcement, with force pushes and deletion disabled. Do not claim this policy is active until a future API readback confirms it.
 
@@ -41,7 +42,7 @@ Local checks passed: locked uv/npm installs, Ruff lint/format, mypy, 32 Python t
 ## Required human actions
 
 - Decide whether to upgrade to GitHub Pro separately, then apply and read back the intended main protection. Do not make the repository public to enable it.
-- Separately authorize another eligible human reviewer and code owner; the current owner-authored PR cannot receive independent approval from its author.
+- Have existing write-access collaborator `tahanasim11` independently review the draft when ready. No approval is claimed. Its CODEOWNERS entry becomes active after merge; the owner cannot approve their own PR.
 - For Project creation, run `gh auth refresh -h github.com -s project`. Create a private Project, verify visibility, and use Backlog, Ready, In progress, In review, Blocked, Done. Add [the initial backlog](INITIAL_BACKLOG.md); product issues remain unapproved.
 - Review the draft setup PR and resolve the governance limitations before relying on enforcement. Merging and deployment remain human decisions.
 

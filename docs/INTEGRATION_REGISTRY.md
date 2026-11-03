@@ -8,7 +8,7 @@ student content or credentials. Scaffold CI needs no vendor/production secrets.
 | --- | --- | --- |
 | GitHub repository / Issues | Source and work tracking | Private personal `MuneebHoda/ShortCoat`; no organization or invitations. |
 | GitHub Project | Private work tracking | Blocked by missing project token scope; not created. |
-| Branch protection / CODEOWNERS | Review policy | Protection blocked by current private plan. Owner file is on main, but API recognition is unverified; only the owner is a collaborator. |
+| Branch protection / CODEOWNERS | Review policy | Private-plan protection remains blocked. Base CODEOWNERS recognition is verified (`errors: []`); it names only `MuneebHoda`. Separate user `tahanasim11` has verified write access and can independently review; adding that account as code owner is pending merge. No approval has been received. |
 | GitHub Actions | Checks and aggregate status | Read-only default token and inability to approve PRs verified; no vendor secrets or deployment. |
 | Dependabot | Update PRs | One bot for supported uv, npm and Actions manifests; no auto-merge. Metadata exception never waives code/security checks. |
 | Ruff / mypy / pytest | Python checks | Locked workspace, synthetic fixtures, local coverage. |

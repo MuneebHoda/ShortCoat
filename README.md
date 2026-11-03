@@ -74,9 +74,9 @@ See the [initial backlog](docs/INITIAL_BACKLOG.md), [quality gates](docs/QUALITY
 
 ## Current enforcement limits
 
-GitHub verified this repository private under `MuneebHoda`. Squash-only merge, automatic merged-branch deletion, disabled auto-merge, and read-only Actions defaults are active. GitHub rejected private branch protection with an upgrade-to-Pro requirement. `main` is currently unprotected. CODEOWNERS is present on the base branch, but its recognition could not be verified and required review is not enforced.
+GitHub verified this repository private under `MuneebHoda`. Squash-only merge, automatic merged-branch deletion, disabled auto-merge, and read-only Actions defaults are active. GitHub rejected private branch protection with an upgrade-to-Pro requirement. `main` is currently unprotected. GitHub recognizes CODEOWNERS on the base branch without errors; required code-owner review is not enforced. The PR adds the verified write-access collaborator `tahanasim11` as a code owner, effective after merge.
 
-Only `MuneebHoda` is a collaborator, and that account authors the setup PR. It cannot independently approve its own PR. The owner must separately authorize reviewer access and, if desired, a suitable paid plan; no collaborator was invited or plan purchased.
+The setup PR is authored by `MuneebHoda`. A later access readback found `tahanasim11` with write permission, so another eligible reviewer account is now available. No review has been submitted. The base branch still names only the author as code owner, so the new code-owner entry takes effect after this PR is merged. The bootstrap did not invite anyone or purchase a plan.
 
 Project creation is blocked by missing token scope. An account owner can run `gh auth refresh -h github.com -s project`, then create a **private** Project with Backlog, Ready, In progress, In review, Blocked and Done. Until then, backlog labels and linked issues carry tracking status.
 
