@@ -1,0 +1,54 @@
+# Quality gates
+
+The bootstrap PR introduces these checks. Implementation, actual run results and
+GitHub enforcement are separate facts: consult the PR run and setup handover.
+A local pass or valid YAML does not prove a passing Actions run or active branch
+protection. Current private-plan restrictions prevent protection enforcement.
+
+| Bootstrap gate | Required behavior |
+| --- | --- |
+| Python | Frozen uv workspace install; Ruff lint/format; mypy; pytest with coverage. Missing manifests or failed tests fail. |
+| Client | Locked npm install; TypeScript, ESLint, Vitest coverage and production build. Missing manifests or tests fail. |
+| Secrets | Gitleaks history scan with redacted output. No credentials or real applicant content. |
+| Workflows | actionlint syntax/expression checks and zizmor security checks; verified full-SHA Action pins. |
+| Dependencies | Audit Python resolved by `uv.lock` and JavaScript in `client/package-lock.json`; unsupported formats must not silently skip. |
+| Governance | Required files, issue forms and PR metadata; relevant metadata changes rerun validation. |
+| Aggregate | Stable `required-ci` passes only when every required job succeeds; skipped, missing, cancelled or failed required jobs fail. |
+
+PR jobs use read-only token permissions, bounded runtimes and cancellation of
+superseded runs, with no vendor/production secrets. Do not use
+`continue-on-error`, manifest-existence skips, blanket security exclusions or
+privileged execution of untrusted PR code to obtain green CI.
+
+Dependabot may use a narrow metadata exception for the verified bot actor and
+permitted dependency paths. Build, test, audit, secret and workflow checks still
+apply. Human PRs retain issue, purpose, specification, tests, privacy, risk and
+contribution metadata.
+
+## Later feature gates
+
+These are requirements for future approved issues, not implemented scaffold
+coverage.
+
+| Feature | Required verification |
+| --- | --- |
+| Instruction packs | Exact schemas, stable hashes and no frontend/API disclosure. |
+| Selection / agent | Seeded draws; fake-clock phases, interruptions, caps, pauses and hard stops; control/output text guarded before speech. |
+| Auth / allowance / tickets | Failure, replay, expiry, concurrent-start, refund and authorization tests. |
+| CV / personal statements | Size/type/malformed input; prove no disk/database/log persistence; untrusted text remains data. |
+| Reports | Evidence and unsupported-fact checks, half-point/not-assessed rules and approved partial behavior; no persistence or match claims. |
+| Browser media | Playwright synthetic media, mic-only publication, local camera isolation, permissions, keyboard and captions. |
+| Deployment | Synthetic vendor/device tests, metadata-only observability, matching instruction versions, retention signoff and rollback; separate release authorization. |
+
+## Coverage and enforcement limits
+
+Collect Python and Vitest coverage now. No meaningful product threshold is
+claimed for a health endpoint and minimal client. Establish reviewed thresholds
+as substantive code develops. Privacy/prohibited-behavior tests remain mandatory
+regardless of percentages. Hosted coverage requires separate authorization.
+
+CODEOWNERS covers workflows/enforcement scripts, but a PR can propose changes to
+the checks judging it. Trusted-base validation, independent code-owner review and
+GitHub access restrictions are needed; repository scripts are not a tamper-proof
+security boundary. Branch protection is currently blocked and only the owner is
+an eligible reviewer. Documentation does not close those enforcement gaps.

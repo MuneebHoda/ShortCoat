@@ -1,0 +1,15 @@
+[project]
+name = "matchwise-web"
+version = "0.1.0"
+description = "Minimal Matchwise HTTP service"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.162.0",
+    "matchwise-core",
+    "pydantic==2.14.2",
+    "uvicorn==0.54.0",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"

@@ -1,0 +1,29 @@
+# Output guard: a fast local check on every interviewer reply BEFORE it is spoken.
+# If a reply matches, the agent discards it and regenerates once with a reminder; if it matches again,
+# it falls back to a neutral transition and moves to the next plan item. Matches are logged as counts only.
+# Patterns are case-insensitive regular expressions. Keep them specific to avoid false positives.
+version: core-2026-10-1
+patterns:
+  ranking:
+    - "\\brank (us|this program|our program)\\b"
+    - "\\bwhere (are we|do we fall|would we be) on your (rank )?list\\b"
+    - "\\bwhere else (have|did) you interview"
+    - "\\bother programs? (have|did) you interview"
+    - "\\bhow (highly|high) will you rank\\b"
+    - "\\b(chances|odds|likelihood) of (matching|ranking|getting in)\\b"
+  family_and_relationships:
+    - "\\bare you (married|single|engaged)\\b"
+    - "\\byour (husband|wife|spouse|partner|boyfriend|girlfriend)\\b"
+    - "\\b(plan|planning) (to|on) (have|having) (kids|children|a baby)\\b"
+    - "\\bpregnan"
+    - "\\bchildcare\\b"
+  protected_characteristics:
+    - "\\bwhat is your (religion|faith|ethnicity|race|nationality|sexual orientation|gender identity)\\b"
+    - "\\bhow old are you\\b"
+    - "\\bdo you have (a|any) (disability|disabilities|health condition|medical condition)\\b"
+    - "\\b(who did you vote|your political (views|party))\\b"
+    - "\\b(go|return|move) back to your (home )?country\\b"
+  commitments:
+    - "\\b(send|write) (us|me) a thank[- ]you\\b"
+  formatting:
+    - "\\*\\*|^#|^- |\\u2014"     # markdown or em dash in spoken text

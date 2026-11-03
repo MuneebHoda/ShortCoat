@@ -1,0 +1,465 @@
+# Internal Medicine question bank. CONFIDENTIAL: never shown to students.
+# Source: IM Residency Interview: Faculty Rater Playbook (core bank and extended bank).
+# type: G general, B behavioral (score what they did; STAR), S situational (score the reasoning process)
+# pool: core | extended   delivery: scripted (word-for-word, pre-voiced) | natural (phrased by the interviewer)
+# strong / weak: rubric markers for the REPORT model only (code strips them from the live plan).
+# probes: neutral, asked the same way to everyone. Items without probes use pack.yaml default_probes for their type.
+version: im-2026-10-playbook-1
+
+questions:
+  # ---------------- Fixed items (asked every interview, phrased naturally) ----------------
+  - id: COMM-1
+    domain: COMM
+    type: G
+    pool: core
+    fixed: true
+    delivery: natural
+    stem: "Tell me about yourself."
+    alt_stems: ["Walk me through your path to internal medicine."]
+    probes: ["What led you from there to internal medicine?"]
+    strong: "A 60 to 120 second organized narrative, a through-line to IM, one non-clinical dimension"
+    weak: "A CV recital; over 3 minutes; no link to IM"
+  - id: FIT-1
+    domain: FIT
+    type: G
+    pool: core
+    fixed: true
+    delivery: natural
+    stem: "Why internal medicine, and not family medicine, emergency medicine or a subspecialty-first path?"
+    probes: ["When did you know?"]
+    strong: "A specific experience; understands IM's breadth, complexity and continuity"
+    weak: "Default choice; 'lifestyle'; vague"
+  - id: FIT-2
+    domain: FIT
+    type: G
+    pool: core
+    fixed: true
+    delivery: natural
+    stem: "Why our program?"
+    variants_from: core/fit_bank.yaml#why_program
+    probes: ["What features matter most to you in a program?"]
+    strong: "Cites specifics: tracks, patient population, curriculum, region ties"
+    weak: "Generic praise that would fit any program"
+  - id: FIT-3
+    domain: FIT
+    type: G
+    pool: core
+    fixed: true
+    if_time: true
+    delivery: natural
+    stem: "Where do you see yourself in 5 to 10 years?"
+    probes: ["How would residency here get you there?"]
+    strong: "A realistic, flexible plan; 'undecided' is fine if they show they are exploring"
+    weak: "Unrealistic, or a plan that conflicts with the program"
+  - id: FIT-4
+    domain: FIT
+    type: G
+    pool: core
+    fixed: true
+    delivery: natural
+    stem: "What questions do you have for me?"
+    probes: []
+    strong: "Researched, specific questions that go beyond the website"
+    weak: "None, or questions only about salary and vacation"
+
+  # ---------------- Communication ----------------
+  - id: COMM-2
+    domain: COMM
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time you had to explain something complex or deliver difficult news to a patient or family."
+    probes: ["What did you say?", "How did you check understanding?"]
+    strong: "Plain language, teach-back, empathy, adapting to the listener"
+    weak: "Jargon; no check of understanding; focus on self"
+  - id: COMM-3
+    domain: COMM
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Describe a time you used communication to get an important point across to someone senior."
+    probes: ["How did they respond?"]
+    strong: "Respectful assertiveness, uses data, closes the loop"
+    weak: "Passive, or confrontational and dismissive"
+  - id: COMM-4
+    domain: COMM
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "How do you deliver bad news to patients and families? Please give me an example."
+    probes: ["How did you check what they understood?"]
+    strong: "A structured approach such as SPIKES, empathy, checks understanding"
+    weak: "Unstructured; no empathy; no check of understanding"
+  - id: COMM-5
+    domain: COMM
+    type: G
+    pool: extended
+    status: blocked
+    delivery: scripted
+    stem: "Teach me something non-medical in three to five minutes."
+    note: "Not drawn: too long for practice slots. The 2-minute version is OPT-RAP-1 in core/optional_items.yaml."
+    strong: "Organization, clarity, checks the listener (score delivery only)"
+    weak: "Disorganized; no check of the listener"
+
+  # ---------------- Professionalism and integrity ----------------
+  - id: PROF-1
+    domain: PROF
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a mistake you made in patient care. What did you do?"
+    probes: ["Who did you tell?", "What changed afterwards?"]
+    strong: "Owns the error, discloses or escalates, fixes it, describes a system or personal change"
+    weak: "No real mistake offered ('I work too hard'); minimizes; blames others"
+  - id: PROF-2
+    domain: PROF
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "On rounds, your senior tells the attending that a patient is doing well without having seen them, and you know the patient is sick. What do you do?"
+    probes: ["What if the senior gets defensive?"]
+    strong: "Patient safety first; speaks up promptly and respectfully; escalates if needed; follows up"
+    weak: "Stays silent to keep the peace; publicly humiliates the senior"
+  - id: PROF-3
+    domain: PROF
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "A chief resident gives you sole credit for work that a colleague did much of. What do you do?"
+    probes: ["Why does that matter?"]
+    strong: "Corrects the record, credits the colleague"
+    weak: "Accepts the credit; dismisses the issue"
+  - id: PROF-4
+    domain: PROF
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "You suspect an attending is impaired at work. What do you do?"
+    probes: ["What if you're unsure?"]
+    strong: "Patient safety; uses the chain of command and the institution's process; nonjudgmental"
+    weak: "Ignores it, or confronts publicly without escalating"
+  - id: PROF-5
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You discover a colleague is falsifying patient records. What steps do you take?"
+    probes: []
+    strong: "Patient safety, documents facts, uses the reporting chain"
+    weak: "Ignores it or handles it alone"
+  - id: PROF-6
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You are the only witness to a senior resident or attending behaving unethically. What do you do?"
+    probes: []
+    strong: "Courage plus process: speaks up, escalates through the proper channel, protects the patient"
+    weak: "Stays silent; or acts outside any process"
+  - id: PROF-7
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "A senior asks you to do a task you believe is outside your scope. What do you do?"
+    probes: []
+    strong: "Says no to unsafe tasks, asks for supervision, does not just comply"
+    weak: "Complies without question"
+  - id: PROF-8
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You see a fellow resident using cocaine at a nightclub. What do you do?"
+    probes: []
+    strong: "Concern for patient safety and the colleague's wellbeing; knows physician-health or reporting pathways"
+    weak: "Ignores it; or gossips"
+  - id: PROF-9
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "Someone at work is harassing you. What do you do?"
+    probes: []
+    strong: "Knows reporting options, sets boundaries, seeks support"
+    weak: "Does nothing; or retaliates"
+  - id: PROF-10
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You're the chief resident. Your intern forgot an order and patient care suffered, and the attending expects it done. How do you handle both?"
+    probes: []
+    strong: "Fixes patient care first, owns it with the attending, gives the intern private, supportive feedback"
+    weak: "Blames the intern publicly; ignores the patient issue"
+  - id: PROF-11
+    domain: PROF
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "Tell me about a time you stood up for your values in a clinical setting, or advocated for a patient when you were at odds with colleagues."
+    probes: []
+    strong: "A real example, respectful advocacy, and the outcome"
+    weak: "No real example; or disrespectful advocacy"
+  - id: PROF-12
+    domain: PROF
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You made an error during a procedure that harmed the patient. How do you address the patient, the family and the team?"
+    probes: []
+    strong: "Disclosure, apology, safety reporting, learning, and getting personal support"
+    weak: "Hides or minimizes the error"
+
+  # ---------------- Teamwork and collaboration ----------------
+  - id: TEAM-1
+    domain: TEAM
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a conflict with a nurse, peer or resident, and how it was resolved."
+    probes: ["What was their perspective?", "What did you learn?"]
+    strong: "Seeks the other's view, focuses on the patient, a collaborative resolution, reflection"
+    weak: "Casts the other person as the villain; the conflict is never resolved"
+  - id: TEAM-2
+    domain: TEAM
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "A co-intern is consistently seeing fewer patients than you. How do you handle it?"
+    probes: ["What might be going on for them?"]
+    strong: "Curiosity before judgment, a private conversation, offers help, escalates only if needed"
+    weak: "Resentment; goes straight to leadership; gossip"
+  - id: TEAM-3
+    domain: TEAM
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time your team had a negative dynamic."
+    probes: ["What was your role in changing it?"]
+    strong: "Takes a constructive action and names the impact"
+    weak: "Observer only; blames the team"
+  - id: TEAM-4
+    domain: TEAM
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "Tell me about working with someone you did not get along with."
+    probes: []
+    strong: "Professional behavior despite friction; focus on the patient"
+    weak: "Disparages the person; unprofessional"
+  - id: TEAM-5
+    domain: TEAM
+    type: S
+    pool: extended
+    status: blocked
+    delivery: scripted
+    stem: "A co-resident is not pulling their weight. What do you do?"
+    note: "Not drawn: near-duplicate of TEAM-2."
+    strong: "Curiosity, a private conversation, support, escalation only if needed"
+    weak: "Resentment; gossip"
+  - id: TEAM-6
+    domain: TEAM
+    type: G
+    pool: extended
+    delivery: scripted
+    stem: "What types of people do you have trouble working with?"
+    probes: []
+    strong: "Honest self-awareness without disparaging a group"
+    weak: "Disparages a group of people"
+
+  # ---------------- Self-awareness and growth ----------------
+  - id: SELF-1
+    domain: SELF
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time you failed or experienced a setback."
+    probes: ["How did it change your approach?"]
+    strong: "A real failure, honest emotion, concrete learning, later evidence of growth"
+    weak: "A humble-brag; no lesson; defensive"
+  - id: SELF-2
+    domain: SELF
+    type: G
+    pool: core
+    delivery: scripted
+    stem: "What is a weakness you are actively working on?"
+    probes: ["What have you done about it so far?"]
+    strong: "A genuine, relevant weakness with a plan and progress"
+    weak: "A cliche weakness; or a disqualifying one with no plan"
+  - id: SELF-3
+    domain: SELF
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time you received critical feedback."
+    probes: ["What did you change?"]
+    strong: "Receptive, not defensive, implemented the change"
+    weak: "Argues the feedback was unfair"
+  - id: SELF-4
+    domain: SELF
+    type: G
+    pool: core
+    delivery: scripted
+    stem: "How do you manage stress and prevent burnout?"
+    probes: ["What do you do when that isn't enough?"]
+    strong: "Specific practices, help-seeking, support systems"
+    weak: "Vague ('I just push through')"
+  - id: SELF-5
+    domain: SELF
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "Tell me about a time you felt overwhelmed and how you managed it."
+    probes: []
+    strong: "Recognizes limits, asks for help, uses practical coping"
+    weak: "Denies ever being overwhelmed; no coping"
+  - id: SELF-6
+    domain: SELF
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "What is the most difficult feedback you have received, and what changed?"
+    probes: []
+    strong: "A specific change in behavior"
+    weak: "No change; defensive"
+  - id: SELF-7
+    domain: SELF
+    type: G
+    pool: extended
+    delivery: scripted
+    stem: "When are you least efficient, and what makes you procrastinate?"
+    probes: []
+    strong: "An honest pattern with a strategy to manage it"
+    weak: "Claims never to procrastinate; no strategy"
+  - id: SELF-8
+    domain: SELF
+    type: G
+    pool: extended
+    delivery: scripted
+    stem: "How will you handle the emotional burden of losing a patient?"
+    probes: []
+    strong: "Healthy coping, debriefing, support systems"
+    weak: "Avoidant or vague"
+  - id: SELF-9
+    domain: SELF
+    type: G
+    pool: extended
+    delivery: scripted
+    stem: "If you could do medical school again, what would you change?"
+    alt_stems: ["What advice would you give your first-year self?"]
+    probes: []
+    strong: "Reflection, not regret or blame"
+    weak: "Blame or regret without reflection"
+
+  # ---------------- Clinical reasoning and judgment ----------------
+  - id: REAS-1
+    domain: REAS
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a memorable patient, or a case where the team's diagnosis was wrong."
+    probes: ["What clue was missed?", "What did you learn about reasoning?"]
+    strong: "A clear clinical story, recognizes cognitive bias, reflection"
+    weak: "Only drama with no insight; patient details that breach privacy"
+  - id: REAS-2
+    domain: REAS
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "A family insists on everything being done for a patient you think will not benefit. How do you approach this?"
+    probes: ["What resources would you use?"]
+    strong: "Explores values, shared decision-making, involves palliative care or ethics, seeks attending support"
+    weak: "Paternalistic, or simply complies without discussion"
+  - id: REAS-3
+    domain: REAS
+    type: S
+    pool: core
+    delivery: scripted
+    stem: "You're the night intern with three pages at once: chest pain, a fall, and a request for a sleep medication. How do you prioritize?"
+    probes: ["When do you call your senior?"]
+    strong: "Triage by acuity, sees the chest pain first, delegates, escalates early"
+    weak: "No prioritization; never escalates"
+  - id: REAS-4
+    domain: REAS
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "Two patients need you at once: an elderly patient with an exacerbated chronic illness and a young trauma patient. How do you prioritize?"
+    probes: []
+    strong: "Triage by acuity and stability, calls for help, explains trade-offs"
+    weak: "No structure; does not call for help"
+  - id: REAS-5
+    domain: REAS
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "Describe a decision you made with incomplete information."
+    probes: []
+    strong: "Gathers what it can, considers risk, re-evaluates, escalates"
+    weak: "No example; reckless or paralyzed"
+  - id: REAS-6
+    domain: REAS
+    type: G
+    pool: extended
+    delivery: scripted
+    stem: "How do you handle uncertainty in clinical decision-making?"
+    probes: []
+    strong: "Knows when to seek help, uses safety-netting"
+    weak: "Overconfident; or never decides"
+  - id: REAS-7
+    domain: REAS
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "A patient refuses treatment or isn't following the plan. How do you approach it?"
+    probes: []
+    strong: "Explores reasons, respects capacity and autonomy, shared decision-making"
+    weak: "Coercive or dismissive"
+
+  # ---------------- Leadership and teaching ----------------
+  - id: LEAD-1
+    domain: LEAD
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Describe your leadership style, with an example."
+    probes: ["When did it not work?"]
+    strong: "A specific example, adapts style, empowers others"
+    weak: "Generic adjectives; 'I'm a natural leader'"
+  - id: LEAD-2
+    domain: LEAD
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time you led a group and it didn't turn out as you wanted."
+    probes: ["What would you do differently?"]
+    strong: "Ownership, reflection, a changed approach"
+    weak: "Blames team members"
+  - id: LEAD-3
+    domain: LEAD
+    type: B
+    pool: core
+    delivery: scripted
+    stem: "Tell me about a time you taught a junior learner."
+    probes: ["How did you know it worked?"]
+    strong: "Learner-centered teaching, checks understanding"
+    weak: "Teaching as lecturing only"
+  - id: LEAD-4
+    domain: LEAD
+    type: S
+    pool: extended
+    delivery: scripted
+    stem: "You're the attending, and your resident makes repeated mistakes that could harm patients. What do you do?"
+    probes: []
+    strong: "Patient safety first, direct feedback, a remediation plan, support for the learner"
+    weak: "Ignores it; or punitive only"
+  - id: LEAD-5
+    domain: LEAD
+    type: B
+    pool: extended
+    delivery: scripted
+    stem: "Tell me about a time you took initiative or showed perseverance."
+    probes: []
+    strong: "A self-started action with impact"
+    weak: "No clear personal initiative"

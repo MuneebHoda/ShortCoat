@@ -1,0 +1,10 @@
+[project]
+name = "matchwise-agent"
+version = "0.1.0"
+description = "Reserved Matchwise agent package; no vendor integration"
+requires-python = ">=3.12,<3.13"
+dependencies = ["matchwise-core"]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"

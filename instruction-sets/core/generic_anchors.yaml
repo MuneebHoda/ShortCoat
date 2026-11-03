@@ -1,0 +1,29 @@
+# Generic anchors: apply to every domain and every item. Half-points allowed (for example 3.5).
+# Source: IM Faculty Rater Playbook, "Scoring rubric".
+scale: { min: 1, max: 5, step: 0.5, best: 5 }
+anchors:
+  "5":
+    label: Outstanding
+    evidence: >-
+      A specific, real example with clear personal action, a measurable outcome and mature
+      reflection; exceeds what is expected of an intern; a rater would advocate strongly.
+  "4":
+    label: Strong
+    evidence: >-
+      A specific example with clear action and outcome; good reflection; minor gaps
+      (for example, the result is vague).
+  "3":
+    label: Acceptable
+    evidence: >-
+      Answers the question but stays general or hypothetical when a real example was asked
+      for, or the reflection is limited; expected intern level.
+  "2":
+    label: Weak
+    evidence: >-
+      Vague, unstructured or off-topic; little insight; needs heavy prompting; minor concerns.
+  "1":
+    label: Concerning
+    evidence: >-
+      No relevant example, or the answer reveals a problem: blaming others, dishonesty,
+      disrespect, unsafe judgment.
+not_assessed: NOT_ASSESSED   # use when a domain was not tested; never infer a score

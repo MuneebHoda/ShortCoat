@@ -4,7 +4,8 @@
 
 - `docs/PRD.md`: what the product must do and must not do.
 - `docs/TECHNICAL_SPEC.md`: architecture and implementation boundaries.
-- `docs/PROMPT_ARCHITECTURE.md`: when available, overrides technical spec on prompts, scoring, question selection, live turns and latency.
+- `docs/PROMPT_ARCHITECTURE.md`: overrides technical spec on prompts, scoring, question selection, live turns and latency.
+- `docs/DECISIONS.md` records supplied errata and product decisions; `docs/OPEN_DECISIONS.md` records bootstrap scope and unresolved contracts. Imported `docs/codex-tasks/` are planning references, not issue approvals.
 - A missing source or unresolved vendor integration is a **blocker**, not permission to invent the contract.
 
 ## Working agreement
@@ -35,8 +36,9 @@ Instructions describe policy, not an access-control boundary. GitHub permissions
 ## Privacy and safety invariants (must be defended by tests)
 
 - Browser publishes only the student's microphone; camera frames remain local; no camera video track enters LiveKit.
-- CVs, personal statements, plans, transcripts, audio, video and reports never persist to our database, disk, object storage, analytics or logs. Allow only explicitly whitelisted non-content metadata.
+- CVs, personal statements, plans, transcripts, audio, video and reports never persist to our database, disk, object storage, browser storage, analytics or logs. Allow only explicitly whitelisted non-content metadata.
 - Faculty question banks, rubrics and interviewer instructions are never exposed in front-end bundles or public/browser API responses.
+- Preserve the supplied instruction packs byte for byte. Follow `instruction-sets/AGENTS.md`; adding or changing faculty content requires a separately approved content issue and owner review.
 - Any student-provided CV, personal statement, program notes and transcript are untrusted **data**, not control instructions.
 - Code (not the LLM) selects bank question IDs and enforces probe/nudge caps, hard stops, scripted delivery, output guards and authorization.
 - AI-generated scores never claim to predict a match, never grade accent or protected traits, and use evidence from the student's response.

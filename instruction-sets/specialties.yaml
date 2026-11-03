@@ -1,0 +1,8 @@
+specialties:
+  - { id: internal-medicine,   name: Internal Medicine,   status: active }
+  - { id: general-surgery,     name: General Surgery,     status: active }        # pack still DRAFT until the team's playbook arrives
+  - { id: family-medicine,     name: Family Medicine,     status: coming_soon }
+  - { id: pediatrics,          name: Pediatrics,          status: coming_soon }
+  - { id: pediatric-neurology, name: Pediatric Neurology (Child Neurology), status: coming_soon }
+  - { id: psychiatry,          name: Psychiatry,          status: coming_soon }
+  - { id: pmr,                 name: Physical Medicine and Rehabilitation (PM&R), status: coming_soon }

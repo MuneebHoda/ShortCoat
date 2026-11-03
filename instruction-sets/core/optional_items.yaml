@@ -1,0 +1,47 @@
+# Optional items. At most ONE optional item per interview, drawn as part of the 9 random items.
+# Source: IM Faculty Rater Playbook (curveball, hidden-information, perspective, healthcare-system sections).
+# delivery: scripted = played word-for-word from pre-voiced audio.
+version: core-2026-10-1
+selection:
+  max_per_interview: 1
+  probability_included: 0.5        # PROPOSED: chance the 9th slot is an optional item instead of a bank item
+  category_weights: { rapport: 0.4, hidden_information: 0.3, perspective: 0.15, healthcare_system: 0.15 }   # PROPOSED
+
+items:
+  # Rapport / curveball: unscored, or COMM delivery only
+  - { id: OPT-RAP-1, category: rapport, scored_as: [COMM_DELIVERY], delivery: scripted, stem: "Teach me something non-medical in about two minutes." }
+  - { id: OPT-RAP-2, category: rapport, scored_as: [], delivery: scripted, stem: "Tell me something that isn't on your application." }
+  - { id: OPT-RAP-3, category: rapport, scored_as: [], delivery: scripted, stem: "What's the last non-medical book you read?" }
+  - { id: OPT-RAP-4, category: rapport, scored_as: [], delivery: scripted, stem: "Describe your ideal day off." }
+  - { id: OPT-RAP-5, category: rapport, scored_as: [], delivery: scripted, stem: "If you could design a new rotation, what would it be?" }
+  - { id: OPT-RAP-6, category: rapport, scored_as: [], delivery: scripted, stem: "If you could invite three people to dinner, who would they be?" }
+
+  # Hidden information: SELF or COMM
+  - { id: OPT-HID-1, category: hidden_information, scored_as: [SELF, COMM], delivery: scripted, stem: "What would surprise people to learn about you?" }
+  - { id: OPT-HID-2, category: hidden_information, scored_as: [SELF], delivery: scripted, stem: "How would someone close to you describe your biggest flaw?" }
+  - { id: OPT-HID-3, category: hidden_information, scored_as: [SELF, PROF], delivery: scripted, stem: "Tell me about a decision that was unpopular but that you believed was right." }
+  - { id: OPT-HID-4, category: hidden_information, scored_as: [SELF], delivery: scripted, stem: "When was the last time you admitted you were wrong?" }
+  - { id: OPT-HID-5, category: hidden_information, scored_as: [SELF], delivery: scripted, stem: "Tell me about a success that got no recognition." }
+  - { id: OPT-HID-6, category: hidden_information, scored_as: [SELF, COMM], delivery: scripted, stem: "What is a common misconception people have about you when they first meet you?" }
+  - { id: OPT-HID-7, category: hidden_information, scored_as: [COMM, TEAM], delivery: scripted, stem: "How do you build trust with someone you have just met?" }
+
+  # Perspective: score reasoning only
+  - { id: OPT-PER-1, category: perspective, scored_as: [REAS], delivery: scripted, stem: "What physician characteristics do you admire most, and which the least?" }
+  - { id: OPT-PER-2, category: perspective, scored_as: [REAS], delivery: scripted, stem: "How will medicine change in the next 10 to 20 years, and how will your role change?" }
+  - { id: OPT-PER-3, category: perspective, scored_as: [REAS], delivery: scripted, stem: "What do you think programs should look for in their applicants?" }
+  - { id: OPT-PER-4, category: perspective, scored_as: [SELF], delivery: scripted, stem: "What has been your biggest disappointment in medicine so far?" }
+  - { id: OPT-PER-5, category: perspective, scored_as: [COMM], delivery: scripted, stem: "What does a patient want from a physician?" }
+  - { id: OPT-PER-6, category: perspective, scored_as: [REAS, LEAD], delivery: scripted, stem: "If you were the hospital's chief administrator, what three changes would you make?" }
+  - { id: OPT-PER-7, category: perspective, scored_as: [SELF], delivery: scripted, stem: "Is there a lesson you learned from the pandemic?" }
+
+  # Healthcare system: awareness and reasoning only, never the position taken
+  - { id: OPT-HCS-1, category: healthcare_system, scored_as: [COMM, REAS], delivery: scripted, stem: "Can you explain the differences between private insurance, Medicare and Medicaid?" }
+  - { id: OPT-HCS-2, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What challenges do uninsured or underinsured patients face?" }
+  - { id: OPT-HCS-3, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What is value-based care, and how does it differ from fee-for-service?" }
+  - { id: OPT-HCS-4, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What can physicians do to control costs without compromising care?" }
+  - { id: OPT-HCS-5, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What are the most pressing public health challenges in the U.S., and how would you address health disparities?" }
+  - { id: OPT-HCS-6, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What challenges do immigrants face in accessing care?" }
+  - { id: OPT-HCS-7, category: healthcare_system, scored_as: [REAS], delivery: scripted, stem: "What are the benefits and burdens of the electronic health record, and where do AI or telemedicine raise ethical issues?" }
+  - { id: OPT-HCS-8, category: healthcare_system, scored_as: [TEAM], delivery: scripted, stem: "How do nurse practitioners, physician assistants and other team members fit into team-based care?" }
+  - { id: OPT-HCS-9, category: healthcare_system, scored_as: [SELF], delivery: scripted, stem: "How will you handle the possibility of being sued?" }
+  - { id: OPT-HCS-10, category: healthcare_system, scored_as: [REAS], delivery: scripted, status: blocked, stem: "Is healthcare a right or a privilege?", note: "Marked as a guardrail conflict in the playbook (policy opinion). Never drawn." }

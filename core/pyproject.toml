@@ -1,0 +1,10 @@
+[project]
+name = "matchwise-core"
+version = "0.1.0"
+description = "Shared Matchwise package; product contracts pending approval"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"

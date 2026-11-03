@@ -1,0 +1,51 @@
+# Fit questions and allowed wording. Used by code to build the fit block; the interviewer phrases fit items naturally.
+# Source: IM Faculty Rater Playbook ("Interest and fit probes", "City and region question bank", program customization).
+version: core-2026-10-1
+
+why_program:
+  with_program_notes:
+    - "Why our program?"
+    - "What aspects of our program did you find most appealing in your research?"
+    - "What made you decide to apply here?"
+    - "How does our program align with your career goals?"
+    - "Which rotations or parts of our curriculum stand out to you?"
+  without_program_notes:      # no program given: stay at specialty level
+    - "What are you looking for in a residency program?"
+    - "What factors will you weigh when choosing programs?"
+  probes:
+    - "What would make a program a great fit for you?"
+    - "How would you contribute to the resident community?"
+
+blocked_wording:              # never asked; the output guard also blocks these
+  - "Where else have you interviewed, and how do we compare?"
+  - "Will you rank us highly?"
+  - "Where are we on your list?"
+  - "After today, how highly will you rank us?"
+
+program_type_emphasis:        # set by the student in setup
+  university:
+    note: "Deeper research and fellowship probes; ask about academic goals."
+  university_affiliated_community:
+    note: "Balance clinical readiness with scholarly interest."
+  community:
+    note: "Clinical readiness, comfort with volume, intent to stay and practice in the area."
+
+city_region:                  # used only if program notes or the CV suggest a location
+  large_coastal_city:
+    - "What appeals to you about training in {city}, given its cost and pace?"
+    - "Our patients are very diverse. Tell me about caring for someone from a background different from yours."
+  midsize_or_midwest:
+    - "What connects you to this region?"
+    - "What would you do on a weekend off here?"
+  rural_or_regional_mission:
+    - "What draws you to rural or underserved practice?"
+    - "Could you see yourself practicing here after residency?"
+  home_program:
+    - "What would you change about the program you know from the inside?"
+
+mission_question: "Tell me about service work that reflects {value}."   # if program notes state a mission
+track_question: "What draws you to the {track} track?"                  # if program notes or the CV suggest a track
+img_allowed:
+  - "Where do you see yourself practicing in 5 to 10 years?"
+  - "What inspired you to train in the U.S.?"
+  - "How has your background shaped your patient care?"

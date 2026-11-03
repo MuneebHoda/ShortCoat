@@ -23,3 +23,6 @@ test-results/
 .codex/
 .claude/
 tmp/
+
+# Original extracted handover retained locally; authoritative copies are above.
+/matchwise/
