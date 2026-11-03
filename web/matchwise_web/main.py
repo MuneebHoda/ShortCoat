@@ -1,17 +1,55 @@
-"""The scaffold exposes only a content-free health check."""
+"""Validate private startup configuration and expose only reviewed public metadata."""
 
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instruction_sets
 from pydantic import BaseModel
 
-app = FastAPI(title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None)
+from .config import WebSettings
+from .public_config import PublicConfig, build_public_config
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-@app.get("/api/health")
-def health() -> HealthResponse:
-    return HealthResponse()
+def create_app(
+    *, environ: Mapping[str, str] | None = None, instruction_root: Path | None = None
+) -> FastAPI:
+    """Create the ASGI app; validate on startup without reading secret files."""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        settings = WebSettings.from_environment(environ)
+        instructions = load_instruction_sets(
+            instruction_root if instruction_root is not None else Path("instruction-sets"),
+            enabled_specialties=DEVELOPMENT_SPECIALTIES,
+        )
+        application.state.settings = settings
+        application.state.instructions = instructions
+        application.state.public_config = build_public_config(
+            settings, instructions.public_specialties
+        )
+        yield
+
+    application = FastAPI(
+        title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+    )
+
+    @application.get("/api/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse()
+
+    @application.get("/api/config", response_model=PublicConfig)
+    def public_config(request: Request) -> PublicConfig:
+        value: PublicConfig = request.app.state.public_config
+        return value
+
+    return application
+
+
+app = create_app()
