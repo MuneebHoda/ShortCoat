@@ -8,17 +8,25 @@ student content or credentials. Scaffold CI needs no vendor/production secrets.
 | --- | --- | --- |
 | GitHub repository / Issues | Source and work tracking | Private personal `MuneebHoda/ShortCoat`; no organization or invitations. |
 | GitHub Project | Private work tracking | Blocked by missing project token scope; not created. |
-| Branch protection / CODEOWNERS | Review policy | Private-plan protection remains blocked. Base CODEOWNERS recognition is verified (`errors: []`); it names only `MuneebHoda`. Separate user `tahanasim11` has verified write access and can independently review; adding that account as code owner is pending merge. No approval has been received. |
+| Branch protection / CODEOWNERS | Review policy | The repository remains private on its current plan, without branch-protection enforcement. Main now contains verified owners `MuneebHoda` and `tahanasim11` after PR #13 was merged. Human scope/review/merge decisions remain required by policy. |
 | GitHub Actions | Checks and aggregate status | Read-only default token and inability to approve PRs verified; no vendor secrets or deployment. |
-| Dependabot | Update PRs | One bot for supported uv, npm and Actions manifests; no auto-merge. Metadata exception never waives code/security checks. |
+| Dependabot | Update PRs | Active on main after PR #13 merged. One bot for supported uv, npm and Actions manifests; no auto-merge. Metadata exception never waives code/security checks. |
 | Ruff / mypy / pytest | Python checks | Locked workspace, synthetic fixtures, local coverage. |
 | TypeScript / ESLint / Vitest / Vite | Client checks | npm lockfile and local coverage. |
 | Gitleaks / actionlint / zizmor | Secret and workflow checks | Local/CI tools with reviewed versions and upstream-verified artifacts. |
 | Python / npm vulnerability audits | Dependency advisories | Dependency metadata sent to advisory services; no source or applicant content. Use actual lockfiles. |
+| CodeRabbit (observed) | Advisory PR check and generated summary | On November 3, 2026, PR #13 has a successful `CodeRabbit` check from App `coderabbitai` and generated description content. This differs from the original out-of-scope documentation. This follow-up preserves the integration and does not change or independently verify its installation permissions. It is not human approval. |
+
+The owner has chosen the current private plan with automatic CI and human issue
+approval, scope review and merge decisions. Branch protection is not enforced;
+upgrading the plan is not a prerequisite. Issue labels are tracking metadata,
+not independent authorization. No integration settings are changed by this
+follow-up.
 
 ## Optional integration backlog
 
-These are options, not installed repository integrations. A separate approved
+These entries are optional proposals, distinct from the CodeRabbit activity
+observed above. A separate approved
 issue must name the owner, transmitted data, permissions, retention, costs and
 removal procedure before connection.
 
@@ -34,4 +42,5 @@ removal procedure before connection.
 | LiveKit | Agent/media transport | Separate dev/prod projects, verified grants/recording controls and approved synthetic credentials. |
 | Soniox / Boston Health AI / LLMs | Speech/avatar/inference | Verified contracts, written retention terms, costs and explicit connection approval; [B02](https://github.com/MuneebHoda/ShortCoat/issues/3). |
 
-CodeRabbit is out of scope. Do not configure a competing dependency-update bot.
+CodeRabbit configuration remains outside this follow-up's scope. Preserve its
+existing settings. Do not configure a competing dependency-update bot.
