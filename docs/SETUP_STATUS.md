@@ -4,7 +4,7 @@ Repository: [MuneebHoda/ShortCoat](https://github.com/MuneebHoda/ShortCoat), ver
 private on November 3, 2026. The owner merged [bootstrap PR #13](https://github.com/MuneebHoda/ShortCoat/pull/13)
 and closed issue #1 during this follow-up. The user's authorized fallback is
 [issue #21](https://github.com/MuneebHoda/ShortCoat/issues/21) on
-`agent/21-bootstrap-corrections`, with a separate PR left for human review.
+`agent/21-bootstrap-corrections`, with [follow-up PR #22](https://github.com/MuneebHoda/ShortCoat/pull/22) left unmerged for human review.
 
 ## Changes on main and in the follow-up
 
@@ -100,8 +100,19 @@ published checksum before execution. CI uses its own clean environment.
 Each fixture includes a passing root governance test so pytest's empty-collection
 fallback cannot hide the original omission. The copied real configuration is
 used without explicit test paths. Guide links/headings and unchanged imported
-sources were checked. Follow-up GitHub Actions evidence is recorded after push;
-the earlier runs above are not claimed as validation of these corrections.
+sources were checked.
+
+### Follow-up remote results
+
+[GitHub Actions run 41683176667](https://github.com/MuneebHoda/ShortCoat/actions/runs/41683176667)
+passed for correction commit `cfbbef14e55eaf3d5b1a6c7d1cfdbf8dd62d1f33`. All six
+jobs ran successfully: python, client, governance, security, dependencies and
+required-ci. None was skipped. This is separate from the local results above;
+the unchanged frontend and dependency checks also passed remotely.
+
+The evidence-only documentation commit triggers CI again. Its exact-head result
+is available in [PR #22 checks](https://github.com/MuneebHoda/ShortCoat/pull/22/checks)
+and is verified at handoff. The original PR #13 remains closed and unmodified.
 
 ## Human handoff
 
