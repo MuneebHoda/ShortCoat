@@ -1,0 +1,81 @@
+# Internal Medicine pack: structure, time budgets and question-selection rules (read by CODE, not sent to the model).
+# Source: IM Residency Interview: Faculty Rater Playbook (Matchwise team, October 2026).
+id: internal-medicine
+name: Internal Medicine
+status: active
+version: im-2026-10-playbook-1
+interviewer_role: core_faculty        # behavioral core, balanced coverage
+
+# Minutes per block for each target length. The interviewer moves on when a block's time is used.
+# Hard stops (30 and 60 minutes) are set in the app config.
+blocks:
+  "15": { open: 2, competency: 6,  application: 3, fit: 2, applicant_questions: 2 }
+  "30": { open: 3, competency: 13, application: 6, fit: 3, applicant_questions: 3, close: 2 }
+
+# Asked in every interview, phrased naturally by the interviewer ("in one way or another").
+fixed_items:
+  open: [COMM-1]
+  fit: [FIT-1, FIT-2]            # FIT-2 uses core/fit_bank.yaml why_program variants; specialty level if no program notes
+  fit_if_time: [FIT-3]           # asked only if fit-block time remains
+  applicant_questions: [FIT-4]
+
+application_block:
+  cv_questions: { min: 2, max: 3 }   # written by the setup planner from the CV and personal statement
+  red_flag: { max: 1, ask_once: true }
+  img_usce_question: { max: 1, applicant_type: img }   # counts as one of the CV questions
+
+# Random draw: 9 items per interview, asked in priority order as competency-block time allows.
+random_draw:
+  count: 9
+  eligible_pools: [core, extended]
+  exclude_ids: [COMM-1, FIT-1, FIT-2, FIT-3, FIT-4]
+  required_domains: [PROF, TEAM, SELF, REAS, LEAD]   # one each, drawn first, in this priority order
+  fill:
+    method: weighted_by_domain_weight     # remaining slots drawn across COMM, PROF, TEAM, SELF, REAS, LEAD
+    max_per_domain: 3
+  optional_slot:
+    source: core/optional_items.yaml
+    max_items: 1                          # at most 1 optional item per interview, within the 9
+  styles_filter:                          # student-selected styles map to item types
+    traditional: G
+    behavioral: B
+    situational_ethics: S
+    fallback: "If a required domain has no item of the selected types, draw any type for that domain."
+  avoid_repeats:
+    scope: random_draw_only               # fixed items always repeat; CV questions are not tracked
+    lookback_interviews: 1                # exclude item IDs drawn in the user's previous interview
+    fallback: "If a domain runs out, allow repeats in that domain."
+  log_item_ids: true                      # IDs are stored per interview (not private) for comparability and repeat avoidance
+
+# Delivery modes (see docs/PROMPT_ARCHITECTURE.md)
+delivery:
+  scripted: "Random-draw items and their probes: played word-for-word from pre-voiced audio."
+  natural: "Fixed items, CV questions, red-flag item, fit variants, transitions and replies: phrased by the interviewer."
+
+default_probes:                            # neutral probes asked the same way to everyone
+  B: ["What did you do?", "What was the outcome?", "What would you do differently?"]
+  S: ["Walk me through how you would decide.", "What would you do if that didn't work?"]
+  G: ["Can you give me a specific example?"]
+
+# If a general (G) answer gives only traits, the interviewer may ask the behavioral partner as a follow-up.
+paired_followups:
+  - { domain: FIT,  g: "Why did you choose this specialty?",            b: "What moment solidified the decision?" }
+  - { domain: FIT,  g: "What are your strengths?",                       b: "What sets you apart for this program?" }
+  - { domain: TEAM, g: "How do you handle conflict?",                    b: "Tell me about a time you disagreed with a team member." }
+  - { domain: SELF, g: "How do you manage stress?",                      b: "Tell me about a time you felt overwhelmed on a rotation." }
+  - { domain: SELF, g: "What is your biggest failure?",                  b: "Tell me about a decision that didn't turn out as you hoped." }
+  - { domain: SELF, g: "How have you grown since starting medical school?", b: "What are you still working to improve?" }
+  - { domain: COMM, g: "How would you handle a non-adherent patient?",    b: "Tell me about explaining complex information to a patient." }
+  - { domain: REAS, g: "How do you prioritize on a busy shift?",         b: "Tell me about juggling multiple responsibilities." }
+  - { domain: PROF, g: "How do you handle criticism?",                   b: "Tell me about a mistake on a rotation and how you addressed it." }
+  - { domain: FIT,  g: "What are you looking for in a program?",         b: "How will this program help your long-term goals?" }
+
+# Program type is chosen by the student. Effects on question emphasis come from core/fit_bank.yaml.
+program_type_effects:
+  weight_adjustments: null    # TODO (team decision): the playbook says university raises APP and FIT, community raises REAS, TEAM and FIT commitment, but gives no numbers. Default weights apply until set.
+
+# Other playbook settings fixed for the practice tool
+settings:
+  blinded_mode: false          # practice tool has no scores or MSPE; the CV and personal statement are used
+  format: traditional_structured_hybrid
+  interviewer_subspecialty: null

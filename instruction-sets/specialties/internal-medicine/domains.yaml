@@ -1,0 +1,83 @@
+# Internal Medicine competency framework, weights and domain anchors (read by the report model and by code).
+# Source: IM Residency Interview: Faculty Rater Playbook, "Competency framework" and "Scoring rubric".
+version: im-2026-10-playbook-1
+scale: { min: 1, max: 5, step: 0.5, best: 5 }
+weights_note: "Suggested default, not a national standard. Renormalize over assessed domains when one is NOT_ASSESSED."
+
+domains:
+  - id: COMM
+    name: Communication and interpersonal skills
+    weight: 0.20
+    judging: "Clear, organized, concise answers; listening; warmth; explaining complex things simply; virtual presence. Score from the first minute, across all answers."
+    anchors:
+      "5": "Concise and organized; adapts to the listener; listens and answers the actual question; warm"
+      "3": "Clear but long or loosely organized; occasionally misses the question"
+      "1": "Disorganized, rambling or evasive; interrupts; jargon-heavy; poor engagement"
+  - id: PROF
+    name: Professionalism and integrity
+    weight: 0.20
+    judging: "Honesty, accountability for mistakes, ethical reasoning, respect for all team members"
+    anchors:
+      "5": "Owns a real error, discloses or escalates, describes a change; puts the patient first in ethical scenarios"
+      "3": "Recognizes the right action but the example is thin, or the reasoning is partial"
+      "1": "Minimizes or hides the error; prioritizes self or hierarchy over the patient; dishonest"
+  - id: TEAM
+    name: Teamwork and collaboration
+    weight: 0.15
+    judging: "Working with nurses, peers and seniors; handling conflict; sharing credit"
+    anchors:
+      "5": "Considers others' perspectives; resolves conflict directly and kindly; credits others"
+      "3": "Cooperative but passive or not reflective"
+      "1": "Blames others; disparages staff; escalates inappropriately"
+  - id: SELF
+    name: Self-awareness and growth
+    weight: 0.15
+    judging: "Insight into weaknesses, response to feedback and failure, humility, resilience and wellness"
+    anchors:
+      "5": "A genuine weakness or failure with insight and documented growth; healthy coping"
+      "3": "A real weakness but a thin plan; generic coping"
+      "1": "No insight; defensive; a humble-brag weakness"
+  - id: REAS
+    name: Clinical reasoning and judgment
+    weight: 0.10
+    judging: "Structured thinking on cases and hypotheticals, prioritizing patient safety, knowing when to escalate"
+    anchors:
+      "5": "Restates the problem, structures it, prioritizes safety, knows when to escalate, considers alternatives"
+      "3": "A reasonable answer with a weak structure"
+      "1": "Unsafe priorities; never escalates; cannot reason aloud"
+  - id: LEAD
+    name: Leadership and teaching
+    weight: 0.10
+    judging: "Taking ownership, leading a team, teaching junior learners"
+    anchors:
+      "5": "A concrete example of leading and teaching, adapts style, learns from failure"
+      "3": "Holds leadership titles with limited description of impact"
+      "1": "No example, or authoritarian and dismissive"
+  - id: FIT
+    name: Motivation for internal medicine and program fit
+    weight: 0.10
+    judging: "A credible why-IM, realistic goals, knowledge of and alignment with the program's mission and region (never penalize lack of regional ties if a credible reason is given)"
+    anchors:
+      "5": "A compelling, specific why-IM; knows the program and region; goals match the program"
+      "3": "Generic but credible"
+      "1": "No clear reason for IM; knows nothing about the program"
+  - id: APP
+    name: Application depth
+    weight: 0.0       # scored, folded into the domains above by default (playbook allows 0 to 10%)
+    judging: "Can discuss own research and experiences in depth and with reflection; explains red flags"
+    anchors:
+      "5": "Explains own research (role, question, result, limitation) and experiences with depth"
+      "3": "Superficial knowledge of listed items"
+      "1": "Cannot discuss items on their own application (a credibility note for coaching)"
+
+global:
+  id: GLOBAL
+  question: "Would I want this person as my intern on a busy night? How strongly would I want this applicant in our program?"
+  labels: { "5": "Rank at the top", "4": "Rank highly", "3": "Rank in the middle", "2": "Rank low", "1": "Do not rank" }
+  consistency_rule: "If the global differs from the weighted domain average by more than 1 point, a one-sentence justification is required."
+  reported_separately: true
+
+display_flags_default:          # app config can override; testing shows domains and global
+  show_domain_scores: true
+  show_weighted_average: true
+  show_global_rating: true

@@ -1,0 +1,141 @@
+# Application-driven question templates, red-flag protocol and IMG verification items.
+# Source: IM Faculty Rater Playbook, "Application-driven questioning". Used by the setup planner only.
+version: core-2026-10-1
+
+templates:
+  - id: CVT-RESEARCH
+    field: research_publications
+    trigger: "Any first-author work, or the most recent project"
+    question: "Walk me through {project}: the question, your role, the main finding, and one limitation."
+    probes: ["What would you study next?"]
+    scored_as: [APP, REAS]
+  - id: CVT-RESEARCH-MULTI
+    field: research_publications
+    trigger: "5 or more research items: pick one that is not the first listed"
+    question: "Tell me about {project}. What was your specific role?"
+    probes: ["What was the hardest part?"]
+    scored_as: [APP]
+    note: "Inability to explain own listed work is a credibility note for coaching, not an accusation."
+  - id: CVT-MEANINGFUL
+    field: meaningful_experiences
+    trigger: "A clearly central experience in the CV or personal statement"
+    question: "You described {experience} as especially meaningful. How did it change how you practice?"
+    probes: ["What would you do differently now?"]
+    scored_as: [SELF, FIT]
+  - id: CVT-LEADERSHIP
+    field: leadership
+    trigger: "Any officer, founder or lead role"
+    question: "What did you change as {role}? What went wrong along the way?"
+    probes: ["How did you handle it?"]
+    scored_as: [LEAD]
+  - id: CVT-TEACHING
+    field: teaching
+    trigger: "Tutor, TA, near-peer teacher"
+    question: "Tell me about a time you taught a junior learner in your role as {role}. How did you know it worked?"
+    probes: ["What would you change about how you taught?"]
+    scored_as: [LEAD]
+  - id: CVT-PATIENT-STORY
+    field: personal_statement
+    trigger: "A named or described patient story in the personal statement"
+    question: "You wrote about a patient {patient_ref}. Tell me more about that. What would you do differently now?"
+    probes: ["How did it shape your choice of specialty?"]
+    scored_as: [REAS, SELF]
+  - id: CVT-CAREER
+    field: career_goals
+    trigger: "A stated fellowship, research or primary-care goal"
+    question: "You mentioned an interest in {field}. What draws you to it, and what if you find you love something else?"
+    probes: []
+    scored_as: [FIT]
+  - id: CVT-LANGUAGE
+    field: languages
+    trigger: "A non-English language"
+    question: "Have you used {language} clinically? Tell me about it."
+    probes: []
+    scored_as: [COMM]
+  - id: CVT-PATH
+    field: path
+    trigger: "Prior career, non-traditional path, foreign school or U.S. clinical experience"
+    question: "Tell me about your path to medicine and what your U.S. rotations taught you."
+    probes: []
+    scored_as: [FIT, SELF]
+  - id: CVT-HOBBY
+    field: interests
+    trigger: "A distinctive interest"
+    question: "I noticed {interest} on your CV. Tell me about it."
+    probes: []
+    scored_as: []          # rapport only, unscored
+  - id: CVT-EDUCATION
+    field: education
+    trigger: "Use if few other items"
+    question: "Tell me about your trajectory through medical school. Which rotation most shaped your choice of this specialty?"
+    probes: []
+    scored_as: [FIT]
+  - id: CVT-AWARD
+    field: awards
+    trigger: "A notable award"
+    question: "What did you do differently to earn {award}, and what did it teach you about yourself?"
+    probes: []
+    scored_as: [SELF]
+  - id: CVT-OPEN
+    field: any
+    trigger: "Only if time remains"
+    question: "Is there anything in your application you'd like to explain or add?"
+    probes: []
+    scored_as: [APP]
+
+red_flag_protocol:
+  ask_once: true
+  listen_for: [facts stated plainly, ownership of what was in their control, corrective action taken, objective evidence of improvement]
+  never: "Ask about medical or mental-health details behind a leave. If offered, do not probe and do not score the condition."
+  types:
+    - id: RF-GAP
+      label: Gap in education or work
+      question: "I see a gap during {period}. Tell me about that time."
+      strong: "A plain reason, how they stayed connected to medicine (study, observerships, research), and what they gained"
+      weak: "Vague, no activity, or inconsistent with the file"
+    - id: RF-EXAM-FAIL
+      label: Failed exam (Step or COMLEX)
+      question: "Tell me about {exam} and what you learned."
+      strong: "Owns it, diagnoses what went wrong in their method, describes the new strategy and a later pass or better score"
+      weak: "Blames the exam or circumstances only; no change in approach"
+    - id: RF-LOW-SCORE
+      label: Low score
+      question: "How do you see your scores relating to how you'll do in residency?"
+      strong: "No excuses, context if real, other evidence of strength (clinical evaluations, Step 3)"
+      weak: "Defensive, or dismisses the importance of knowledge"
+    - id: RF-REPEAT-ROTATION
+      label: Repeated rotation
+      question: "You repeated {rotation}. What happened, and what did you gain?"
+      strong: "What was difficult, the feedback sought, a specific improvement"
+      weak: "Shifts responsibility to evaluators"
+    - id: RF-SWITCH
+      label: Specialty switch or reapplicant
+      question: "What led you from {prior_specialty} to this specialty, and what have you changed since last cycle?"
+      strong: "Specific experiences behind the change, commitment, concrete improvements"
+      weak: "Sounds like a fallback choice"
+    - id: RF-LEFT-POSITION
+      label: Left a position early or was dismissed
+      question: "Tell me about leaving {position}."
+      strong: "Transparent, no blame, sought feedback, specific changes since"
+      weak: "Blames the employer; evasive"
+    - id: RF-THIN-SCHOLARSHIP
+      label: No research or few electives
+      question: "How have you engaged with scholarship or clinical learning?"
+      strong: "Other forms of engagement (QI, teaching, clinical work) and a plan"
+      weak: "Dismissive"
+    - id: RF-UNMATCHED
+      label: Unmatched last cycle
+      question: "If you didn't match this year, what would you do?"
+      strong: "A realistic plan that keeps them clinically active"
+      weak: "No plan, or despair"
+
+img_usce_verification:
+  # Use one, naming the site, for IMG applicants with U.S. clinical experience. Scored as APP.
+  # Vague answers create a credibility note for coaching; never conclude the experience was fabricated.
+  - "Walk me through a typical day on your rotation at {site}. What were your responsibilities?"
+  - "Who supervised you at {site}, and what feedback did they give you?"
+  - "Describe a case you presented on rounds at {site}."
+  - "How were handoffs done at {site}, and what EHR did you use?"
+  - "What steps did you follow for admissions and discharges at {site}?"
+  - "Tell me about a time you worked with nurses or residents at {site}, or disagreed with a clinical decision."
+  - "What differences did you notice between the U.S. system and where you trained before? What will be your biggest challenge adapting?"

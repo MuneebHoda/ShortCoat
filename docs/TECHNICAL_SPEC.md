@@ -1,7 +1,7 @@
 # Matchwise: Technical Specification
 
 **Version:** v2.0 (LiveKit architecture, pilot)
-**Last updated:** October 28, 2026
+**Last updated:** November 3, 2026 (Codex handover edits, listed in `DECISIONS.md`)
 **Owner:** Taha Nasim (mtnasim@illinois.edu)
 **Read with:** `PRD.md` v1.2 (what and why) and `PROMPT_ARCHITECTURE.md` (prompts, question selection, live turn mechanics, scoring and latency). Where this document and `PROMPT_ARCHITECTURE.md` differ on those topics, `PROMPT_ARCHITECTURE.md` wins. Requirement IDs (FR-x) refer to the PRD.
 
@@ -61,13 +61,19 @@
 
 ```
 matchwise/
-├─ CLAUDE.md                        # conventions for future Claude Code sessions
+├─ AGENTS.md                        # standing brief that Codex loads every session
+├─ .agent/PLANS.md                  # how Codex writes an ExecPlan
+├─ .agent/plans/                    # one ExecPlan per milestone
+├─ .codex/config.toml               # project settings for Codex
 ├─ README.md                        # setup, env, LiveKit Cloud, Replit, GitHub
 ├─ .env.example                     # every variable in Section 3, no real values
 ├─ .replit                          # Replit workspace run command (web API + built client)
 ├─ pyproject.toml                   # uv workspace: core, web, agent
 ├─ docs/
-│  ├─ PRD.md, TECHNICAL_SPEC.md
+│  ├─ PRD.md, TECHNICAL_SPEC.md, PROMPT_ARCHITECTURE.md
+│  ├─ DECISIONS.md                  # decisions, errata, verified facts
+│  ├─ codex-tasks/                  # milestone tasks M0 to M7
+│  ├─ vendor/                       # Boston Health AI plugin docs
 │  ├─ BOSTON_HEALTH_AI_INTEGRATION.md
 │  └─ QA_CHECKLIST.md
 ├─ instruction-sets/                # Section 9
@@ -301,7 +307,7 @@ A timer task in the agent:
 
 - **At the target length (15 or 30 min):** set phase `wind_down`. The next turn instruction says to ask one or two short closing questions, then invite the student's questions.
 - **Hard stop minus 2 minutes:** instruct to close warmly.
-- **Hard stop (30 or 60 min):** interrupt if needed, say the fixed closing line from `closing-lines.yaml`, and end with reason `hard_stop`.
+- **Hard stop (30 or 60 min):** interrupt if needed, say the fixed closing line from `closing_lines.yaml`, and end with reason `hard_stop`.
 
 ### 4.8 Controls and typed answers (FR-23 to FR-26)
 
@@ -467,6 +473,8 @@ talkingPoints:    [{ id, text, why }]          # 3 to 6 strongest hooks
 
 The CV prompt must leave out names, emails, phone numbers, addresses, dates of birth, photos, ID numbers and links to personal profiles. Item IDs (for example `exp_3`) let the report point to specific CV items.
 
+> **Superseded (kept for reference only):** the `InterviewPlan` shape and the "Plan size" notes below predate the IM playbook. Code now draws 9 bank items and the model never chooses them; follow `PROMPT_ARCHITECTURE.md` Sections 3 and 7 for the plan and its item fields.
+
 **`InterviewPlan`**
 
 ```
@@ -556,6 +564,7 @@ Internal Medicine content comes from the team's Faculty Rater Playbook (October 
 ```
 instruction-sets/
 ├─ README.md                       # what each file is for; confidentiality and editing rules
+├─ AGENTS.md                       # read-only rules for Codex (not runtime content)
 ├─ RELEASE                         # e.g. "2026-10-im-playbook-1"; combined with a content hash at load time
 ├─ specialties.yaml                # all specialties and their status
 ├─ core/                           # shared by every specialty
@@ -947,7 +956,7 @@ Get a basic end-to-end interview running first, as Boston Health AI recommended:
 2. The audio-only agent holds a conversation.
 3. Plug in the avatar.
 
-Then add the interview logic, then the platform features (see `BUILD_PROMPT.md`).
+Then add the interview logic, then the platform features (see `docs/codex-tasks/`).
 
 ## 20. Open technical items
 

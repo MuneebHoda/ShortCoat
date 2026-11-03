@@ -1,14 +1,14 @@
-# Verified personal repository owner. Independent review needs another eligible human.
-* @MuneebHoda
-/AGENTS.md @MuneebHoda
-/CLAUDE.md @MuneebHoda
-/.github/ @MuneebHoda
-/scripts/ @MuneebHoda
-/tests/ @MuneebHoda
-/SECURITY.md @MuneebHoda
-/.gitleaks.toml @MuneebHoda
-/docs/ @MuneebHoda
-/instruction-sets/ @MuneebHoda
-/core/matchwise_core/ @MuneebHoda
-/web/matchwise_web/ @MuneebHoda
-/agent/matchwise_agent/ @MuneebHoda
+# Verified existing collaborators: owner (admin) and independent reviewer (write).
+* @MuneebHoda @tahanasim11
+/AGENTS.md @MuneebHoda @tahanasim11
+/CLAUDE.md @MuneebHoda @tahanasim11
+/.github/ @MuneebHoda @tahanasim11
+/scripts/ @MuneebHoda @tahanasim11
+/tests/ @MuneebHoda @tahanasim11
+/SECURITY.md @MuneebHoda @tahanasim11
+/.gitleaks.toml @MuneebHoda @tahanasim11
+/docs/ @MuneebHoda @tahanasim11
+/instruction-sets/ @MuneebHoda @tahanasim11
+/core/matchwise_core/ @MuneebHoda @tahanasim11
+/web/matchwise_web/ @MuneebHoda @tahanasim11
+/agent/matchwise_agent/ @MuneebHoda @tahanasim11

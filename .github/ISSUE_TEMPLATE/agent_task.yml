@@ -1,0 +1,63 @@
+name: Scoped coding-agent task
+description: Define one human-approved, bounded implementation task.
+labels: ["type:agent-task"]
+body:
+  - type: markdown
+    attributes:
+      value: "Use synthetic data only. Do not paste secrets, applicant content, recordings or confidential faculty packs."
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Requirement reference
+      description: Exact PRD FR IDs and specification sections.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable criteria for one reviewable outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Allowed scope
+      description: Exact files or directories the agent may change.
+    validations:
+      required: true
+  - type: textarea
+    id: prohibited
+    attributes:
+      label: Prohibited changes
+      description: Protected paths and behavior excluded from this issue.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Required verification
+      description: Commands, behavior tests and failure paths.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and approval
+      description: Blocking issues, unresolved contracts, and human authorization. Creation alone does not approve work.
+    validations:
+      required: true
+  - type: textarea
+    id: stop
+    attributes:
+      label: Stop conditions
+      description: Stop on missing contracts, scope changes, privacy uncertainty, or two failed repairs of one error.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This issue contains no credentials or real applicant material.
+          required: true

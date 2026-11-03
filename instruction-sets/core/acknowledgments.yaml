@@ -1,0 +1,15 @@
+# Short acknowledgments, pre-voiced at interview start and played occasionally (never twice in a row,
+# no phrase repeated within one interview, never after a nudge or a follow-up).
+version: core-2026-10-1
+probability: 0.3
+phrases:
+  - "Thank you, that's helpful."
+  - "Thanks for walking me through that."
+  - "I appreciate you sharing that."
+  - "Okay, thank you."
+  - "That's helpful context, thank you."
+  - "Thanks, I appreciate the detail."
+  - "Understood, thank you."
+  - "Thank you for that."
+  - "Got it, thanks."
+  - "Thanks, that gives me a good picture."

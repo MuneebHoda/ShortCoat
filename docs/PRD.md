@@ -5,8 +5,8 @@
 **Sponsor:** Dr. Adil H. Haider
 **Avatar partner:** Boston Health AI (contact: Dr. Hassan Khan Niazi)
 **Status:** v1.2, updated for the Internal Medicine playbook
-**Last updated:** October 29, 2026
-**Companion docs:** `TECHNICAL_SPEC.md` v2.0 (how it is built), `PROMPT_ARCHITECTURE.md` (prompts, question selection, scoring and latency), `BUILD_PROMPT.md` (the prompt for Claude Code), `NEXT_STEPS.md` (plan and checklist)
+**Last updated:** November 3, 2026 (build tool changed to OpenAI Codex; product unchanged)
+**Companion docs:** `TECHNICAL_SPEC.md` v2.0 (how it is built), `PROMPT_ARCHITECTURE.md` (prompts, question selection, scoring and latency), `codex-tasks/` (milestone tasks for Codex), `DECISIONS.md` (decisions, errata and verified facts)
 
 **What changed in v1.2:** the Internal Medicine content now comes from the team's Faculty Rater Playbook:
 
@@ -83,7 +83,7 @@ The first release is a proof of concept on Boston Health AI's avatar. It will be
 | Usage | One free interview per 30 days per user. Paid plans "coming soon" |
 | Data | No private information stored. Anonymous analytics kept indefinitely. LiveKit session recording only in the development setup with test accounts |
 | Devices | Phones, tablets and laptops in modern browsers, with a data saver on phones |
-| Stack and hosting | React front end. All server code in Python (FastAPI web API plus the LiveKit agent). PostgreSQL. Web app on a Replit Reserved VM, agent on LiveKit Cloud. Built with Claude Code, private GitHub repo on Taha's account |
+| Stack and hosting | React front end. All server code in Python (FastAPI web API plus the LiveKit agent). PostgreSQL. Web app on a Replit Reserved VM, agent on LiveKit Cloud. Built with OpenAI Codex, private GitHub repo on Taha's account |
 | Branding | Neutral product brand, with a small "Piloted at Carle Illinois College of Medicine" note |
 
 ## 5. Users and roles

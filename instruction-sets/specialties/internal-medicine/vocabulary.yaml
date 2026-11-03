@@ -1,0 +1,47 @@
+# Speech-to-text context terms for Internal Medicine interviews (improves recognition of domain words).
+version: im-2026-10-playbook-1
+terms:
+  - internal medicine
+  - intern
+  - residency
+  - attending
+  - chief resident
+  - hospitalist
+  - primary care
+  - subspecialty
+  - fellowship
+  - cardiology
+  - gastroenterology
+  - nephrology
+  - pulmonary critical care
+  - hematology oncology
+  - infectious disease
+  - endocrinology
+  - rheumatology
+  - geriatrics
+  - palliative care
+  - code status
+  - goals of care
+  - sign-out
+  - handoff
+  - rapid response
+  - sepsis
+  - teach-back
+  - SPIKES
+  - STAR
+  - QI project
+  - quality improvement
+  - ERAS
+  - MSPE
+  - USMLE
+  - Step 2 CK
+  - COMLEX
+  - IMG
+  - USCE
+  - observership
+  - preliminary year
+  - categorical
+  - signal
+  - Match
+general:
+  - { key: domain, value: "internal medicine residency interview" }

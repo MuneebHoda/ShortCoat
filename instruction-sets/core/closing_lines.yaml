@@ -1,0 +1,10 @@
+# Fixed lines spoken by the system (pre-voiced) for predictable moments.
+version: core-2026-10-1
+hard_stop: "We're out of time, so let's stop here. Thank you so much for speaking with me today. Your feedback report will be ready in a moment."
+resume_after_pause: "Welcome back. Let's pick up where we left off."
+pause_offer: "Let's take a short pause. Just let me know when you're ready to continue, or if you'd like to stop here."
+technical_trouble: "Sorry, I'm having a little trouble hearing you. Give me just a moment."
+waiting_on_model: "Give me just a moment."
+patient_privacy_reminder: "Just a quick reminder to keep any patient details de-identified. Please go on."
+ending_confirmed: "Of course. Thank you for your time today. Your feedback report will be ready in a moment."
+default_transition: "Thank you. Let's move on."
