@@ -3,10 +3,17 @@
 The private repository is **MuneebHoda/ShortCoat**. The bootstrap request overrides
 older recommendations to create an organization or invite maintainers. No
 organization, paid subscription, collaborator invitation, deployment or optional
-external integration was created. The user approved importing the newly supplied
+external integration was created by the bootstrap agent. The later follow-up
+observed CodeRabbit activity and preserves its current settings, as recorded in
+[INTEGRATION_REGISTRY.md](INTEGRATION_REGISTRY.md). The user approved importing the newly supplied
 handover documents and preserving the core/Internal Medicine packs unchanged. Their Matchwise product name and
 Python package names remain unchanged.
 Repository naming does not decide public branding, trademarks or domains.
+
+The current operating decision is to stay private on the current plan, with
+automatic CI and human issue approval, scope review and merge decisions. Pro
+activation is not a prerequisite. Labels record state but cannot independently
+authorize work. Start approved work using [the issue guide](START_APPROVED_ISSUE.md).
 
 The handover now supplies `PROMPT_ARCHITECTURE.md`, `DECISIONS.md`, milestone task
 documents, vendor notes and core/Internal Medicine packs. Those are no longer
@@ -30,8 +37,8 @@ tracked in [INITIAL_BACKLOG.md](INITIAL_BACKLOG.md). Backlog is not approval.
 | OD-09 | Prove uploads cannot spool to disk. Reconcile §8’s 30-minute pre-start store with §10.2’s lifetime table, browser cleanup, logs and host/vendor retention. | [B10](https://github.com/MuneebHoda/ShortCoat/issues/11); FR-11–12, 30, 42. |
 | OD-10 | Define the personal-code alphabet/mapping. Technical Spec §11.1 combines base32 and ambiguous-character exclusion without specifying the transformation. | [B08](https://github.com/MuneebHoda/ShortCoat/issues/9); FR-1–4. |
 | OD-11 | Define coordinated API/agent rollout and rollback with matching `instructionVersion` and schemas. The in-memory ticket store limits scaling. | Future separately approved deployment issue. |
-| OD-12 | Latest GitHub readback lists `MuneebHoda` as admin and separate user account `tahanasim11` with write permission. An eligible independent reviewer account is available, but no approval has been received. The base-branch CODEOWNERS still names only PR author `MuneebHoda`; adding `tahanasim11` is proposed in the draft PR and remains pending merge. | Human review remains pending; no review request or invitation was sent by the agent. Independent base-branch code-owner review remains unavailable for this initial PR. |
-| OD-13 | Private branch protection is unavailable on the current plan: GitHub returned HTTP 403 requesting a Pro upgrade or public visibility; `main.protected` is false. Keep private. A fresh `codeowners/errors?ref=main` readback returned `errors: []`, verifying recognition of the base file. Protection enforcement remains blocked independently of recognition. | [Bootstrap #1](https://github.com/MuneebHoda/ShortCoat/issues/1); human may separately choose an eligible plan; no purchase was made. |
+| OD-12 | `MuneebHoda` has admin access and `tahanasim11` has write permission. Both are now in base-branch CODEOWNERS after the owner merged PR #13. | Independent review is available. Humans review follow-up #21 and decide its merge; the author cannot self-approve. |
+| OD-13 | The owner has decided to continue privately on the current plan. `main.protected` is false; branch protection and required-review enforcement are unavailable. CODEOWNERS recognition does not activate those protections. | Known limitation for [follow-up #21](https://github.com/MuneebHoda/ShortCoat/issues/21), not a blocker to approved work. CI runs automatically; humans approve scope and decide merges. No plan change is required or authorized. |
 | OD-14 | Private Project creation is blocked by missing token project scope. | Human runs `gh auth refresh -h github.com -s project`; then create and verify a private Project. |
 | OD-15 | Separately authorize any optional service receiving private source, faculty content or credentials. | [INTEGRATION_REGISTRY.md](INTEGRATION_REGISTRY.md). |
 

@@ -1,9 +1,10 @@
 # Initial backlog
 
-[Bootstrap #1](https://github.com/MuneebHoda/ShortCoat/issues/1) is the only approved
-implementation task. Its exception permits the initial governance baseline and
-`chore/repository-bootstrap`. Subsequent work uses one explicitly approved issue
-per `agent/<issue-number>-<short-description>` branch/worktree.
+[Bootstrap #1](https://github.com/MuneebHoda/ShortCoat/issues/1) is closed after
+the owner merged PR #13. [Follow-up #21](https://github.com/MuneebHoda/ShortCoat/issues/21)
+is the approved correction task on `agent/21-bootstrap-corrections`. Product
+implementation still requires one explicitly approved issue per
+`agent/<issue-number>-<short-description>` branch/worktree.
 
 All issues below are **Backlog and unapproved**. Completing a dependency does not
 authorize the next issue.
