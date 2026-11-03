@@ -1,6 +1,6 @@
 # Bootstrap verification
 
-Repository: [MuneebHoda/ShortCoat](https://github.com/MuneebHoda/ShortCoat), verified private on November 3, 2026. [Issue #1](https://github.com/MuneebHoda/ShortCoat/issues/1) is the only approved implementation task. The setup PR remains unmerged.
+Repository: [MuneebHoda/ShortCoat](https://github.com/MuneebHoda/ShortCoat), verified private on November 3, 2026. [Issue #1](https://github.com/MuneebHoda/ShortCoat/issues/1) is the only approved implementation task. [Draft setup PR #13](https://github.com/MuneebHoda/ShortCoat/pull/13) remains unmerged.
 
 ## Changes on main and in the PR
 
@@ -36,7 +36,7 @@ The intended protection requires `required-ci` from the GitHub Actions app, stri
 
 Local checks passed: locked uv/npm installs, Ruff lint/format, mypy, 32 Python tests (3 API plus 29 governance), three Vitest tests, frontend lint/format/types/build, Gitleaks, actionlint, zizmor, and Python/npm dependency audits. Coverage is collected without a threshold; tiny scaffold coverage is not product assurance. The upstream Starlette TestClient emits a deprecation warning; checks pass.
 
-The actual GitHub Actions run and final PR URL are recorded below after execution.
+[GitHub Actions run 41677179332](https://github.com/MuneebHoda/ShortCoat/actions/runs/41677179332) completed successfully for implementation commit `7639d317b8fa62e43ac291d61dea4b69f1e1ac85`. All six jobs passed: python, client, governance, security, dependencies and required-ci. No required job was skipped. The PR metadata step resolved issue #1 through GitHub, and the Linux tool downloads passed checksum verification. The final documentation/PR-metadata update triggers another run; its result is available in the [PR checks](https://github.com/MuneebHoda/ShortCoat/pull/13/checks).
 
 ## Required human actions
 

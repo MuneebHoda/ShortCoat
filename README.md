@@ -68,7 +68,7 @@ The frontend lock overrides `minimatch` to `11.0.4` because the lint tooling oth
 4. Open a draft PR using the template and link its issue. CI reruns on code and PR-description changes.
 5. An independent eligible human reviews before a human merges. Agents never approve, merge or deploy.
 
-[Bootstrap issue #1](https://github.com/MuneebHoda/ShortCoat/issues/1) is the sole exception: its setup branch is `chore/repository-bootstrap`. The one-time initial `main` commit contains original specs, shared agent instructions, SECURITY, CODEOWNERS, ignore rules and the baseline README. Updated handover sources, packs, application scaffolds, workflows, templates and supporting documentation remain in the setup PR until human merge.
+[Bootstrap issue #1](https://github.com/MuneebHoda/ShortCoat/issues/1) and [draft PR #13](https://github.com/MuneebHoda/ShortCoat/pull/13) are the sole bootstrap exception: its setup branch is `chore/repository-bootstrap`. The one-time initial `main` commit contains original specs, shared agent instructions, SECURITY, CODEOWNERS, ignore rules and the baseline README. Updated handover sources, packs, application scaffolds, workflows, templates and supporting documentation remain in the setup PR until human merge.
 
 See the [initial backlog](docs/INITIAL_BACKLOG.md), [quality gates](docs/QUALITY_GATES.md), [operating model](docs/ENGINEERING_OPERATING_MODEL.md), and [integration registry](docs/INTEGRATION_REGISTRY.md).
 
