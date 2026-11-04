@@ -1,0 +1,838 @@
+"""Private structured interview orchestration over #5 plans and #6 transitions.
+
+Model output is a proposal, buffered and guarded before any speech. Only actual
+playback starts commit question/reply reservations; finished playback is not an
+answer. The host supplies ticks, trusted input and provider/session ownership.
+"""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Literal, NoReturn
+
+from livekit.agents import AgentSession
+from matchwise_core.instructions import InstructionSets
+from matchwise_core.selection import (
+    LiveItem,
+    NaturalItem,
+    RandomSource,
+    ScriptedItem,
+    SelectionResult,
+    project_live_plan,
+)
+
+from .control import Control, ControlParser, OutputGuard, ParsedReply
+from .live_llm import LiveInterviewLLM
+from .prompts import ConversationTurn, LiveModelAdapter, ModelPort, StudentContext, build_prompt
+from .speech import LiveKitSpeech, SpeechPort
+from .state import Action, Clock, InterviewState, Transition, start_interview, transition
+
+_MODEL_SECONDS = 10.0  # Same provider timeout as the verified #28 adapter, not an interview timer.
+NUDGE_LINES = ("Take your time.", "Would you like to move on?")
+_CONFIRM_END = "Would you like to end the interview?"
+
+
+class CoordinatorError(RuntimeError):
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(f"interview_coordinator: {code}")
+
+
+def _raise_clean(error: BaseException) -> NoReturn:
+    try:
+        raise error from None
+    except BaseException:
+        error.__cause__ = error.__context__ = None
+        raise
+
+
+@dataclass(frozen=True, slots=True)
+class CoordinatorMetrics:
+    model_calls: int = 0
+    guard_rejections: int = 0
+    invalid_controls: int = 0
+    state_rejections: int = 0
+    delivered_turns: int = 0
+    cancellations: int = 0
+    provider_failures: int = 0
+    cleanup_failures: int = 0
+    prepared_assets: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class TurnResult:
+    code: Literal[
+        "delivered",
+        "rejected",
+        "cancelled",
+        "fallback",
+        "provider_failed",
+        "not_ready",
+        "closed",
+        "busy",
+    ]
+    delivered: bool = False
+    item_id: str | None = None
+    regenerated: bool = False
+    fallback: bool = False
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _Choice:
+    commands: tuple[Action, ...]
+    mode: Literal["question", "reply", "close", "advance"]
+    text: str
+    asset_key: str | None = None
+    item_id: str | None = None
+    ack_id: int | None = None
+
+
+@dataclass(slots=True, repr=False)
+class _Delivery:
+    choice: _Choice
+    epoch: int
+    started: bool = False
+    token: int | None = None
+
+
+class InterviewCoordinator:
+    def __init__(
+        self,
+        instructions: InstructionSets,
+        selection: SelectionResult,
+        *,
+        target_minutes: Literal[15, 30],
+        context: StudentContext,
+        clock: Clock,
+        rng: RandomSource,
+        model: ModelPort,
+        speech: SpeechPort,
+        application_items: Sequence[NaturalItem] = (),
+        red_flag_id: str | None = None,
+    ) -> None:
+        failed = False
+        try:
+            specialty = instructions.specialties["internal-medicine"]
+            plan = project_live_plan(
+                selection,
+                specialty,
+                instructions.core,
+                has_program_notes=bool(context.program_notes.strip()),
+            )
+            if any(
+                not isinstance(i, NaturalItem) or i.block != "application"
+                for i in application_items
+            ):
+                raise ValueError
+            core = instructions.core
+            duration: Literal["15", "30"] = "15" if target_minutes == 15 else "30"
+            approved_red_flags = core.cv_question_templates.red_flag_protocol.types
+            app = tuple(application_items)
+            if red_flag_id is not None:
+                selected = next((r for r in approved_red_flags if r.id == red_flag_id), None)
+                if selected is None:
+                    raise ValueError
+                app += (
+                    NaturalItem(
+                        selected.id, "application", selected.question, selected.question, (), None
+                    ),
+                )
+            state = start_interview(
+                selection,
+                specialty.pack.blocks[duration],
+                target_minutes=target_minutes,
+                clock=clock,
+                application_item_ids=tuple(i.id for i in application_items),
+                red_flag_id=red_flag_id,
+                approved_red_flag_ids=tuple(r.id for r in approved_red_flags),
+                acknowledgment_count=len(core.acknowledgments.phrases),
+            )
+            guard = OutputGuard(core.blocked_phrases)
+            build_prompt(core, specialty, plan, state, context, (), application_items=app)
+        except Exception:
+            failed = True
+        if failed:
+            _raise_clean(CoordinatorError("invalid_source"))
+        self._core = core
+        self._specialty = specialty
+        self._plan = plan
+        self._context: StudentContext | None = context
+        self._application = app
+        self._items: dict[str, LiveItem] = {
+            i.id: i
+            for group in (
+                plan.open,
+                plan.random_draw,
+                plan.fit,
+                plan.fit_if_time,
+                plan.applicant_questions,
+                app,
+            )
+            for i in group
+        }
+        self._guard = guard
+        self._state = state
+        self._clock = clock
+        self._rng = rng
+        self._model = model
+        self._speech = speech
+        self._history: list[ConversationTurn] = []
+        self._metrics = CoordinatorMetrics()
+        self._ready = False
+        self._closed = False
+        self._epoch = 0
+        self._task: asyncio.Task[object] | None = None
+        self._delivery: _Delivery | None = None
+        self._terminal_handled = False
+        self._assets: dict[str, str] = {}
+
+    @property
+    def state(self) -> InterviewState:
+        return self._state
+
+    @property
+    def history(self) -> tuple[ConversationTurn, ...]:
+        return tuple(self._history)
+
+    @property
+    def metrics(self) -> CoordinatorMetrics:
+        return self._metrics
+
+    @property
+    def ready(self) -> bool:
+        return self._ready
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def _count(self, name: str) -> None:
+        self._metrics = replace(self._metrics, **{name: getattr(self._metrics, name) + 1})
+
+    def _scope(
+        self, kind: Literal["next_question", "malformed", "follow_up", "nudge", "repeat"]
+    ) -> Action:
+        return Action(kind, self._state.current_item_id, self._state.turn_id, source="model")
+
+    def _trial(self, commands: tuple[Action, ...]) -> InterviewState | None:
+        current = self._state
+        for command in commands:
+            result = transition(current, command, clock=self._clock)
+            if result.state.end_reason is not None and result.reason == "ended":
+                self._state = result.state  # Time is authoritative even for a rejected proposal.
+                return None
+            if not result.accepted:
+                return None
+            current = result.state
+        return current
+
+    def _source_question(
+        self, commands: tuple[Action, ...], candidate: InterviewState
+    ) -> _Choice | None:
+        item = self._items.get(candidate.current_item_id or "")
+        if item is None:
+            return None
+        text = item.stem if isinstance(item, ScriptedItem) else item.suggested_wording
+        return _Choice(
+            commands,
+            "question",
+            text,
+            f"{item.id}:stem" if isinstance(item, ScriptedItem) else None,
+            item.id,
+        )
+
+    def _authorize(self, control: Control, body: str) -> _Choice | None:
+        state = self._state
+        current = self._items.get(state.current_item_id or "")
+        verb = control.action
+        if verb in ("greet", "next_question"):
+            if verb == "greet" and (state.block != "open" or state.asked_item_ids):
+                return None
+            commands: tuple[Action, ...] = (self._scope("next_question"),)
+            candidate = self._trial(commands)
+            if candidate is None or candidate.current_item_id != control.item_id:
+                return None
+            choice = self._source_question(commands, candidate)
+            if choice is not None and not isinstance(
+                self._items[choice.item_id or ""], ScriptedItem
+            ):
+                choice = replace(choice, text=body)
+            return choice
+        if verb in ("probe", "follow_up", "nudge", "repeat"):
+            if current is None or control.item_id != state.current_item_id:
+                return None
+            if verb == "probe" and (
+                not isinstance(current, ScriptedItem)
+                or control.probe is None
+                or not 1 <= control.probe <= len(current.probes)
+            ):
+                return None
+            action_kind = "follow_up" if verb == "probe" else verb
+            commands = (self._scope(action_kind),)
+            candidate = self._trial(commands)
+            if candidate is None:
+                return None
+            if candidate.current_item_id != state.current_item_id:
+                return self._source_question(commands, candidate)
+            if candidate.block == "close":
+                return None
+            if verb == "nudge":
+                index = candidate.nudge_count - 1
+                return _Choice(
+                    commands, "question", NUDGE_LINES[index], f"nudge:{index}", current.id
+                )
+            if verb == "repeat":
+                return self._source_question(commands, candidate)
+            if isinstance(current, ScriptedItem):
+                if verb == "probe":
+                    assert control.probe is not None
+                    return _Choice(
+                        commands,
+                        "question",
+                        current.probes[control.probe - 1],
+                        f"{current.id}:probe:{control.probe}",
+                        current.id,
+                    )
+                options: tuple[tuple[str, str], ...] = (
+                    ((current.behavioral_followup, "behavioral"),)
+                    if current.behavioral_followup
+                    else ()
+                )
+                options += tuple((p, f"probe:{n}") for n, p in enumerate(current.probes, 1))
+                index = candidate.follow_up_count - 1
+                if index >= len(options):
+                    return None
+                text, suffix = options[index]
+                return _Choice(commands, "question", text, f"{current.id}:{suffix}", current.id)
+            return _Choice(commands, "question", body, item_id=current.id)
+        if verb in ("other", "answer_applicant_question"):
+            if (
+                current is None
+                or state.stage != "answered"
+                or (control.item_id is not None and control.item_id != current.id)
+                or (verb == "answer_applicant_question" and state.block != "applicant_questions")
+            ):
+                return None
+            action = Action(
+                "reply_started",
+                current.id,
+                state.turn_id,
+                source="system",
+                reply_reopens=verb == "answer_applicant_question",
+            )
+            if self._trial((action,)) is None:
+                return None
+            return _Choice((action,), "reply", body, item_id=current.id)
+        if verb == "wind_down":
+            if not state.wind_down or (
+                control.item_id is not None and control.item_id != state.current_item_id
+            ):
+                return None
+            commands = (self._scope("next_question"),)
+            candidate = self._trial(commands)
+            if candidate is None:
+                return None
+            return self._source_question(commands, candidate)
+        if verb == "close":
+            if control.item_id is not None and control.item_id != state.current_item_id:
+                return None
+            close = Action("close", source="model")
+            commands = (close,)
+            if self._trial(commands) is None:
+                prelude = self._scope("next_question")
+                candidate = self._trial((prelude,))
+                if candidate is None or candidate.block != "close":
+                    return None
+                commands = (prelude, close)
+                if self._trial(commands) is None:
+                    return None
+            return _Choice(commands, "close", body)
+        return None
+
+    async def prepare(self) -> None:
+        if self._closed:
+            raise CoordinatorError("closed")
+        if self._ready:
+            return
+        if self._task is not None:
+            raise CoordinatorError("busy")
+        self._task = asyncio.current_task()
+        try:
+            assets: dict[str, str] = {}
+            for item in self._items.values():
+                if isinstance(item, ScriptedItem):
+                    assets[f"{item.id}:stem"] = item.stem
+                    for n, probe in enumerate(item.probes, 1):
+                        assets[f"{item.id}:probe:{n}"] = probe
+                    if item.behavioral_followup:
+                        assets[f"{item.id}:behavioral"] = item.behavioral_followup
+            for field in type(self._core.closing_lines).model_fields:
+                if field != "version":
+                    assets[f"line:{field}"] = getattr(self._core.closing_lines, field)
+            assets["line:confirm_end"] = _CONFIRM_END
+            for n, text in enumerate(NUDGE_LINES):
+                assets[f"nudge:{n}"] = text
+            for n, text in enumerate(self._core.acknowledgments.phrases):
+                assets[f"ack:{n}"] = text
+            # Validate the entire batch before the first synthesis side effect.
+            for text in assets.values():
+                self._guard.validate_fixed(text)
+            for item in self._items.values():
+                if isinstance(item, NaturalItem):
+                    self._guard.validate_fixed(item.suggested_wording)
+            self._assets = assets
+            epoch = self._epoch
+            for key, text in assets.items():
+                await self._speech.prepare(key, text)
+                if self._closed or epoch != self._epoch:
+                    raise asyncio.CancelledError
+                self._count("prepared_assets")
+            # Device-check/pre-voicing is preparation, not active interview time.
+            self._state = start_interview(
+                self._state.selection,
+                self._state.budgets,
+                target_minutes=self._state.target_minutes,
+                clock=self._clock,
+                application_item_ids=self._state.application_item_ids,
+                red_flag_id=self._state.red_flag_id,
+                approved_red_flag_ids=tuple(
+                    r.id for r in self._core.cv_question_templates.red_flag_protocol.types
+                ),
+                acknowledgment_count=self._state.acknowledgment_count,
+            )
+            self._ready = True
+        except asyncio.CancelledError:
+            await self.aclose()
+            _raise_clean(asyncio.CancelledError("Interview preparation cancelled."))
+        except Exception:
+            await self.aclose()
+            _raise_clean(CoordinatorError("prepare_failed"))
+        finally:
+            self._task = None
+
+    async def _collect(self, retry: bool) -> ParsedReply:
+        assert self._context is not None
+        prompt = build_prompt(
+            self._core,
+            self._specialty,
+            self._plan,
+            self._state,
+            self._context,
+            self._history,
+            application_items=self._application,
+            retry=retry,
+        )
+        self._count("model_calls")
+        parser = ControlParser()
+        stream = self._model.stream(prompt)
+        try:
+            async for chunk in stream:
+                parser.feed(chunk)
+            return parser.finish()
+        finally:
+            close = getattr(stream, "aclose", None)
+            if close is not None:
+                await close()
+
+    async def _cancel_delivery(self) -> None:
+        delivery = self._delivery
+        if delivery is None or not delivery.started or self._state.end_reason is not None:
+            return
+        if (
+            self._state.turn_id != delivery.token
+            or self._state.current_item_id != delivery.choice.item_id
+        ):
+            return
+        if self._state.stage == "interrupted" or self._state.stage == "answering":
+            return  # A genuine student interruption/new answer must survive late cleanup.
+        kind: Literal["reply_cancelled", "output_cancelled"] = (
+            "reply_cancelled" if delivery.choice.mode == "reply" else "output_cancelled"
+        )
+        if self._state.stage in ("speaking", "pending", "cancelled"):
+            self._state = transition(
+                self._state,
+                Action(kind, self._state.current_item_id, self._state.turn_id, source="system"),
+                clock=self._clock,
+            ).state
+
+    async def _deliver(self, choice: _Choice, epoch: int) -> bool:
+        self._guard.validate_fixed(choice.text)
+        delivery = _Delivery(choice, epoch)
+        self._delivery = delivery
+
+        async def started() -> None:
+            if self._closed or epoch != self._epoch:
+                raise asyncio.CancelledError
+            if choice.ack_id is not None:
+                acknowledgment = transition(
+                    self._state,
+                    Action(
+                        "acknowledge",
+                        self._state.current_item_id,
+                        self._state.turn_id,
+                        source="system",
+                        phrase_id=choice.ack_id,
+                    ),
+                    clock=self._clock,
+                )
+                if not acknowledgment.accepted:
+                    raise asyncio.CancelledError
+                self._state = acknowledgment.state
+            commands = choice.commands[:-1] if choice.mode == "close" else choice.commands
+            candidate = self._trial(commands)
+            if candidate is None:
+                raise asyncio.CancelledError
+            if choice.mode == "question":
+                if candidate.current_item_id != choice.item_id or candidate.stage != "pending":
+                    raise asyncio.CancelledError
+                confirmation = transition(
+                    candidate,
+                    Action("question_started", choice.item_id, candidate.turn_id, source="system"),
+                    clock=self._clock,
+                )
+                if not confirmation.accepted:
+                    raise asyncio.CancelledError
+                candidate = confirmation.state
+            self._state = candidate
+            delivery.started = True
+            delivery.token = candidate.turn_id
+
+        try:
+            outcome = await self._speech.play(
+                choice.text, asset_key=choice.asset_key, on_started=started
+            )
+            if not delivery.started or not outcome.started or epoch != self._epoch:
+                await self._cancel_delivery()
+                return False
+            if outcome.spoken_text and choice.text.startswith(outcome.spoken_text):
+                self._history.append(ConversationTurn("assistant", outcome.spoken_text))
+            elif outcome.completed:
+                self._history.append(ConversationTurn("assistant", choice.text))
+            if not outcome.completed:
+                if self._state.turn_id == delivery.token and self._state.stage == "speaking":
+                    self._state = transition(
+                        self._state,
+                        Action(
+                            "interrupted",
+                            self._state.current_item_id,
+                            self._state.turn_id,
+                            source="system",
+                        ),
+                        clock=self._clock,
+                    ).state
+                return False
+            if choice.mode == "question":
+                event = Action("question_finished", choice.item_id, delivery.token, source="system")
+            elif choice.mode == "reply":
+                event = Action("reply_finished", choice.item_id, delivery.token, source="system")
+            elif choice.mode == "close":
+                event = choice.commands[-1]
+            else:
+                self._count("delivered_turns")
+                return True
+            result = transition(self._state, event, clock=self._clock)
+            self._state = result.state
+            if result.accepted:
+                self._count("delivered_turns")
+            return result.accepted
+        except BaseException:
+            await self._cancel_delivery()
+            raise
+        finally:
+            self._delivery = None
+
+    def _fixed_choice(self, key: str, *, ack_id: int | None = None) -> _Choice:
+        text = self._assets[key]
+        state = self._state
+        if (
+            state.current_item_id is not None
+            and state.stage in ("waiting", "answered")
+            and not state.paused
+            and not state.disconnected
+            and not state.end_confirmation_pending
+            and state.end_reason is None
+        ):
+            command = Action(
+                "reply_started",
+                state.current_item_id,
+                state.turn_id,
+                source="system",
+                reply_reopens=False,
+            )
+            if self._trial((command,)) is not None:
+                return _Choice((command,), "reply", text, key, state.current_item_id, ack_id)
+        return _Choice((), "advance", text, key)
+
+    async def _maybe_acknowledge(self, epoch: int) -> None:
+        state = self._state
+        eligible = tuple(
+            n
+            for n in range(state.acknowledgment_count)
+            if transition(
+                state,
+                Action(
+                    "acknowledge",
+                    state.current_item_id,
+                    state.turn_id,
+                    source="system",
+                    phrase_id=n,
+                ),
+                clock=self._clock,
+            ).accepted
+        )
+        if not eligible:
+            return
+        probability = self._rng.random()
+        if type(probability) not in (int, float) or not 0 <= probability < 1:
+            raise CoordinatorError("invalid_rng")
+        if probability >= self._core.acknowledgments.probability:
+            return
+        roll = self._rng.random()
+        if type(roll) not in (int, float) or not 0 <= roll < 1:
+            raise CoordinatorError("invalid_rng")
+        index = eligible[int(roll * len(eligible))]
+        choice = self._fixed_choice(f"ack:{index}", ack_id=index)
+        if choice.mode == "reply":
+            await self._deliver(choice, epoch)
+
+    async def _fallback(self, epoch: int, regenerated: bool) -> TurnResult:
+        if not await self._deliver(self._fixed_choice("line:default_transition"), epoch):
+            return TurnResult("cancelled", regenerated=regenerated, fallback=True)
+        commands = (self._scope("malformed"),)
+        candidate = self._trial(commands)
+        if candidate is None:
+            return TurnResult("rejected", regenerated=regenerated, fallback=True)
+        if candidate.block == "close":
+            self._state = candidate
+            return TurnResult("fallback", True, regenerated=regenerated, fallback=True)
+        choice = self._source_question(commands, candidate)
+        if choice is None:
+            return TurnResult("rejected", regenerated=regenerated, fallback=True)
+        delivered = await self._deliver(choice, epoch)
+        return TurnResult(
+            "fallback" if delivered else "cancelled", delivered, choice.item_id, regenerated, True
+        )
+
+    async def respond(self) -> TurnResult:
+        if self._closed:
+            return TurnResult("closed")
+        if not self._ready:
+            return TurnResult("not_ready")
+        if self._task is not None:
+            return TurnResult("busy")
+        await self.handle(Action("tick", source="system"))
+        if self._closed:
+            return TurnResult("closed")
+        if (
+            self._state.paused
+            or self._state.disconnected
+            or self._state.end_confirmation_pending
+            or self._state.stage in ("pending", "speaking", "answering")
+        ):
+            return TurnResult("not_ready")
+        self._task = asyncio.current_task()
+        epoch = self._epoch
+        try:
+            await self._maybe_acknowledge(epoch)
+            if epoch != self._epoch:
+                return TurnResult("cancelled")
+            for attempt in range(2):
+                parsed = await asyncio.wait_for(self._collect(attempt == 1), timeout=_MODEL_SECONDS)
+                if epoch != self._epoch:
+                    return TurnResult("cancelled")
+                if not parsed.valid or parsed.control is None:
+                    self._count("invalid_controls")
+                    return await self._fallback(epoch, attempt == 1)
+                choice = self._authorize(parsed.control, parsed.text)
+                if choice is None:
+                    self._count("state_rejections")
+                    if attempt == 1:
+                        return await self._fallback(epoch, True)
+                    return TurnResult("rejected", regenerated=attempt == 1)
+                if (parsed.text and not self._guard.allows(parsed.text)) or not self._guard.allows(
+                    choice.text
+                ):
+                    self._count("guard_rejections")
+                    if attempt == 0:
+                        continue
+                    return await self._fallback(epoch, True)
+                delivered = await self._deliver(choice, epoch)
+                return TurnResult(
+                    "delivered" if delivered else "cancelled",
+                    delivered,
+                    choice.item_id,
+                    attempt == 1,
+                )
+            return TurnResult("rejected")
+        except asyncio.CancelledError:
+            self._count("cancellations")
+            await self._cancel_delivery()
+            return TurnResult("cancelled")
+        except Exception:
+            self._count("provider_failures")
+            if self._state.end_reason is None:
+                self._state = transition(
+                    self._state, Action("technical_failure", source="system"), clock=self._clock
+                ).state
+            return TurnResult("provider_failed")
+        finally:
+            self._task = None
+            if self._state.end_reason is not None:
+                await self._finish_terminal()
+
+    async def cancel_output(self, *, interrupted: bool = False) -> None:
+        if interrupted and self._state.stage == "speaking":
+            self._state = transition(
+                self._state,
+                Action(
+                    "interrupted", self._state.current_item_id, self._state.turn_id, source="system"
+                ),
+                clock=self._clock,
+            ).state
+        self._epoch += 1
+        task = self._task
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+        await self._speech.cancel()
+        if task is not None and task is not asyncio.current_task():
+            await asyncio.gather(task, return_exceptions=True)
+        await self._cancel_delivery()
+
+    async def record_answer(self, text: str, *, typed: bool = False) -> Transition:
+        if type(text) is not str or not text.strip() or type(typed) is not bool:
+            return Transition(self._state, False, reason="invalid_action")
+        await self.cancel_output(interrupted=True)
+        started = transition(
+            self._state,
+            Action(
+                "answer_started",
+                self._state.current_item_id,
+                self._state.turn_id,
+                source="student",
+                typed=typed,
+            ),
+            clock=self._clock,
+        )
+        self._state = started.state
+        if not started.accepted:
+            return started
+        finished = transition(
+            self._state,
+            Action(
+                "answer_finished",
+                self._state.current_item_id,
+                self._state.turn_id,
+                source="student",
+                typed=typed,
+            ),
+            clock=self._clock,
+        )
+        self._state = finished.state
+        if finished.accepted:
+            self._history.append(ConversationTurn("user", text))
+        return finished
+
+    async def handle(self, action: Action) -> Transition:
+        if action.source == "model" and action.kind not in ("request_end", "pause"):
+            return Transition(self._state, False, reason="unauthorized")
+        result = transition(self._state, action, clock=self._clock)
+        self._state = result.state
+        if result.accepted and action.kind not in (
+            "tick",
+            "question_finished",
+            "output_cancelled",
+            "reply_finished",
+            "reply_cancelled",
+        ):
+            await self.cancel_output(interrupted=action.kind == "interrupted")
+        if self._state.end_reason is not None:
+            await self.cancel_output()
+            await self._finish_terminal()
+        elif result.accepted and self._ready:
+            if action.kind == "request_end":
+                await self._deliver(self._fixed_choice("line:confirm_end"), self._epoch)
+            elif action.kind == "resume":
+                await self._deliver(self._fixed_choice("line:resume_after_pause"), self._epoch)
+        return replace(result, state=self._state)
+
+    async def tick(self) -> Transition:
+        result = await self.handle(Action("tick", source="system"))
+        if not self._closed and self._ready and self._task is None and self._state.nudge_due:
+            choice = self._authorize(Control("nudge", self._state.current_item_id), "")
+            if choice is not None:
+                self._task = asyncio.current_task()
+                try:
+                    await self._deliver(choice, self._epoch)
+                finally:
+                    self._task = None
+        return replace(result, state=self._state)
+
+    async def _finish_terminal(self) -> None:
+        if self._terminal_handled or self._closed:
+            return
+        self._terminal_handled = True
+        try:
+            if self._ready:
+                if self._state.end_reason == "hard_stop":
+                    await self._deliver(self._fixed_choice("line:hard_stop"), self._epoch)
+                elif self._state.end_reason == "user_ended":
+                    await self._deliver(self._fixed_choice("line:ending_confirmed"), self._epoch)
+        except Exception:
+            self._count("provider_failures")
+        finally:
+            await self.aclose()
+
+    async def aclose(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._epoch += 1
+        task = self._task
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+        try:
+            await self._speech.aclose()
+        except Exception:
+            self._count("cleanup_failures")
+        try:
+            await self._model.aclose()
+        except Exception:
+            self._count("cleanup_failures")
+        if task is not None and task is not asyncio.current_task():
+            await asyncio.gather(task, return_exceptions=True)
+        self._history.clear()
+        self._assets.clear()
+        self._items.clear()
+        self._application = ()
+        self._context = None
+        self._ready = False
+
+
+def coordinator_from_session(
+    session: AgentSession[None],
+    instructions: InstructionSets,
+    selection: SelectionResult,
+    *,
+    target_minutes: Literal[15, 30],
+    context: StudentContext,
+    clock: Clock,
+    rng: RandomSource,
+    application_items: Sequence[NaturalItem] = (),
+    red_flag_id: str | None = None,
+) -> InterviewCoordinator:
+    """Borrow verified #28 providers; use only with the structured, automatic-LLM-off host."""
+    model = session.llm
+    if not isinstance(model, LiveInterviewLLM):
+        raise CoordinatorError("unsupported_runtime")
+    return InterviewCoordinator(
+        instructions,
+        selection,
+        target_minutes=target_minutes,
+        context=context,
+        clock=clock,
+        rng=rng,
+        model=LiveModelAdapter(model),
+        speech=LiveKitSpeech(session),
+        application_items=application_items,
+        red_flag_id=red_flag_id,
+    )
