@@ -1,0 +1,16 @@
+import { readdir, readFile } from "node:fs/promises";
+
+const assets = new URL("../dist/assets/", import.meta.url);
+const scripts = (await readdir(assets)).filter((name) => name.endsWith(".js"));
+if (scripts.length === 0) {
+  throw new Error("Production build has no JavaScript assets.");
+}
+for (const name of scripts) {
+  const content = await readFile(new URL(name, assets), "utf8");
+  if (content.includes("Matchwise Development Preview")) {
+    throw new Error(
+      "Development configuration fixture reached the production build.",
+    );
+  }
+}
+console.log("Production build excludes the development configuration fixture.");
