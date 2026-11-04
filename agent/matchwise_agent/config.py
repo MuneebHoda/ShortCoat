@@ -39,12 +39,12 @@ class AgentSettings(RuntimeSettings):
                 "livekit_url",
                 "livekit_api_key",
                 "livekit_api_secret",
-                "agent_shared_secret",
-                "web_api_base_url",
                 "soniox_api_key",
                 "soniox_tts_voice",
                 "anthropic_api_key",
             )
+            if not self.dev_audio_enabled:
+                self.require("agent_shared_secret", "web_api_base_url")
             self.check_llm("live", "claude-haiku-5-5")
             self.check_llm("report", "claude-sonnet-5-5")
             if self.soniox_stt_model not in {"stt-rt-v5", "stt-rt-v6"}:

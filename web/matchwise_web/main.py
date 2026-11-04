@@ -10,6 +10,7 @@ from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instructio
 from pydantic import BaseModel
 
 from .config import WebSettings
+from .development_audio import ClientFactory, add_development_audio_route
 from .public_config import PublicConfig, build_public_config
 from .spa import add_frontend_routes
 
@@ -23,6 +24,7 @@ def create_app(
     environ: Mapping[str, str] | None = None,
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
+    development_audio_client_factory: ClientFactory | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -52,6 +54,8 @@ def create_app(
     def public_config(request: Request) -> PublicConfig:
         value: PublicConfig = request.app.state.public_config
         return value
+
+    add_development_audio_route(application, development_audio_client_factory)
 
     add_frontend_routes(
         application, frontend_root if frontend_root is not None else Path("client/dist")
