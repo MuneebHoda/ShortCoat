@@ -177,7 +177,12 @@ def _bind_adaptive_failure(
     resources.callback(detector.off, "error", on_error)
 
 
-async def run_development_session(ctx: JobContext, settings: AgentSettings) -> LatencyCollector:
+async def run_development_session(
+    ctx: JobContext,
+    settings: AgentSettings,
+    *,
+    agent_factory: Callable[[AgentSession[None]], Agent] | None = None,
+) -> LatencyCollector:
     """Run only an opaque, explicitly dispatched development room until it closes."""
     require_development_audio(settings)
     resources = AsyncExitStack()
@@ -234,7 +239,9 @@ async def run_development_session(ctx: JobContext, settings: AgentSettings) -> L
             )
             phase = "session_start_failed"
             await session.start(
-                agent=Agent(instructions=DEVELOPMENT_PROMPT),
+                agent=agent_factory(session)
+                if agent_factory
+                else Agent(instructions=DEVELOPMENT_PROMPT),
                 room=ctx.room,
                 room_options=room_io.RoomOptions(
                     participant_identity=dispatch.participant_identity,
@@ -249,27 +256,36 @@ async def run_development_session(ctx: JobContext, settings: AgentSettings) -> L
             )
             _bind_adaptive_failure(session, resources, on_adaptive_failure)
             phase = "provider_failed"
-            greeting = session.generate_reply(
-                instructions="Greet the student and ask your first practice question."
-            )
-            greeting_wait = asyncio.ensure_future(greeting)
-            close_wait = asyncio.create_task(closed.wait())
-            try:
-                # A provider can fail while TTS/greeting is pending; closing must win that race.
-                await asyncio.wait((greeting_wait, close_wait), return_when=asyncio.FIRST_COMPLETED)
-                if greeting_wait.done():
-                    await greeting_wait
-                    if greeting.exception() is not None:
-                        raise AudioRuntimeError("provider_failed")
-                if not closed.is_set():
-                    await close_wait
+            if agent_factory is not None:
+                # A structured agent owns its guarded greeting and turn hooks.
+                # Never also start the old unstructured automatic greeting.
+                await closed.wait()
                 if provider_failed:
                     raise AudioRuntimeError("provider_failed")
-            finally:
-                for waiter in (greeting_wait, close_wait):
-                    if not waiter.done():
-                        waiter.cancel()
-                await asyncio.gather(greeting_wait, close_wait, return_exceptions=True)
+            else:
+                greeting = session.generate_reply(
+                    instructions="Greet the student and ask your first practice question."
+                )
+                greeting_wait = asyncio.ensure_future(greeting)
+                close_wait = asyncio.create_task(closed.wait())
+                try:
+                    # A provider can fail while greeting is pending; closing must win that race.
+                    await asyncio.wait(
+                        (greeting_wait, close_wait), return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if greeting_wait.done():
+                        await greeting_wait
+                        if greeting.exception() is not None:
+                            raise AudioRuntimeError("provider_failed")
+                    if not closed.is_set():
+                        await close_wait
+                    if provider_failed:
+                        raise AudioRuntimeError("provider_failed")
+                finally:
+                    for waiter in (greeting_wait, close_wait):
+                        if not waiter.done():
+                            waiter.cancel()
+                    await asyncio.gather(greeting_wait, close_wait, return_exceptions=True)
         except asyncio.CancelledError:
             raise
         except Exception as error:

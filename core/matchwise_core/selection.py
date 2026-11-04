@@ -15,7 +15,7 @@ from .instructions import CoreInstructions, SpecialtyPack
 from .instructions.models import DomainId, OptionalCategory, OptionalItem, Question, QuestionType
 
 InterviewStyle = Literal["traditional", "behavioral", "situational_ethics"]
-Block = Literal["open", "competency", "fit", "applicant_questions"]
+Block = Literal["open", "competency", "application", "fit", "applicant_questions"]
 ErrorCode = Literal[
     "invalid_styles",
     "invalid_previous_item_ids",

@@ -199,6 +199,48 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return state
 
 
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_structured_agent_factory_skips_unstructured_greeting_and_preserves_cleanup(
+    settings: AgentSettings, harness: SimpleNamespace, cleanup_fails: bool
+) -> None:
+    dispatch = DevelopmentDispatch.create()
+    job = FakeJob(dispatch)
+    supplied = Agent(instructions="Synthetic guarded host.", llm=None)
+
+    def factory(session: AgentSession[None]) -> Agent:
+        fake = cast(FakeSession, session)
+        fake.close_error = cleanup_fails
+        asyncio.get_running_loop().call_soon(fake.emit, "close", SimpleNamespace(error=None))
+        return supplied
+
+    if cleanup_fails:
+        with pytest.raises(runtime.AudioRuntimeError, match="cleanup_failed"):
+            asyncio.run(
+                runtime.run_development_session(
+                    cast(JobContext, job), settings, agent_factory=factory
+                )
+            )
+    else:
+        asyncio.run(
+            runtime.run_development_session(cast(JobContext, job), settings, agent_factory=factory)
+        )
+    session = harness.sessions[0]
+    assert session.start_options["agent"] is supplied
+    assert session.reply_options == {}
+    assert session.closed == 1
+    assert all(
+        provider.closed == 1
+        for provider in harness.providers.values()
+        if provider is not harness.providers["vad"]
+    )
+    assert job.recording_options == {
+        "audio": False,
+        "transcript": False,
+        "logs": False,
+        "traces": False,
+    }
+
+
 def test_runtime_builds_audio_providers_and_binds_the_intended_student(
     settings: AgentSettings, harness: SimpleNamespace
 ) -> None:

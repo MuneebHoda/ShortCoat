@@ -18,6 +18,9 @@ ActionKind = Literal[
     "next_question",
     "question_started",
     "question_finished",
+    "reply_started",
+    "reply_finished",
+    "reply_cancelled",
     "answer_started",
     "answer_finished",
     "follow_up",
@@ -49,7 +52,7 @@ Stage = Literal[
 ]
 EndReason = Literal["completed", "user_ended", "hard_stop", "error"]
 ErrorCode = Literal["client_disconnected", "technical_failure"]
-OutputKind = Literal["main", "follow_up", "nudge", "repeat"]
+OutputKind = Literal["main", "follow_up", "nudge", "repeat", "reply"]
 EffectKind = Literal[
     "ask_question",
     "ask_follow_up",
@@ -102,6 +105,9 @@ _ITEM_ACTIONS = frozenset(
         "next_question",
         "question_started",
         "question_finished",
+        "reply_started",
+        "reply_finished",
+        "reply_cancelled",
         "answer_started",
         "answer_finished",
         "follow_up",
@@ -120,6 +126,9 @@ _SYSTEM_ACTIONS = frozenset(
         "tick",
         "question_started",
         "question_finished",
+        "reply_started",
+        "reply_finished",
+        "reply_cancelled",
         "interrupted",
         "false_interruption",
         "output_resumed",
@@ -152,6 +161,8 @@ class Action:
     source: ActionSource = "model"
     typed: bool = False
     phrase_id: int | None = None
+    # Coaching reopens applicant questions; fixed lines restore their prior state.
+    reply_reopens: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +192,8 @@ class InterviewState:
     turn_id: int = 0
     stage: Stage = "idle"
     output_kind: OutputKind = "main"
+    reply_from_stage: Stage | None = None
+    reply_reopens: bool = False
     follow_up_count: int = 0
     nudge_count: int = 0
     silence_ns: int = 0
@@ -391,6 +404,8 @@ def _end(
         error_code=error,
         false_interrupted_at_ns=None,
         end_confirmation_pending=False,
+        reply_from_stage=None,
+        reply_reopens=False,
     )
 
 
@@ -460,6 +475,8 @@ def _schedule(state: InterviewState, item_id: str, kind: OutputKind) -> Intervie
         answer_has_started=False,
         interrupted=False,
         false_interrupted_at_ns=None,
+        reply_from_stage=None,
+        reply_reopens=False,
     )
 
 
@@ -476,6 +493,8 @@ def _enter(state: InterviewState, block: Block) -> InterviewState:
         silence_ns=0,
         answer_has_started=False,
         false_interrupted_at_ns=None,
+        reply_from_stage=None,
+        reply_reopens=False,
     )
 
 
@@ -488,6 +507,13 @@ def _next(state: InterviewState) -> tuple[InterviewState, tuple[Effect, ...], Re
     if state.current_item_id is not None and not (
         state.stage == "answered"
         or state.move_on_available
+        or (
+            state.block == "applicant_questions"
+            and state.stage == "waiting"
+            and state.output_kind == "reply"
+            and state.current_item_id in state.completed_item_ids
+            and state.block_remaining_seconds <= 0
+        )
         or (pacing and state.stage in ("waiting", "cancelled", "interrupted"))
         or (
             state.current_item_id == state.red_flag_id
@@ -545,6 +571,9 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
     exact ties. Nanosecond accounting makes the documented boundaries exact.
     A malformed model control is represented by a scoped 'malformed' action;
     arbitrary objects fail closed and expose fallback_next without executing it.
+    Trusted reply events track auxiliary speech without asking another question.
+    Use reply_reopens=False for fixed lines so listening silence stays suspended
+    only during actual speech and an answered item remains ready to advance.
     """
     if state.end_reason is not None:
         return Transition(state, False, reason="ended")
@@ -567,6 +596,7 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
         or (action.item_id is not None and not isinstance(action.item_id, str))
         or (action.turn_id is not None and type(action.turn_id) is not int)
         or type(action.typed) is not bool
+        or type(action.reply_reopens) is not bool
         or (action.phrase_id is not None and type(action.phrase_id) is not int)
     ):
         return result(
@@ -600,7 +630,8 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
     if (
         state.end_confirmation_pending
         and (action.kind in _ITEM_ACTIONS or action.kind == "close")
-        and action.kind not in ("output_cancelled", "question_finished")
+        and action.kind
+        not in ("output_cancelled", "question_finished", "reply_finished", "reply_cancelled")
     ):
         if action.kind == "malformed":
             state = replace(state, invalid_action_count=state.invalid_action_count + 1)
@@ -667,6 +698,8 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
     if (state.paused or state.disconnected) and action.kind not in (
         "output_cancelled",
         "question_finished",
+        "reply_finished",
+        "reply_cancelled",
     ):
         return result(reason="suspended")
     if (
@@ -680,8 +713,64 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
         updated, effects, reason = _next(state)
         return result(updated, effects=effects, reason=reason)
     match action.kind:
+        case "reply_started":
+            if (
+                state.stage != "answered"
+                and not (state.stage == "waiting" and not action.reply_reopens)
+                or (
+                    state.block in ("competency", "application", "applicant_questions")
+                    and state.block_remaining_seconds <= 0
+                )
+                or (state.wind_down and state.block in ("open", "competency", "application"))
+            ):
+                return result(reason="not_ready")
+            return result(
+                replace(
+                    state,
+                    turn_id=state.turn_id + 1,
+                    stage="speaking",
+                    output_kind="reply",
+                    reply_from_stage=state.stage,
+                    reply_reopens=action.reply_reopens,
+                    interrupted=False,
+                    false_interrupted_at_ns=None,
+                )
+            )
+        case "reply_finished" | "reply_cancelled":
+            allowed_stages = (
+                ("speaking",)
+                if action.kind == "reply_finished"
+                else ("speaking", "interrupted", "cancelled")
+            )
+            if (
+                state.output_kind != "reply"
+                or state.reply_from_stage is None
+                or state.stage not in allowed_stages
+            ):
+                return result(reason="not_ready")
+            if state.block == "applicant_questions" and state.reply_reopens:
+                return result(
+                    replace(
+                        state,
+                        stage="waiting",
+                        answer_has_started=False,
+                        silence_ns=0,
+                        reply_from_stage=None,
+                        reply_reopens=False,
+                        false_interrupted_at_ns=None,
+                    )
+                )
+            return result(
+                replace(
+                    state,
+                    stage=state.reply_from_stage,
+                    reply_from_stage=None,
+                    reply_reopens=False,
+                    false_interrupted_at_ns=None,
+                )
+            )
         case "question_started":
-            if state.stage != "pending":
+            if state.stage != "pending" or state.output_kind == "reply":
                 return result(reason="not_pending")
             item_id = state.current_item_id
             if (
@@ -702,7 +791,7 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
                 )
             )
         case "question_finished":
-            if state.stage != "speaking":
+            if state.stage != "speaking" or state.output_kind == "reply":
                 return result(reason="not_speaking")
             effects = (
                 (_effect("offer_move_on", state),)
@@ -726,6 +815,8 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
                     silence_ns=0,
                     typed_answer=action.typed,
                     acknowledgment_played=False,
+                    reply_from_stage=None,
+                    reply_reopens=False,
                 )
             )
         case "answer_finished":
