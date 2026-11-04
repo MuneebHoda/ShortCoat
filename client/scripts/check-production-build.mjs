@@ -12,5 +12,12 @@ for (const name of scripts) {
       "Development configuration fixture reached the production build.",
     );
   }
+  if (content.includes("SHORTCOAT_MEDIA_BROWSER_FIXTURE")) {
+    throw new Error(
+      "Synthetic media browser fixture reached the production build.",
+    );
+  }
 }
-console.log("Production build excludes the development configuration fixture.");
+console.log(
+  "Production build excludes development and synthetic media fixtures.",
+);

@@ -28,3 +28,9 @@ The pages are a preview. Sign-in, uploads, device access, interviews, reports an
 admin operations require their separately approved implementations. Internal
 Medicine is the only available development specialty; General Surgery remains
 unavailable.
+
+The [media adapter](MEDIA.md) provides microphone publication and local-camera
+isolation for issue #43 to consume. The preview pages do not invoke it. Run
+`npm run test:coverage --prefix client` for unit coverage followed by synthetic
+Playwright tests; both also run in the existing client CI job. Google Chrome must
+already be installed. Tests use fake devices and never join a vendor room.

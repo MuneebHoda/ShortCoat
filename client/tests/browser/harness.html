@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Synthetic media boundary test fixture</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <h1>Synthetic media boundary test fixture</h1>
+    <button id="start-mic">Start microphone</button>
+    <button id="replace-mic">Replace microphone</button>
+    <button id="mute-mic">Mute microphone</button>
+    <button id="unmute-mic">Unmute microphone</button>
+    <button id="stop-mic">Stop microphone</button>
+    <button id="enable-camera">Opt in to local camera</button>
+    <button id="disable-camera">Turn camera off</button>
+    <button id="dispose">Dispose media</button>
+    <video id="preview" muted playsinline></video>
+    <output id="status" aria-live="polite"></output>
+    <script type="module" src="./harness.ts"></script>
+  </body>
+</html>

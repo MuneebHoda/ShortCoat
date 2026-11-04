@@ -1,15 +1,38 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import type { Plugin } from "vite";
+import { configDefaults, defineConfig } from "vitest/config";
 
-export default defineConfig({
-  plugins: [react()],
+const mediaFixtureWithoutHmr: Plugin = {
+  name: "media-fixture-without-hmr",
+  apply: "serve",
+  transformIndexHtml: {
+    order: "post",
+    handler(html, context) {
+      if (context.path !== "/tests/browser/harness.html") return html;
+      // Vite injects its WebSocket client even with hmr:false. The synthetic
+      // privacy fixture needs no HMR and must reject every application socket.
+      return html.replace(
+        /<script type="module" src="\/@vite\/client"><\/script>/g,
+        "",
+      );
+    },
+  },
+};
+
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    ...(mode === "media-test" ? [mediaFixtureWithoutHmr] : []),
+  ],
   server: {
+    hmr: mode === "media-test" ? false : undefined,
     proxy: {
       "/api": "http://127.0.0.1:8000",
       "/internal": "http://127.0.0.1:8000",
     },
   },
   test: {
+    exclude: [...configDefaults.exclude, "tests/browser/**"],
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     coverage: {
@@ -19,4 +42,4 @@ export default defineConfig({
       reporter: ["text", "lcov", "html"],
     },
   },
-});
+}));
