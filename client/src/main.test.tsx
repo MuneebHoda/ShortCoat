@@ -1,8 +1,33 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-beforeEach(() => vi.resetModules());
-afterEach(() => document.body.replaceChildren());
+vi.mock("./config/client", () => ({
+  createConfigClient: () => ({
+    kind: "http",
+    load: async () => ({
+      appName: "Matchwise",
+      personaName: "Dr. Morgan",
+      specialties: [],
+      styles: [],
+      targetMinutesOptions: [15, 30],
+      features: {
+        mockMode: false,
+        eyeTrackingEnabled: false,
+        showDomainScores: false,
+        showWeightedAverage: false,
+        showGlobalRating: false,
+      },
+    }),
+  }),
+}));
+
+beforeEach(() => {
+  vi.resetModules();
+  window.history.replaceState(null, "", "/");
+});
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 it("boots the page into the HTML root", async () => {
   document.body.innerHTML = '<div id="root"></div>';
@@ -10,9 +35,11 @@ it("boots the page into the HTML root", async () => {
   await import("./main");
 
   await waitFor(() => {
-    expect(screen.getByRole("heading", { name: "Matchwise" }).textContent).toBe(
-      "Matchwise",
-    );
+    expect(
+      screen.getByRole("heading", {
+        name: "Your next interview starts with practice.",
+      }).textContent,
+    ).toBe("Your next interview starts with practice.");
   });
 });
 

@@ -1,0 +1,30 @@
+# Client development
+
+From the repository root, follow [local development](../README.md#local-development).
+The React application uses React Router in declarative mode. `App` owns the shared
+layout and route placeholders; `config/client.ts` validates the public
+`/api/config` response before rendering. Source files and fixtures contain only
+synthetic public configuration; never embed applicant data or instruction-pack
+content in them.
+
+Vite development serves on `127.0.0.1:5173` and proxies `/api` and `/internal` to
+`127.0.0.1:8000`. Add `?mock=1` explicitly to use synthetic public configuration
+without a backend. The indicator stays visible while navigating. Failed HTTP
+requests do not select mock mode.
+
+`npm run build --prefix client` creates `client/dist` and verifies that the
+development fixture is absent from emitted JavaScript. In this build, `?mock=1`
+has no effect: the client always requests `/api/config`. The server may still
+explicitly supply its development mock flag; the UI displays it.
+
+FastAPI serves only the documented UI routes, validated hashed assets, and the
+explicit favicon from the built frontend. Unknown API/internal paths remain JSON
+errors. Missing or unsafe frontend artifacts produce a safe 503 on UI routes
+without disabling the API. Source files, maps, hidden files, instruction packs
+and arbitrary repository paths are not frontend assets. No deployment or hosting
+configuration is included here.
+
+The pages are a preview. Sign-in, uploads, device access, interviews, reports and
+admin operations require their separately approved implementations. Internal
+Medicine is the only available development specialty; General Surgery remains
+unavailable.

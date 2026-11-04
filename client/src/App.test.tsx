@@ -1,18 +1,242 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { type ConfigClient, type PublicConfig } from "./config/client";
 
-describe("application scaffold", () => {
-  it("renders an accessible page without claiming interviews are available", () => {
-    render(<App />);
+const config: PublicConfig = {
+  appName: "Matchwise",
+  personaName: "Dr. Morgan",
+  specialties: [
+    { id: "internal-medicine", name: "Internal Medicine", status: "active" },
+    { id: "general-surgery", name: "General Surgery", status: "coming_soon" },
+  ],
+  styles: [{ id: "traditional", name: "Traditional" }],
+  targetMinutesOptions: [15, 30],
+  features: {
+    mockMode: false,
+    eyeTrackingEnabled: false,
+    showDomainScores: false,
+    showWeightedAverage: false,
+    showGlobalRating: false,
+  },
+};
 
-    const main = screen.getByRole("main");
-    const heading = screen.getByRole("heading", {
-      level: 1,
-      name: "Matchwise",
+function mount(path = "/", client?: ConfigClient) {
+  const configClient = client ?? {
+    kind: "http",
+    load: vi.fn().mockResolvedValue(config),
+  };
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App configClient={configClient} />
+    </MemoryRouter>,
+  );
+}
+
+const routes = [
+  ["/", "Your next interview starts with practice."],
+  ["/sign-in", "A place to begin."],
+  ["/privacy", "Your preparation is personal."],
+  ["/setup", "A little space to prepare."],
+  ["/setup/cv-review", "Your experience, in your words."],
+  ["/setup/device-check", "Settle in. Find your voice."],
+  ["/interview", "A space for the conversation."],
+  ["/report", "Room to reflect and grow."],
+  ["/coming-soon", "More room to practice."],
+  ["/error", "Something went wrong."],
+  ["/admin", "A place for the pilot team."],
+];
+
+describe("application routes", () => {
+  it.each(routes)(
+    "renders %s with a focused heading and navigation",
+    async (path, title) => {
+      mount(path);
+      const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: title,
+      });
+      expect(screen.getByRole("main").contains(heading)).toBe(true);
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.title).toContain("Matchwise");
+      expect(
+        screen
+          .getByRole("link", { name: "Skip to content" })
+          .getAttribute("href"),
+      ).toBe("#main-content");
+      expect(
+        screen.getByRole("navigation", { name: "Main navigation" }),
+      ).toBeTruthy();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: /start|upload|download|sign in/i,
+        }),
+      ).toBeNull();
+      expect(document.querySelector("input, video, audio, iframe")).toBeNull();
+    },
+  );
+
+  it("shows an honest preview and identifies the AI interviewer", async () => {
+    mount();
+    await screen.findByRole("heading", { level: 1, name: routes[0][1] });
+    expect(screen.getByText(/Interview practice is coming soon/)).toBeTruthy();
+    expect(screen.getByText(/Dr. Morgan, an AI interviewer/)).toBeTruthy();
+    expect(screen.queryByText("Development preview")).toBeNull();
+  });
+
+  it("projects approved specialty availability and metadata without selection controls", async () => {
+    mount("/setup");
+    await screen.findByRole("heading", { name: "Your specialty" });
+    const medicine = screen.getByText("Internal Medicine").closest("li")!;
+    const surgery = screen.getByText("General Surgery").closest("li")!;
+    expect(within(medicine).getByText("Available")).toBeTruthy();
+    expect(within(surgery).getByText("Coming soon")).toBeTruthy();
+    expect(screen.getByText("Traditional")).toBeTruthy();
+    expect(screen.getByText("15 minutes")).toBeTruthy();
+    expect(screen.getByText("30 minutes")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("navigates through the preview journey and updates focus, title and current page", async () => {
+    const load = vi.fn().mockResolvedValue(config);
+    mount("/", { kind: "http", load });
+    fireEvent.click(
+      await screen.findByRole("link", { name: /Explore the practice journey/ }),
+    );
+    const setup = await screen.findByRole("heading", {
+      name: "A little space to prepare.",
     });
-    expect(main.contains(heading)).toBe(true);
-    expect(main.textContent).toContain("Interview practice is coming soon.");
+    expect(document.activeElement).toBe(setup);
+    expect(document.title).toBe("Practice setup · Matchwise");
+    expect(
+      screen
+        .getByRole("link", { name: "Practice setup" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(screen.getByRole("link", { name: /Preview CV review/ }));
+    await screen.findByRole("heading", {
+      name: "Your experience, in your words.",
+    });
+    fireEvent.click(screen.getByRole("link", { name: /Preview device check/ }));
+    await screen.findByRole("heading", { name: "Settle in. Find your voice." });
+    fireEvent.click(
+      screen.getByRole("link", { name: /Preview the interview room/ }),
+    );
+    await screen.findByRole("heading", {
+      name: "A space for the conversation.",
+    });
+    expect(screen.getByText(/No interview is running/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("link", { name: /Preview the report page/ }),
+    );
+    await screen.findByRole("heading", { name: "Room to reflect and grow." });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves only the explicit fixture selector during mock navigation", async () => {
+    mount("/?mock=1&private=synthetic", {
+      kind: "development-mock",
+      load: vi.fn().mockResolvedValue(config),
+    });
+    await screen.findByText("Development preview");
+    expect(
+      screen.getByText("Synthetic configuration. No interview is started."),
+    ).toBeTruthy();
+    for (const link of screen.getAllByRole("link")) {
+      const href = link.getAttribute("href")!;
+      expect(href).not.toContain("private");
+      if (!href.startsWith("#")) expect(href).toMatch(/\?mock=1$/);
+    }
+    fireEvent.click(
+      screen.getByRole("link", { name: /Explore the practice journey/ }),
+    );
+    await screen.findByRole("heading", { name: "A little space to prepare." });
+    expect(
+      screen
+        .getByRole("link", { name: /Preview CV review/ })
+        .getAttribute("href"),
+    ).toBe("/setup/cv-review?mock=1");
+  });
+
+  it("shows explicit backend mock mode while retaining HTTP navigation", async () => {
+    mount("/?mock=1", {
+      kind: "http",
+      load: vi.fn().mockResolvedValue({
+        ...config,
+        features: { ...config.features, mockMode: true },
+      }),
+    });
+    await screen.findByText("Development preview");
+    expect(
+      screen.getByText("Mock mode is on. No interview is started."),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Explore the practice journey/ })
+        .getAttribute("href"),
+    ).toBe("/setup");
+  });
+
+  it("handles unknown routes without pretending a feature is available", async () => {
+    mount("/unknown");
+    await screen.findByRole("heading", { name: "Page not found." });
+    expect(document.title).toBe("Page not found · Matchwise");
+    expect(
+      screen
+        .getByRole("link", { name: /Return to the overview/ })
+        .getAttribute("href"),
+    ).toBe("/");
+  });
+});
+
+describe("configuration loading", () => {
+  it("shows a loading status until configuration arrives", async () => {
+    let complete!: (value: PublicConfig) => void;
+    mount("/", {
+      kind: "http",
+      load: () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Loading practice options…",
+    );
+    complete(config);
+    await screen.findByRole("heading", { level: 1, name: routes[0][1] });
+  });
+
+  it("does not expose raw errors or fall back to a mock, and can retry", async () => {
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("SYNTHETIC_PRIVATE_VALUE"))
+      .mockResolvedValueOnce(config);
+    mount("/", { kind: "http", load });
+    await screen.findByRole("alert");
+    expect(document.body.textContent).not.toContain("SYNTHETIC_PRIVATE_VALUE");
+    expect(screen.queryByText("Development preview")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { level: 1, name: routes[0][1] });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts pending configuration loading on unmount", async () => {
+    const load = vi.fn<ConfigClient["load"]>(
+      () => new Promise<PublicConfig>(() => {}),
+    );
+    const rendered = mount("/", { kind: "http", load });
+    const signal = load.mock.calls[0][0];
+    rendered.unmount();
+    expect(signal?.aborted).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("main")).toBeNull());
   });
 });

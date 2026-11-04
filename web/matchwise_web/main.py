@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from .config import WebSettings
 from .public_config import PublicConfig, build_public_config
+from .spa import add_frontend_routes
 
 
 class HealthResponse(BaseModel):
@@ -18,7 +19,10 @@ class HealthResponse(BaseModel):
 
 
 def create_app(
-    *, environ: Mapping[str, str] | None = None, instruction_root: Path | None = None
+    *,
+    environ: Mapping[str, str] | None = None,
+    instruction_root: Path | None = None,
+    frontend_root: Path | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -48,6 +52,10 @@ def create_app(
     def public_config(request: Request) -> PublicConfig:
         value: PublicConfig = request.app.state.public_config
         return value
+
+    add_frontend_routes(
+        application, frontend_root if frontend_root is not None else Path("client/dist")
+    )
 
     return application
 

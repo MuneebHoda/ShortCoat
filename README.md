@@ -1,6 +1,6 @@
 # ShortCoat
 
-Private engineering repository for Matchwise, a residency interview-practice product. This bootstrap provides a health API, a small React client, locked dependencies, and CI. Interview behavior, sign-in, uploads, scoring, vendor connections and deployment require separately approved issues.
+Private engineering repository for Matchwise, a residency interview-practice product. The application foundation provides validated public configuration, a navigable React preview, same-origin serving, locked dependencies, and CI. Interview behavior, sign-in, uploads, scoring, vendor connections and deployment require separately approved issues.
 
 ## Sources and scope
 
@@ -10,12 +10,13 @@ The imported `docs/codex-tasks/` are preserved planning references. Their prompt
 
 ## Local development
 
-Use Python 3.12, uv 0.13.7, and Node 24.15.0. No secrets or external accounts are needed to run the scaffold. Install uv using its [official installation options](https://docs.astral.sh/uv/getting-started/installation/); do not pipe a remote installer into a shell.
+Use Python 3.12, uv 0.13.7, and Node 24.15.0. No secrets or external accounts are needed for the explicit development mock configuration below. Install uv using its [official installation options](https://docs.astral.sh/uv/getting-started/installation/); do not pipe a remote installer into a shell.
 
 ```sh
 uv sync --all-packages --group dev --locked
 npm ci --prefix client --ignore-scripts
-uv run --all-packages --locked uvicorn matchwise_web.main:app --reload --host 127.0.0.1 --port 8000
+APP_ENV=development MOCK_MODE=true AVATAR_MODE=none \
+  uv run --all-packages --locked uvicorn matchwise_web.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 In a second terminal:
@@ -24,7 +25,19 @@ In a second terminal:
 npm run dev --prefix client
 ```
 
-The health endpoint is `http://127.0.0.1:8000/api/health` and returns `{"status":"ok"}`. Vite prints its local client URL. Core and agent packages are empty boundaries, with no agent process yet. The client is a placeholder, with no media, storage or API integration.
+Open `http://127.0.0.1:5173/` (or the URL Vite prints). Vite proxies `/api` and `/internal` to the local FastAPI server. The client reads only `/api/config`; the health endpoint is `http://127.0.0.1:8000/api/health`. Pages explicitly identify the preview and later features remain placeholders: no authentication, uploads, media capture, interview session, scoring or admin operations run.
+
+For client-only development without a backend, open `http://127.0.0.1:5173/?mock=1`. This explicit development switch loads synthetic public configuration and shows a mock indicator. Errors from the real configuration API never trigger a mock fallback. Production builds exclude the fixture and ignore this switch.
+
+To test the production-built client through FastAPI, build it and start the same development mock server:
+
+```sh
+npm run build --prefix client
+APP_ENV=development MOCK_MODE=true AVATAR_MODE=none \
+  uv run --all-packages --locked uvicorn matchwise_web.main:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/`. Direct navigation and reload work for `/sign-in`, `/privacy`, `/setup`, `/setup/cv-review`, `/setup/device-check`, `/interview`, `/report`, `/coming-soon`, `/error` and `/admin`. This serves the production frontend bundle with explicitly mocked backend settings; it does not activate client fixtures or connect vendors. Without `client/dist`, UI routes return a safe 503; API routes remain available. See [client development notes](client/README.md) for the serving boundary.
 
 ## Checks
 
