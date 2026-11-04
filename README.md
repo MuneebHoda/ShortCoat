@@ -39,6 +39,11 @@ APP_ENV=development MOCK_MODE=true AVATAR_MODE=none \
 
 Open `http://127.0.0.1:8000/`. Direct navigation and reload work for `/sign-in`, `/privacy`, `/setup`, `/setup/cv-review`, `/setup/device-check`, `/interview`, `/report`, `/coming-soon`, `/error` and `/admin`. This serves the production frontend bundle with explicitly mocked backend settings; it does not activate client fixtures or connect vendors. Without `client/dist`, UI routes return a safe 503; API routes remain available. See [client development notes](client/README.md) for the serving boundary.
 
+The [audio-only development runtime](docs/AUDIO_DEVELOPMENT.md) adds the pinned
+LiveKit/Soniox/Anthropic adapters and a default-off local dispatch endpoint. Its
+tests run without vendor credentials. The preview above does not start it; real
+service access and live synthetic audio testing require separate authorization.
+
 ## Checks
 
 Run from the repository root:

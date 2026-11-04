@@ -95,7 +95,9 @@ class WebSettings(RuntimeSettings):
                 pass
             if not valid:
                 raise ConfigurationError("DATABASE_URL", "invalid_value")
-        if not self.mock_mode:
+        if self.dev_audio_enabled:
+            self.require("livekit_url", "livekit_api_key", "livekit_api_secret")
+        elif not self.mock_mode:
             if self.auth_mode != "code":
                 raise ConfigurationError("AUTH_MODE", "unverified_contract")
             self.require(

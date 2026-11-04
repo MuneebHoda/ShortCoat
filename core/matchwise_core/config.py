@@ -48,10 +48,12 @@ class RuntimeSettings(BaseModel):
 
     app_env: Literal["development", "production"] = "development"
     mock_mode: bool = False
+    dev_audio_enabled: bool = False
     livekit_url: OptionalSecret = Field(default=None, repr=False)
     livekit_api_key: OptionalSecret = Field(default=None, repr=False)
     livekit_api_secret: OptionalSecret = Field(default=None, repr=False)
     livekit_agent_name: str = Field(default="matchwise-interviewer", min_length=1, repr=False)
+    livekit_agent_deployment: str = Field(default="shortcoat-dev", min_length=1, repr=False)
     agent_shared_secret: OptionalSecret = Field(default=None, repr=False)
     anthropic_api_key: OptionalSecret = Field(default=None, repr=False)
     openai_api_key: OptionalSecret = Field(default=None, repr=False)
@@ -145,6 +147,15 @@ class RuntimeSettings(BaseModel):
     def check_runtime(self) -> Self:
         if self.app_env == "production" and self.mock_mode:
             raise ConfigurationError("MOCK_MODE", "unsafe_mode")
+        if self.dev_audio_enabled:
+            if self.app_env != "development" or self.mock_mode:
+                raise ConfigurationError("DEV_AUDIO_ENABLED", "unsafe_mode")
+            if (
+                not self.livekit_agent_deployment.strip()
+                or self.livekit_agent_deployment.lower().strip() in {"production", "prod"}
+                or self.livekit_agent_deployment != self.livekit_agent_deployment.strip()
+            ):
+                raise ConfigurationError("LIVEKIT_AGENT_DEPLOYMENT", "unsafe_mode")
         schemes = ("wss",) if self.app_env == "production" else ("ws", "wss")
         self.check_url("livekit_url", schemes)
         return self
