@@ -1,0 +1,142 @@
+# Metadata-only PostgreSQL baseline
+
+Issue #27 supplies SQLAlchemy 2 Core tables and an Alembic baseline under
+`web/matchwise_web/db/`. Importing the package neither connects nor migrates. The
+web application does not automatically activate a database service.
+
+## Stored contract
+
+| Table | Purpose and constraints |
+| --- | --- |
+| `users` | UUID identity; unique, lowercase 64-hex keyed email hash; creation/last-seen timestamps. Hash computation belongs to #9. |
+| `grants` | UUID, owning user FK, granting administrator's hash, creation/use timestamps. |
+| `interviews` | One usage/lifecycle row per UUID; unique room/dispatch/job identifiers; user and optional current grant linkage; approved setup identifiers, question IDs, numeric usage/cost and report-delivery flags. |
+| `events` | Unique event UUID, timestamp, opaque visitor UUID and optional user/interview linkage; checked type and constrained properties. |
+| `surveys` | User/interview ownership, declared survey context, optional 1–5 ratings and fixed willingness-to-pay/price choices. No free text. |
+| `login_tokens` | Dormant SHA-256 token hash, email hash, expiry/use timestamps. This does not activate email-link authentication. |
+
+Foreign keys restrict deletion. A grant/interview link must belong to the same
+user, and each grant can have only one current link. #10 must atomically clear
+that link when it releases/refunds a grant; it is not an immutable funding audit
+history. Survey/event interview links also enforce ownership when user linkage
+is supplied. Nullable event ownership preserves the specified pre-sign-in case.
+Indexes support owner/history, grant availability, lifecycle progress, event time
+and survey queries; reservation, counting, deduplication and frequency algorithms
+remain with their feature owners.
+
+These are **pseudonymous, content-free metadata**, retained indefinitely under
+approved OD-08. Stable hashes and linked visitor/interview IDs do not make them
+unlinked anonymous data. No readable email, code, session secret, applicant
+document/profile, notes, plan, question text, prompt, transcript, media or report
+column exists. Question IDs are bounded, distinct identifier arrays, never text.
+
+Specialty/provider/model identifiers describe metadata; accepting an identifier
+does not enable a runtime integration. Internal Medicine remains the only initial
+development specialty, and General Surgery still requires #24's authorized pack.
+
+## JSON allowlists
+
+There are exactly three JSONB columns, each protected by PostgreSQL CHECKs and
+typed input validation:
+
+- `interviews.usage`: exactly `live`, `setup`, `report`; each contains exactly
+  `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, all
+  nonnegative integer counters compatible with #31's handoff.
+- `interviews.timings`: exactly `turns`, `medianEndToFirstAudioSeconds`,
+  `p90EndToFirstAudioSeconds`. Zero turns has null measurements; positive turns
+  requires finite nonnegative measurements with p90 at least the median. No raw
+  per-turn transcript or provider event object is accepted.
+- `events.props`: empty for ordinary declared events; existing agent event codes
+  allow only integer `count`; `error` requires only an approved `code` and integer
+  `count`. Unknown keys, nested content, free-form strings and unknown types fail.
+
+Unknown usage/timings and estimated cost remain SQL NULL, not fabricated zero
+estimates or untyped JSON null. #40 owns analytics ingestion, public event mapping,
+additional property contracts and price-table handling. Extending these allowlists
+requires a reviewed schema/input change and migration; no generic escape field is
+provided.
+
+## Using the foundation
+
+`create_metadata_engine(SecretStr(url))` constructs a PostgreSQL/psycopg engine
+with SQL parameter rendering disabled. It does not connect immediately or read
+environment/application settings. Callers explicitly own its disposal.
+
+`UserMetadata`, `GrantMetadata`, `InterviewMetadata`, `EventMetadata`,
+`SurveyMetadata` and `LoginTokenMetadata` define the input contract. Their
+`.parse(mapping_or_json)` boundary rejects unknown fields, malformed/duplicate
+JSON keys and invalid types/identifiers using a fixed `MetadataError` diagnostic.
+`insert_metadata(connection, record)` revalidates even constructed/mutated models
+before SQL and joins the caller's transaction. Use `metadata_transaction(engine)`
+to commit a unit together or roll it back. Let errors leave that context; callers
+must not swallow a failed unit and commit its remaining work.
+
+Driver diagnostics can contain rejected values even with SQLAlchemy's
+`hide_parameters=True`. The boundary exposes fixed codes and clears exception
+causes/contexts; it never logs payloads or driver exceptions. Raw SQLAlchemy
+connections/table handles are service implementation tools, not an untrusted
+input boundary. Feature owners must validate before executing SQL.
+
+#9 can upsert/lookup hashed identities; #10 can lock/query these tables and update
+funding/lifecycle fields transactionally; #31 can persist its content-free
+interview/dispatch/job binding through the future allowance adapter. #40 can
+consume approved usage/events. This issue implements none of those services,
+nor session revocation, room creation, report storage or analytics ingestion.
+
+## Migration and recovery
+
+Revision `0001_metadata` is a static SQL snapshot, independent of later edits to
+the runtime tables. It creates six tables, named constraints/indexes and the
+immutable `shortcoat_valid_item_ids(text[])` CHECK helper. The helper validates
+array dimensions, length, unique non-null IDs and their bounded syntax.
+
+`migrate(connection)` requires an explicit PostgreSQL connection. Alembic uses
+transactional DDL and the caller's transaction; neither an environment URL nor an
+offline/automatic engine fallback exists. Tests use `engine.begin()` or
+`metadata_transaction(engine)` and prove an injected failure rolls back DDL and
+data. Upgrading a database already at the baseline is harmless.
+
+`downgrade(connection)` reverses an **empty** baseline, removing its own tables
+and helper while preserving unrelated tables. It locks all six tables and refuses
+to proceed if any holds metadata. Populated databases require a separately
+reviewed forward recovery migration; deleting retained metadata is not an approved
+rollback mechanism. No production database was accessed or migrated.
+
+## Disposable PostgreSQL verification
+
+Run from the repository root after locked installation:
+
+```sh
+uv sync --all-packages --group dev --locked
+uv run --all-packages --locked pytest -q web/tests/test_db_inputs.py web/tests/test_db_postgres.py
+uv run --all-packages --locked pytest --cov --cov-report=term-missing --cov-report=xml
+```
+
+The fixture creates and removes its own database/server resources. It never reads
+`DATABASE_URL` or connects to an existing application database. It uses local
+`initdb`/`pg_ctl` binaries when available, including the existing Ubuntu CI image's
+PostgreSQL installation. Run native clusters as a non-root user. Otherwise it uses
+the already-cached official Docker image
+`postgres@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73`.
+It does not download an image automatically. Docker uses a uniquely named
+container, temporary memory filesystem and random loopback-only port; native
+clusters use a temporary directory and random loopback-only port. Synthetic trust
+authentication is restricted to those owned disposable resources.
+
+Startup/teardown are bounded. Statement/parameter/error-detail logging is disabled
+on the disposable server so rejection tests can inspect application and server
+logs for synthetic canaries. This is test-server setup, not a change to production
+observability policy. Missing binaries, an unavailable Docker engine/image or
+failed startup causes an explicit test failure. There is no SQLite substitute,
+skip marker or protected workflow change.
+
+Tests cover fresh upgrade/repeatability, schema/index inspection, reversible empty
+downgrade and populated refusal, concurrent uniqueness, ownership/FKs, lifecycle
+and JSON constraints, typed round trips, injected transaction rollback and content
+rejection without leaking canaries. Local PostgreSQL version and exact run results
+are recorded in the issue PR; real authentication/allowance transaction algorithms
+still need their own integration evidence.
+
+Library references: [SQLAlchemy engine options](https://docs.sqlalchemy.org/en/20/core/engines.html),
+[Alembic connection ownership](https://alembic.sqlalchemy.org/en/latest/cookbook.html#connection-sharing),
+[Alembic transactional DDL](https://alembic.sqlalchemy.org/en/latest/api/runtime.html).

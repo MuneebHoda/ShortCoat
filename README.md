@@ -51,6 +51,11 @@ Default start remains unavailable until authentication, allowance and setup call
 are supplied; the unresolved logout/revocation contract is still a production gate.
 The preview does not invent applicant settings or activate those test fakes.
 
+The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-table
+SQLAlchemy/Alembic baseline, strict metadata inputs and disposable PostgreSQL
+verification. Database tests require native PostgreSQL binaries or the documented
+cached Docker image; application database settings are never used by the fixture.
+
 ## Checks
 
 Run from the repository root:
