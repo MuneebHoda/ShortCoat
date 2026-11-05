@@ -47,8 +47,9 @@ service access and live synthetic audio testing require separate authorization.
 The [interview flow integration](docs/INTERVIEW_FLOW.md) connects start/context
 handoff, agent controls and the device/interview views through validated contracts.
 Its synthetic tests compose the real orchestration with explicit external fakes.
-Default start remains unavailable until authentication, allowance and setup callers
-are supplied; the unresolved logout/revocation contract is still a production gate.
+Default start remains unavailable until allowance and setup callers are supplied.
+The [pilot authentication foundation](docs/AUTHENTICATION.md) provides the verified
+principal adapter and owner-approved durable per-session logout/revocation.
 The preview does not invent applicant settings or activate those test fakes.
 
 The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-table

@@ -17,7 +17,7 @@ provided. Test fakes are not runtime fallbacks.
 | --- | --- | --- |
 | #4/#5/#6/#34 | Real loader, selector, state machine and guarded speech coordinator | Live speech performance remains unmeasured |
 | #8/#23/#26/#28 | Existing media owner, settings, routes and pinned SDK adapters | Real account/device/vendor verification |
-| #9 | Injected authenticated-principal boundary, negative ownership tests | Auth implementation and unresolved logout/revocation contract |
+| #9 | Pilot-code/durable-session foundation and verified principal adapter; see [authentication](AUTHENTICATION.md) | Remaining allowance/setup composition and separately authorized deployment |
 | #10/#27 | Reservation/lifecycle ports with concurrent-start and reordered-signal contract tests | Database implementation and disposable-database transaction evidence |
 | #11/#29 | Real no-upload path and reviewed-snapshot handoff boundary | Parser, planner and provenance proof that removed facts cannot return |
 | #35/#39 | In-memory terminal snapshot and fake report consumer | Evaluation, report transport and acknowledgement implementation |

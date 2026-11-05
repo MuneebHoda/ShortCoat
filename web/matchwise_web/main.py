@@ -13,7 +13,10 @@ from matchwise_core.instructions import (
     load_instruction_sets,
 )
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
+from .auth.routes import add_auth_routes
+from .auth.service import AuthService
 from .config import WebSettings
 from .development_audio import ClientFactory, add_development_audio_route
 from .interview.routes import add_interview_routes
@@ -34,6 +37,7 @@ def create_app(
     development_audio_client_factory: ClientFactory | None = None,
     interview_service_factory: Callable[[WebSettings, InstructionSets], InterviewService]
     | None = None,
+    auth_service_factory: Callable[[WebSettings], AuthService] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -55,6 +59,12 @@ def create_app(
             else None
         )
         application.state.interview_service = service
+        auth = (
+            auth_service_factory(settings)
+            if auth_service_factory is not None
+            else AuthService.from_settings(lambda: application.state.settings)
+        )
+        application.state.auth_service = auth
         maintenance = asyncio.create_task(service.maintain()) if service is not None else None
         try:
             yield
@@ -62,8 +72,12 @@ def create_app(
             if maintenance is not None:
                 maintenance.cancel()
                 await asyncio.gather(maintenance, return_exceptions=True)
-            if service is not None:
-                await service.aclose()
+            try:
+                if service is not None:
+                    await service.aclose()
+            finally:
+                if auth is not None:
+                    await run_in_threadpool(auth.close)
 
     application = FastAPI(
         title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -79,6 +93,7 @@ def create_app(
         return value
 
     add_development_audio_route(application, development_audio_client_factory)
+    add_auth_routes(application)
     add_interview_routes(application)
 
     add_frontend_routes(
