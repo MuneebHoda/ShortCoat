@@ -54,6 +54,10 @@ The preview does not invent applicant settings or activate those test fakes.
 The [transactional allowance service](docs/ALLOWANCE.md) adds the authenticated
 allowance read API, PostgreSQL reservations, exact active-time counting, refunds
 and abandonment recovery. It does not activate the incomplete interview path.
+The [memory-only document boundary](docs/DOCUMENT_PARSING.md) validates optional
+CVs/statements without upload spooling and provides session-bound setup ownership
+and profile-removal provenance. Real planning and the upload/review UI remain
+separately owned; missing planning never supplies a synthetic runtime profile.
 
 The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-table
 SQLAlchemy/Alembic baseline, strict metadata inputs and disposable PostgreSQL

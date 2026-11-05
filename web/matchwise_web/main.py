@@ -20,6 +20,8 @@ from .allowance.service import AllowanceService
 from .auth.routes import add_auth_routes
 from .auth.service import AuthService
 from .config import WebSettings
+from .cv.routes import add_cv_routes
+from .cv.service import CvService
 from .development_audio import ClientFactory, add_development_audio_route
 from .interview.routes import add_interview_routes
 from .interview.service import InterviewService
@@ -41,6 +43,7 @@ def create_app(
     | None = None,
     auth_service_factory: Callable[[WebSettings], AuthService] | None = None,
     allowance_service_factory: Callable[[WebSettings], AllowanceService] | None = None,
+    cv_service_factory: Callable[[WebSettings], CvService] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -74,11 +77,15 @@ def create_app(
             else AllowanceService.from_settings(settings)
         )
         application.state.allowance_service = allowance
+        cv = cv_service_factory(settings) if cv_service_factory is not None else CvService()
+        application.state.cv_service = cv
+        application.state.private_setup_cleanup = cv.discard_session
         maintenance = []
         if service is not None:
             maintenance.append(asyncio.create_task(service.maintain()))
         if allowance is not None:
             maintenance.append(asyncio.create_task(allowance.maintain()))
+        maintenance.append(asyncio.create_task(cv.maintain()))
         try:
             yield
         finally:
@@ -93,8 +100,11 @@ def create_app(
                     if allowance is not None:
                         await allowance.aclose()
                 finally:
-                    if auth is not None:
-                        await run_in_threadpool(auth.close)
+                    try:
+                        await cv.aclose()
+                    finally:
+                        if auth is not None:
+                            await run_in_threadpool(auth.close)
 
     application = FastAPI(
         title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -112,6 +122,7 @@ def create_app(
     add_development_audio_route(application, development_audio_client_factory)
     add_auth_routes(application)
     add_allowance_routes(application)
+    add_cv_routes(application)
     add_interview_routes(application)
 
     add_frontend_routes(
