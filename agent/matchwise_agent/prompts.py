@@ -81,9 +81,17 @@ class StudentContext:
 class ConversationTurn:
     role: Literal["user", "assistant"]
     text: str
+    typed: bool = False
+    item_id: str | None = None
 
     def __post_init__(self) -> None:
-        if self.role not in ("user", "assistant") or type(self.text) is not str:
+        if (
+            self.role not in ("user", "assistant")
+            or type(self.text) is not str
+            or type(self.typed) is not bool
+            or (self.role == "assistant" and self.typed)
+            or (self.item_id is not None and type(self.item_id) is not str)
+        ):
             raise PromptError("invalid_history")
 
 
@@ -321,6 +329,8 @@ def build_prompt(
             + "</student_message_untrusted>"
             if turn.role == "user"
             else turn.text,
+            turn.typed,
+            turn.item_id,
         )
         for turn in history
     )

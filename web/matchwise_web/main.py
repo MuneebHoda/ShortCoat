@@ -1,16 +1,23 @@
 """Validate private startup configuration and expose only reviewed public metadata."""
 
-from collections.abc import AsyncIterator, Mapping
+import asyncio
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instruction_sets
+from matchwise_core.instructions import (
+    DEVELOPMENT_SPECIALTIES,
+    InstructionSets,
+    load_instruction_sets,
+)
 from pydantic import BaseModel
 
 from .config import WebSettings
 from .development_audio import ClientFactory, add_development_audio_route
+from .interview.routes import add_interview_routes
+from .interview.service import InterviewService
 from .public_config import PublicConfig, build_public_config
 from .spa import add_frontend_routes
 
@@ -25,6 +32,8 @@ def create_app(
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
     development_audio_client_factory: ClientFactory | None = None,
+    interview_service_factory: Callable[[WebSettings, InstructionSets], InterviewService]
+    | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -40,7 +49,21 @@ def create_app(
         application.state.public_config = build_public_config(
             settings, instructions.public_specialties
         )
-        yield
+        service = (
+            interview_service_factory(settings, instructions)
+            if interview_service_factory is not None
+            else None
+        )
+        application.state.interview_service = service
+        maintenance = asyncio.create_task(service.maintain()) if service is not None else None
+        try:
+            yield
+        finally:
+            if maintenance is not None:
+                maintenance.cancel()
+                await asyncio.gather(maintenance, return_exceptions=True)
+            if service is not None:
+                await service.aclose()
 
     application = FastAPI(
         title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -56,6 +79,7 @@ def create_app(
         return value
 
     add_development_audio_route(application, development_audio_client_factory)
+    add_interview_routes(application)
 
     add_frontend_routes(
         application, frontend_root if frontend_root is not None else Path("client/dist")

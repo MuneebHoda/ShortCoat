@@ -17,6 +17,14 @@ for (const name of scripts) {
       "Synthetic media browser fixture reached the production build.",
     );
   }
+  if (
+    content.includes("SHORTCOAT_INTERVIEW_BROWSER_FIXTURE") ||
+    content.includes("synthetic-unusable-token")
+  ) {
+    throw new Error(
+      "Synthetic interview fixtures reached the production build.",
+    );
+  }
 }
 console.log(
   "Production build excludes development and synthetic media fixtures.",

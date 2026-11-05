@@ -1,15 +1,24 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { type ConfigClient, type PublicConfig } from "./config/client";
+import { createInterviewController } from "./interview/controller";
+import { DeviceCheckView, InterviewView } from "./interview/views";
+import {
+  FakeInterviewTransport,
+  FakeMicrophone,
+  startResponse,
+} from "../tests/fixtures/interview";
 
 const config: PublicConfig = {
   appName: "Matchwise",
@@ -56,6 +65,99 @@ const routes = [
 ];
 
 describe("application routes", () => {
+  it("does not claim to listen or offer microphone recovery after transport closure", async () => {
+    const transport = new FakeInterviewTransport();
+    const controller = createInterviewController({
+      startClient: { start: vi.fn().mockResolvedValue(startResponse) },
+      transportFactory: () => transport,
+    });
+    await controller.start(new Event("click"));
+    render(<InterviewView controller={controller} onBack={vi.fn()} />);
+    act(() => transport.emit({ kind: "failed" }));
+    expect(screen.getByText("Connection closed")).toBeTruthy();
+    expect(screen.queryByText("Listening to you")).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Enable microphone / audio",
+      }).disabled,
+    ).toBe(true);
+    await controller.dispose();
+  });
+
+  it("stops an active microphone and clears captions when leaving the interview route", async () => {
+    const microphone = new FakeMicrophone();
+    const transport = new FakeInterviewTransport(microphone);
+    const controller = createInterviewController({
+      startClient: { start: vi.fn().mockResolvedValue(startResponse) },
+      transportFactory: () => transport,
+    });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={["/setup/device-check"]}>
+          <App
+            configClient={{
+              kind: "http",
+              load: vi.fn().mockResolvedValue(config),
+            }}
+            interviewController={controller}
+          />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start interview" }),
+    );
+    await screen.findByRole("heading", {
+      name: "A space for the conversation.",
+    });
+    expect(microphone.snapshot().status).toBe("active");
+    expect(transport.disposed).toBe(false);
+    act(() => transport.caption("Synthetic private answer."));
+    expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Overview" }));
+    await screen.findByRole("heading", {
+      name: "Your next interview starts with practice.",
+    });
+    await waitFor(() => expect(transport.disposed).toBe(true));
+    expect(microphone.snapshot().status).toBe("disposed");
+    expect(controller.snapshot().caption).toBeNull();
+    expect(transport.controls).toEqual([]);
+  });
+
+  it("cancels a pending Start on route departure without a late navigation", async () => {
+    const transport = new FakeInterviewTransport();
+    let release!: (response: typeof startResponse) => void;
+    let signal: AbortSignal | undefined;
+    const controller = createInterviewController({
+      startClient: {
+        start: vi.fn((current: AbortSignal) => {
+          signal = current;
+          return new Promise<typeof startResponse>((resolve) => {
+            release = resolve;
+          });
+        }),
+      },
+      transportFactory: () => transport,
+    });
+    const onStarted = vi.fn();
+    const view = render(
+      <DeviceCheckView
+        controller={controller}
+        onStarted={onStarted}
+        onPreview={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      release(startResponse);
+    });
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(transport.connected).toBe(false);
+    expect(transport.disposed).toBe(true);
+  });
+
   it.each(routes)(
     "renders %s with a focused heading and navigation",
     async (path, title) => {
@@ -76,12 +178,33 @@ describe("application routes", () => {
         screen.getByRole("navigation", { name: "Main navigation" }),
       ).toBeTruthy();
       expect(screen.queryByRole("textbox")).toBeNull();
-      expect(
-        screen.queryByRole("button", {
-          name: /start|upload|download|sign in/i,
-        }),
-      ).toBeNull();
-      expect(document.querySelector("input, video, audio, iframe")).toBeNull();
+      if (path === "/setup/device-check") {
+        expect(
+          screen.getByRole<HTMLButtonElement>("button", {
+            name: "Start interview",
+          }).disabled,
+        ).toBe(true);
+      } else {
+        expect(
+          screen.queryByRole("button", {
+            name: /start|upload|download|sign in/i,
+          }),
+        ).toBeNull();
+      }
+      if (path === "/interview") {
+        expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+        expect(
+          screen.getByRole<HTMLInputElement>("checkbox", {
+            name: "Dr. Morgan’s captions",
+          }).checked,
+        ).toBe(true);
+        expect(
+          screen.getByRole<HTMLInputElement>("checkbox", {
+            name: "My captions",
+          }).checked,
+        ).toBe(false);
+      } else expect(document.querySelector("input")).toBeNull();
+      expect(document.querySelector("video, audio, iframe")).toBeNull();
     },
   );
 
@@ -129,16 +252,17 @@ describe("application routes", () => {
     fireEvent.click(screen.getByRole("link", { name: /Preview device check/ }));
     await screen.findByRole("heading", { name: "Settle in. Find your voice." });
     fireEvent.click(
-      screen.getByRole("link", { name: /Preview the interview room/ }),
+      screen.getByRole("button", { name: /View the interview room/ }),
     );
     await screen.findByRole("heading", {
       name: "A space for the conversation.",
     });
     expect(screen.getByText(/No interview is running/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /report/i })).toBeNull();
     fireEvent.click(
-      screen.getByRole("link", { name: /Preview the report page/ }),
+      screen.getByRole("button", { name: "Return to device check" }),
     );
-    await screen.findByRole("heading", { name: "Room to reflect and grow." });
+    await screen.findByRole("heading", { name: "Settle in. Find your voice." });
     expect(load).toHaveBeenCalledTimes(1);
   });
 

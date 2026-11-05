@@ -1,0 +1,160 @@
+"""Explicit authenticated-context entry point using the existing audio providers."""
+
+import asyncio
+import random
+import time
+from contextlib import AsyncExitStack
+
+from livekit.agents import AutoSubscribe, JobContext
+from livekit.agents.voice.events import CloseEvent, ErrorEvent
+from matchwise_core.instructions import InstructionSets
+from matchwise_core.interview_contracts import ContextDispatch, ContextRequest
+
+from .config import AgentSettings
+from .controls import InterviewRuntime
+from .privacy import configure_sdk_privacy, sdk_log_guard
+from .room_controls import create_bound_runtime, start_bound_session
+from .runtime import (
+    PARTICIPANT_JOIN_TIMEOUT_SECONDS,
+    AudioRuntimeError,
+    _bind_adaptive_failure,
+    _build_audio_session,
+    require_development_audio,
+    sdk_environment,
+)
+from .web_client import AgentWebClient, BoundLifecycleClient
+
+
+class MonotonicClock:
+    def now(self) -> float:
+        return time.monotonic()
+
+
+async def run_bound_session(
+    ctx: JobContext,
+    settings: AgentSettings,
+    instructions: InstructionSets,
+    client: AgentWebClient,
+) -> None:
+    """Injection-only development integration; missing production dependencies stay closed."""
+    require_development_audio(settings)
+    resources = AsyncExitStack()
+    runtime: InterviewRuntime | None = None
+    lifecycle: BoundLifecycleClient | None = None
+    tasks: set[asyncio.Task[None]] = set()
+    closed = asyncio.Event()
+    failure: AudioRuntimeError | None = None
+    cancelled = False
+    with sdk_environment(settings), sdk_log_guard():
+        try:
+            ctx.init_recording(
+                {"audio": False, "transcript": False, "logs": False, "traces": False}
+            )
+            dispatch = ContextDispatch.from_json(ctx.job.metadata)
+            if ctx.job.room.name != dispatch.room_name:
+                raise AudioRuntimeError("invalid_dispatch")
+            context = await client.consume(
+                ContextRequest(
+                    interview_id=dispatch.interview_id,
+                    ticket=dispatch.ticket,
+                    schema_version=1,
+                    job_id=ctx.job.id,
+                    instruction_version=instructions.instruction_version,
+                )
+            )
+            del dispatch
+            lifecycle = BoundLifecycleClient(client, context)
+            configure_sdk_privacy()
+            session = _build_audio_session(settings, resources, provider_recovery=True)
+
+            @session.on("close")
+            def on_close(_event: CloseEvent) -> None:
+                closed.set()
+
+            def provider_failed() -> None:
+                if runtime is None:
+                    closed.set()
+                    return
+                task = asyncio.create_task(runtime.provider_failure())
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+
+            @session.on("error")
+            def on_error(event: ErrorEvent) -> None:
+                # SDK retries STT/TTS; awaited model/speech calls own their final
+                # failure. Do not race those calls or end on a recoverable event.
+                if event.source is session.llm or event.source is session.tts:
+                    return
+                if getattr(event.error, "recoverable", False) is True:
+                    return
+                provider_failed()
+
+            await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+            if (
+                ctx.room.name != context.room_name
+                or ctx.room.local_participant.identity != context.agent_identity
+            ):
+                raise AudioRuntimeError("invalid_dispatch")
+            runtime = create_bound_runtime(
+                context,
+                instructions,
+                room=ctx.room,
+                session=session,
+                clock=MonotonicClock(),
+                rng=random.Random(),
+                lifecycle=lifecycle,
+            )
+            # Remove the handoff copy; the coordinator owns its approved live projection.
+            del context
+            ctx.add_shutdown_callback(runtime.aclose)
+            await asyncio.wait_for(
+                ctx.wait_for_participant(identity=runtime.student_identity),
+                timeout=PARTICIPANT_JOIN_TIMEOUT_SECONDS,
+            )
+            await start_bound_session(session, ctx.room, runtime)
+            _bind_adaptive_failure(session, resources, provider_failed)
+            await closed.wait()
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            failure = AudioRuntimeError("bound_session_failed")
+            if lifecycle is not None:
+                try:
+                    await lifecycle.end("error", "technical_failure")
+                except Exception:
+                    pass
+        finally:
+
+            async def close_owned() -> None:
+                nonlocal failure
+                if runtime is not None:
+                    try:
+                        async with asyncio.timeout(31):
+                            await runtime.aclose()
+                    except (Exception, asyncio.CancelledError):
+                        failure = AudioRuntimeError("cleanup_failed")
+                for task in tuple(tasks):
+                    task.cancel()
+                if tasks:
+                    try:
+                        async with asyncio.timeout(10):
+                            await asyncio.gather(*tasks, return_exceptions=True)
+                    except (Exception, asyncio.CancelledError):
+                        failure = AudioRuntimeError("cleanup_failed")
+                for close in (resources.aclose, client.aclose):
+                    try:
+                        async with asyncio.timeout(10):
+                            await close()
+                    except (Exception, asyncio.CancelledError):
+                        failure = AudioRuntimeError("cleanup_failed")
+
+            cleanup = asyncio.create_task(close_owned())
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                cancelled = True
+                await asyncio.shield(cleanup)
+    if cancelled:
+        raise asyncio.CancelledError("Bound interview session cancelled.")
+    if failure is not None:
+        raise failure

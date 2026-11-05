@@ -1,11 +1,23 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 
 import {
   createConfigClient,
   type ConfigClient,
   type PublicConfig,
 } from "./config/client";
+import {
+  createInterviewController,
+  type InterviewController,
+} from "./interview/controller";
+import { DeviceCheckView, InterviewView } from "./interview/views";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -70,10 +82,25 @@ function PreviewPage({
 function ApplicationShell({
   config,
   clientKind,
+  interviewController,
 }: {
   config: PublicConfig;
   clientKind: ConfigClient["kind"];
+  interviewController?: InterviewController;
 }) {
+  const navigate = useNavigate();
+  const [interview] = useState(
+    () =>
+      interviewController ?? createInterviewController({ startClient: null }),
+  );
+  const lifetime = useRef(0);
+  useEffect(() => {
+    const generation = ++lifetime.current;
+    const finish = () => {
+      if (lifetime.current === generation) void interview.dispose();
+    };
+    return () => queueMicrotask(finish);
+  }, [interview]);
   const destination = (path: string) =>
     clientKind === "development-mock" ? `${path}?mock=1` : path;
 
@@ -364,29 +391,20 @@ function ApplicationShell({
           <Route
             path="/setup/device-check"
             element={
-              <PreviewPage
-                step="Your practice journey · Device check"
-                title="Settle in. Find your voice."
-                description="Microphone checks are being prepared. This preview does not request microphone or camera access."
-              >
-                <Link className="button" to={destination("/interview")}>
-                  Preview the interview room <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
+              <DeviceCheckView
+                controller={interview}
+                onStarted={() => navigate(destination("/interview"))}
+                onPreview={() => navigate(destination("/interview"))}
+              />
             }
           />
           <Route
             path="/interview"
             element={
-              <PreviewPage
-                step="Your practice journey · Interview"
-                title="A space for the conversation."
-                description={`Your practice conversation with ${config.personaName}, an AI interviewer, will happen here. No interview is running in this preview.`}
-              >
-                <Link className="button" to={destination("/report")}>
-                  Preview the report page <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
+              <InterviewView
+                controller={interview}
+                onBack={() => navigate(destination("/setup/device-check"))}
+              />
             }
           />
           <Route
@@ -477,7 +495,13 @@ function ApplicationShell({
   );
 }
 
-export default function App({ configClient }: { configClient?: ConfigClient }) {
+export default function App({
+  configClient,
+  interviewController,
+}: {
+  configClient?: ConfigClient;
+  interviewController?: InterviewController;
+}) {
   const [client] = useState(() => configClient ?? createConfigClient());
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [failed, setFailed] = useState(false);
@@ -524,5 +548,11 @@ export default function App({ configClient }: { configClient?: ConfigClient }) {
     );
   }
 
-  return <ApplicationShell config={config} clientKind={client.kind} />;
+  return (
+    <ApplicationShell
+      config={config}
+      clientKind={client.kind}
+      interviewController={interviewController}
+    />
+  );
 }

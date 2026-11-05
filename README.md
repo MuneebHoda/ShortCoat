@@ -44,6 +44,13 @@ LiveKit/Soniox/Anthropic adapters and a default-off local dispatch endpoint. Its
 tests run without vendor credentials. The preview above does not start it; real
 service access and live synthetic audio testing require separate authorization.
 
+The [interview flow integration](docs/INTERVIEW_FLOW.md) connects start/context
+handoff, agent controls and the device/interview views through validated contracts.
+Its synthetic tests compose the real orchestration with explicit external fakes.
+Default start remains unavailable until authentication, allowance and setup callers
+are supplied; the unresolved logout/revocation contract is still a production gate.
+The preview does not invent applicant settings or activate those test fakes.
+
 ## Checks
 
 Run from the repository root:

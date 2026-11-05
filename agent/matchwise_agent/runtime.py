@@ -93,7 +93,9 @@ def _load_vad() -> vad.VAD:
     return silero.VAD.load(max_buffered_speech=420.0)
 
 
-def _build_audio_session(settings: AgentSettings, resources: AsyncExitStack) -> AgentSession[None]:
+def _build_audio_session(
+    settings: AgentSettings, resources: AsyncExitStack, *, provider_recovery: bool = False
+) -> AgentSession[None]:
     stt = soniox.STT(
         api_key=_secret(settings.soniox_api_key),
         params=soniox.STTOptions(
@@ -149,10 +151,11 @@ def _build_audio_session(settings: AgentSettings, resources: AsyncExitStack) -> 
         },
         user_away_timeout=settings.no_answer_nudge_seconds,
         conn_options=SessionConnectOptions(
-            stt_conn_options=APIConnectOptions(max_retry=0),
+            stt_conn_options=APIConnectOptions(max_retry=2 if provider_recovery else 0),
             llm_conn_options=APIConnectOptions(max_retry=0),
-            tts_conn_options=APIConnectOptions(max_retry=0),
-            max_unrecoverable_errors=1,
+            tts_conn_options=APIConnectOptions(max_retry=2 if provider_recovery else 0),
+            # The structured coordinator owns the three-attempt LLM budget.
+            max_unrecoverable_errors=3 if provider_recovery else 1,
         ),
     )
     resources.push_async_callback(session.aclose)
