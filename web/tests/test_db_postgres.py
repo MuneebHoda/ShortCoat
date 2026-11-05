@@ -201,6 +201,8 @@ def test_opaque_identifiers_are_unique_under_concurrent_transactions(
     other = dict(row)
     if kind in {"dispatch", "job"}:
         other["id"] = uuid4()
+    if kind in {"interview", "dispatch", "job"}:
+        other["user_id"] = _user(postgres_engine)
     _duplicate_race(postgres_engine, table, [row, other])
 
 
@@ -223,7 +225,16 @@ def test_grant_owner_and_unique_funding_link_are_database_constraints(
         == "fk_interviews_grant_owner"
     )
     with postgres_engine.begin() as connection:
-        connection.execute(interviews.insert().values(id=uuid4(), user_id=owner, grant_id=grant_id))
+        connection.execute(
+            interviews.insert().values(
+                id=uuid4(),
+                user_id=owner,
+                grant_id=grant_id,
+                status="ended_early",
+                end_reason="user_ended",
+                ended_at=_NOW,
+            )
+        )
     assert (
         _rejected(
             postgres_engine,
@@ -479,10 +490,11 @@ def test_optional_sql_null_is_distinct_from_untyped_json_null(
         )
     with postgres_engine.connect() as connection:
         assert connection.execute(sa.select(interviews.c[column])).scalar_one() is None
+    other = _user(postgres_engine)
     with pytest.raises(MetadataError, match="transaction_failed"):
         with metadata_transaction(postgres_engine) as connection:
             connection.execute(
-                interviews.insert().values(id=uuid4(), user_id=user_id, **{column: sa.JSON.NULL})
+                interviews.insert().values(id=uuid4(), user_id=other, **{column: sa.JSON.NULL})
             )
 
 

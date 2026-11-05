@@ -213,6 +213,9 @@ interviews = sa.Table(
     sa.Column("dispatch_id", sa.String(128), unique=True),
     sa.Column("job_id", sa.String(128), unique=True),
     sa.Column("grant_id", sa.Uuid, unique=True),
+    sa.Column(
+        "reserved_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    ),
     sa.Column("started_at", sa.DateTime(timezone=True)),
     sa.Column("ended_at", sa.DateTime(timezone=True)),
     sa.Column("status", sa.String(16), nullable=False, server_default="pending"),
@@ -353,6 +356,12 @@ sa.Index(
     "ix_interviews_status_last_progress_at", interviews.c.status, interviews.c.last_progress_at
 )
 sa.Index("ix_interviews_visitor_id", interviews.c.visitor_id)
+sa.Index(
+    "uq_interviews_active_user",
+    interviews.c.user_id,
+    unique=True,
+    postgresql_where=interviews.c.status.in_(("pending", "started")),
+)
 
 events = sa.Table(
     "events",

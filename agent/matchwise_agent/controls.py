@@ -90,7 +90,7 @@ class InterviewRuntime:
         self._last_status = float("-inf")
         self._last_progress = clock.now()
         self._started = False
-        self._ended_posted = False
+        self._terminal_post: asyncio.Task[None] | None = None
         self._disposed = False
         self._busy = False
         self._recent: OrderedDict[UUID, tuple[str, ControlAck]] = OrderedDict()
@@ -399,7 +399,8 @@ class InterviewRuntime:
             await self.publish_status()
         if (
             self._started
-            and not self._ended_posted
+            and self.coordinator.state.end_reason is None
+            and self._terminal_post is None
             and self.clock.now() - self._last_progress >= 60
         ):
             elapsed = self.coordinator.state.active_elapsed_seconds
@@ -410,11 +411,35 @@ class InterviewRuntime:
             await asyncio.gather(self._consumer_task, return_exceptions=True)
             self._consumer_task = None
         state = self.coordinator.state
-        if state.end_reason is not None and not self._ended_posted:
-            self._ended_posted = True
-            await bounded(
-                lambda: self.lifecycle.end(cast(EndReason, state.end_reason), state.error_code), 31
-            )
+        if state.end_reason is not None:
+            if self._terminal_post is None:
+
+                async def post_end() -> None:
+                    if self._started:
+                        await bounded(
+                            lambda: self.lifecycle.progress(
+                                "progress", state.active_elapsed_seconds
+                            ),
+                            31,
+                        )
+                    await bounded(
+                        lambda: self.lifecycle.end(
+                            cast(EndReason, state.end_reason), state.error_code
+                        ),
+                        31,
+                    )
+
+                self._terminal_post = asyncio.create_task(post_end())
+            # Cancellation must not let cleanup close the client before terminal delivery.
+            cancelled = False
+            while not self._terminal_post.done():
+                try:
+                    await asyncio.shield(self._terminal_post)
+                except asyncio.CancelledError:
+                    cancelled = True
+            if cancelled:
+                raise asyncio.CancelledError from None
+            self._terminal_post.result()
         if self.closed and not self._disposed:
             self._disposed = True
             self._sync_input()

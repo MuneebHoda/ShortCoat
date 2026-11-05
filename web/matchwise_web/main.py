@@ -15,6 +15,8 @@ from matchwise_core.instructions import (
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from .allowance.routes import add_allowance_routes
+from .allowance.service import AllowanceService
 from .auth.routes import add_auth_routes
 from .auth.service import AuthService
 from .config import WebSettings
@@ -38,6 +40,7 @@ def create_app(
     interview_service_factory: Callable[[WebSettings, InstructionSets], InterviewService]
     | None = None,
     auth_service_factory: Callable[[WebSettings], AuthService] | None = None,
+    allowance_service_factory: Callable[[WebSettings], AllowanceService] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -65,19 +68,33 @@ def create_app(
             else AuthService.from_settings(lambda: application.state.settings)
         )
         application.state.auth_service = auth
-        maintenance = asyncio.create_task(service.maintain()) if service is not None else None
+        allowance = (
+            allowance_service_factory(settings)
+            if allowance_service_factory is not None
+            else AllowanceService.from_settings(settings)
+        )
+        application.state.allowance_service = allowance
+        maintenance = []
+        if service is not None:
+            maintenance.append(asyncio.create_task(service.maintain()))
+        if allowance is not None:
+            maintenance.append(asyncio.create_task(allowance.maintain()))
         try:
             yield
         finally:
-            if maintenance is not None:
-                maintenance.cancel()
-                await asyncio.gather(maintenance, return_exceptions=True)
+            for task in maintenance:
+                task.cancel()
+            await asyncio.gather(*maintenance, return_exceptions=True)
             try:
                 if service is not None:
                     await service.aclose()
             finally:
-                if auth is not None:
-                    await run_in_threadpool(auth.close)
+                try:
+                    if allowance is not None:
+                        await allowance.aclose()
+                finally:
+                    if auth is not None:
+                        await run_in_threadpool(auth.close)
 
     application = FastAPI(
         title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -94,6 +111,7 @@ def create_app(
 
     add_development_audio_route(application, development_audio_client_factory)
     add_auth_routes(application)
+    add_allowance_routes(application)
     add_interview_routes(application)
 
     add_frontend_routes(

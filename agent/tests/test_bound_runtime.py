@@ -13,11 +13,13 @@ from live_fixtures import make_instructions
 from livekit.agents import AgentSession, JobContext
 from matchwise_agent import bound_runtime
 from matchwise_agent.config import AgentSettings
+from matchwise_agent.controls import InterviewRuntime, LifecycleSink
 from matchwise_agent.runtime import AudioRuntimeError
 from matchwise_agent.web_client import AgentWebClient
 from matchwise_core.interview_contracts import ContextDispatch
 from pydantic import SecretStr
 from test_audio_runtime import ENV
+from test_controls import make_runtime, ready, request
 from test_room_controls import context
 
 
@@ -81,6 +83,137 @@ def test_bound_start_failure_posts_trusted_end_and_never_replays_context(
         assert built == ([] if lost_context else [True])
         assert cleared == built
         assert client._client.is_closed
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "failed_progress,cleanup_timeout", [(False, False), (True, False), (False, True)]
+)
+def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_progress: bool,
+    cleanup_timeout: bool,
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path / "runtime")
+        envelope = context(tmp_path / "envelope", h.runtime.interview_id)
+        instructions = make_instructions(tmp_path / "instructions")
+        dispatch = ContextDispatch(interview_id=envelope.interview_id, ticket="a" * 43)
+        events: dict[str, Any] = {}
+        observed: list[str] = []
+
+        class Session:
+            llm = object()
+            tts = object()
+
+            def on(self, name: str) -> Any:
+                def register(callback: Any) -> Any:
+                    events[name] = callback
+                    return callback
+
+                return register
+
+        class ShutdownAsyncio:
+            def __getattr__(self, name: str) -> Any:
+                return getattr(asyncio, name)
+
+            def timeout(self, seconds: float) -> asyncio.Timeout:
+                # Scale only the caller's cleanup deadline; lifecycle budgets are real.
+                return asyncio.timeout(seconds / 100)
+
+        def build(
+            settings: AgentSettings, resources: AsyncExitStack, *, provider_recovery: bool = False
+        ) -> AgentSession[None]:
+            return cast(AgentSession[None], Session())
+
+        def runtime(*args: Any, **kwargs: Any) -> InterviewRuntime:
+            lifecycle = cast(LifecycleSink, kwargs["lifecycle"])
+
+            class SlowFinalProgress:
+                async def progress(self, event: Any, elapsed: float) -> None:
+                    if event == "progress":
+                        observed.append("final_progress")
+                        await asyncio.sleep(0.8 if cleanup_timeout else 0.4)
+                        if failed_progress:
+                            raise RuntimeError("SYNTHETIC_PRIVATE_FAILURE")
+                    await lifecycle.progress(event, elapsed)
+
+                async def end(self, reason: Any, error_code: str | None) -> None:
+                    assert not client._client.is_closed
+                    observed.append("end")
+                    await lifecycle.end(reason, error_code)
+
+                async def aclose(self) -> None:
+                    await lifecycle.aclose()
+
+            h.runtime.lifecycle = SlowFinalProgress()
+            return h.runtime
+
+        async def start(*args: Any) -> None:
+            await ready(h)
+            h.clock.advance(300.001)
+            await h.runtime.control(
+                "mw.end", request(h.runtime, confirmed=True), h.runtime.student_identity
+            )
+            events["close"](SimpleNamespace())
+
+        async def noop(**kwargs: Any) -> None:
+            pass
+
+        def http(message: httpx2.Request) -> httpx2.Response:
+            if message.url.path == "/internal/interview-context":
+                return httpx2.Response(200, content=envelope.model_dump_json(by_alias=True))
+            if message.url.path.endswith("/end"):
+                observed.append("end_accepted")
+            return httpx2.Response(200, json={"schemaVersion": 1, "accepted": True})
+
+        monkeypatch.setattr(bound_runtime, "asyncio", ShutdownAsyncio())
+        monkeypatch.setattr(bound_runtime, "_build_audio_session", build)
+        monkeypatch.setattr(bound_runtime, "configure_sdk_privacy", lambda: None)
+        monkeypatch.setattr(bound_runtime, "create_bound_runtime", runtime)
+        monkeypatch.setattr(bound_runtime, "start_bound_session", start)
+        monkeypatch.setattr(bound_runtime, "_bind_adaptive_failure", lambda *args: None)
+        ctx: Any = SimpleNamespace(
+            job=SimpleNamespace(
+                id=envelope.job_id,
+                room=SimpleNamespace(name=envelope.room_name),
+                metadata=dispatch.model_dump_json(by_alias=True),
+            ),
+            room=SimpleNamespace(
+                name=envelope.room_name,
+                local_participant=SimpleNamespace(identity=envelope.agent_identity),
+            ),
+            init_recording=lambda value: None,
+            connect=noop,
+            wait_for_participant=noop,
+            add_shutdown_callback=lambda callback: None,
+        )
+        client = AgentWebClient(
+            "https://synthetic.test",
+            SecretStr("synthetic-service"),
+            transport=httpx2.MockTransport(http),
+        )
+        close_client = client.aclose
+
+        async def close() -> None:
+            if not client._client.is_closed:
+                observed.append("client_close")
+            await close_client()
+
+        monkeypatch.setattr(client, "aclose", close)
+        if cleanup_timeout:
+            with pytest.raises(AudioRuntimeError, match="cleanup_failed"):
+                await bound_runtime.run_bound_session(
+                    cast(JobContext, ctx), AgentSettings.from_environment(ENV), instructions, client
+                )
+        else:
+            await bound_runtime.run_bound_session(
+                cast(JobContext, ctx), AgentSettings.from_environment(ENV), instructions, client
+            )
+        assert observed == ["final_progress", "end", "end_accepted", "client_close"]
+        assert client._client.is_closed and h.runtime.coordinator.closed
 
     asyncio.run(scenario())
 
