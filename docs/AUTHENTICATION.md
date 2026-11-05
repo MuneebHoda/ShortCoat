@@ -133,6 +133,14 @@ returns only `Principal(str(server_verified_user_uuid))`. `require_admin(Request
 adds a fresh administrative check. #10/#31 can consume these boundaries; allowance,
 refund, setup and room policies remain their own work.
 
+Issue #11's [document boundary](DOCUMENT_PARSING.md) reuses verified `current` sessions
+and the same-origin policy, adding an opaque session-digest binding to its private
+in-memory store. Valid logout requests also purge that session's setup/lease references
+before durable revocation; no authentication policy or database schema is changed.
+Expired/revoked sessions cannot access setup state, and another login for the same
+user does not inherit it. Work already moved to a consumer must obey its separate
+bounded ownership contract; this does not add durable document recovery.
+
 ## Verification
 
 Run with the existing disposable PostgreSQL prerequisites in [DATABASE.md](DATABASE.md):

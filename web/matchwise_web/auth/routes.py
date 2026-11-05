@@ -162,7 +162,14 @@ def add_auth_routes(application: FastAPI) -> None:
             require_same_origin(request)
             service = _service(request)
             LogoutInput.parse(await _read(request, allow_empty=True))
-            await run_in_threadpool(service.logout, read_cookie(request, SESSION_COOKIE))
+            cookie = read_cookie(request, SESSION_COOKIE)
+            digest = service.codec().session_digest(cookie)
+            cleanup: Callable[[str], None] | None = getattr(
+                request.app.state, "private_setup_cleanup", None
+            )
+            if digest is not None and cleanup is not None:
+                cleanup(digest)
+            await run_in_threadpool(service.logout, cookie)
             return _reply({"authenticated": False, "isAdmin": False})
 
         response = await _safe(operation)
