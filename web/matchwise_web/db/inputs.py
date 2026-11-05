@@ -123,6 +123,7 @@ class InterviewMetadata(MetadataModel):
     dispatch_id: Identifier | None = None
     job_id: Identifier | None = None
     grant_id: UUID | None = None
+    reserved_at: AwareDatetime = Field(default_factory=_now)
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
     status: Literal["pending", "started", "completed", "ended_early", "failed", "abandoned"] = (

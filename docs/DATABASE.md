@@ -2,7 +2,8 @@
 
 Issue #27 supplies SQLAlchemy 2 Core tables and an Alembic baseline under
 `web/matchwise_web/db/`. Importing the package neither connects nor migrates. The
-web application does not automatically activate a database service.
+web application constructs configured auth/allowance services lazily; imports and
+startup never connect or migrate.
 
 Issue #9 extends this baseline with dedicated `auth_sessions` (credential digest,
 owner and lifecycle timestamps) and `auth_rate_limits` (opaque counter key, count
@@ -12,6 +13,10 @@ See [pilot authentication](AUTHENTICATION.md) for the owner's session policy and
 the real PostgreSQL revocation/concurrency tests. The current migration head
 creates eight tables; the original six-table baseline remains revision
 `0001_metadata` and can be upgraded without losing existing users.
+Issue #10 adds revision `0003_allowance_reservations`: a durable `reserved_at`
+anchor and partial unique active-user index, without adding tables. See
+[allowance accounting](ALLOWANCE.md) for locking, funding, migration compatibility
+and real PostgreSQL race verification.
 
 ## Stored contract
 
@@ -25,13 +30,13 @@ creates eight tables; the original six-table baseline remains revision
 | `login_tokens` | Dormant SHA-256 token hash, email hash, expiry/use timestamps. This does not activate email-link authentication. |
 
 Foreign keys restrict deletion. A grant/interview link must belong to the same
-user, and each grant can have only one current link. #10 must atomically clear
+user, and each grant can have only one current link. #10 atomically clears
 that link when it releases/refunds a grant; it is not an immutable funding audit
 history. Survey/event interview links also enforce ownership when user linkage
 is supplied. Nullable event ownership preserves the specified pre-sign-in case.
 Indexes support owner/history, grant availability, lifecycle progress, event time
-and survey queries; reservation, counting, deduplication and frequency algorithms
-remain with their feature owners.
+and survey queries. #10 implements reservation/counting/lifecycle policy through
+the allowance store; other ingestion/frequency algorithms remain with their owners.
 
 These are **pseudonymous, content-free metadata**, retained indefinitely under
 approved OD-08. Stable hashes and linked visitor/interview IDs do not make them
@@ -86,11 +91,11 @@ causes/contexts; it never logs payloads or driver exceptions. Raw SQLAlchemy
 connections/table handles are service implementation tools, not an untrusted
 input boundary. Feature owners must validate before executing SQL.
 
-#9 can upsert/lookup hashed identities; #10 can lock/query these tables and update
-funding/lifecycle fields transactionally; #31 can persist its content-free
-interview/dispatch/job binding through the future allowance adapter. #40 can
-consume approved usage/events. This issue implements none of those services,
-nor session revocation, room creation, report storage or analytics ingestion.
+#9 upserts/looks up hashed identities; #10 locks/queries these tables and updates
+funding/lifecycle fields transactionally. #31 persists its content-free
+interview/dispatch/job binding through that allowance adapter. #40 still owns
+approved usage/events ingestion. The baseline itself does not create rooms,
+store reports or activate analytics ingestion.
 
 ## Migration and recovery
 
@@ -143,8 +148,8 @@ Tests cover fresh upgrade/repeatability, schema/index inspection, reversible emp
 downgrade and populated refusal, concurrent uniqueness, ownership/FKs, lifecycle
 and JSON constraints, typed round trips, injected transaction rollback and content
 rejection without leaking canaries. Local PostgreSQL version and exact run results
-are recorded in the issue PR; real authentication/allowance transaction algorithms
-still need their own integration evidence.
+are recorded in each issue PR. Authentication and allowance have their own real
+PostgreSQL transaction/integration tests, documented in their linked guides.
 
 Library references: [SQLAlchemy engine options](https://docs.sqlalchemy.org/en/20/core/engines.html),
 [Alembic connection ownership](https://alembic.sqlalchemy.org/en/latest/cookbook.html#connection-sharing),

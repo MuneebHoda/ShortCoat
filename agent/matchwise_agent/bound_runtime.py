@@ -129,7 +129,8 @@ async def run_bound_session(
                 nonlocal failure
                 if runtime is not None:
                     try:
-                        async with asyncio.timeout(31):
+                        # Final Progress and End each retain their 31-second retry budget.
+                        async with asyncio.timeout(63):
                             await runtime.aclose()
                     except (Exception, asyncio.CancelledError):
                         failure = AudioRuntimeError("cleanup_failed")

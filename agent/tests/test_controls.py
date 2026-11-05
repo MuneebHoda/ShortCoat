@@ -402,6 +402,7 @@ def test_two_overlapping_end_commands_transfer_and_account_only_once(tmp_path: P
         await consumer.entered.wait()
         await h.runtime.poll_once()
         assert h.lifecycle.ends == [("user_ended", None)]
+        assert h.lifecycle.progresses == [("started", 0), ("progress", 0)]
         assert h.runtime.lease is consumer.lease
         consumer.release.set()
         await asyncio.sleep(0)
@@ -409,6 +410,130 @@ def test_two_overlapping_end_commands_transfer_and_account_only_once(tmp_path: P
         await h.runtime.poll_once()
         assert h.transport.dispose_calls == 1
         await h.runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_final_frozen_progress_precedes_end_after_last_periodic_heartbeat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path)
+        await ready(h)
+        h.clock.advance(300)
+        await h.runtime.poll_once()
+        assert h.lifecycle.progresses == [("started", 0), ("progress", 300)]
+        original_end = h.lifecycle.end
+
+        async def end(reason: EndReason, error_code: str | None) -> None:
+            assert h.lifecycle.progresses[-1] == ("progress", 300.001)
+            await original_end(reason, error_code)
+
+        monkeypatch.setattr(h.lifecycle, "end", end)
+        h.clock.advance(0.001)
+        await h.runtime.control(
+            "mw.end", request(h.runtime, confirmed=True), h.runtime.student_identity
+        )
+        await h.runtime.poll_once()
+        await h.runtime.poll_once()
+        assert h.lifecycle.progresses == [
+            ("started", 0),
+            ("progress", 300),
+            ("progress", 300.001),
+        ]
+        assert h.lifecycle.ends == [("user_ended", None)]
+        h.clock.advance(60)
+        await h.runtime.poll_once()
+        assert h.runtime.snapshot().elapsed_sec == 300.001
+        assert len(h.lifecycle.progresses) == 3
+        await h.runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_failed_final_progress_still_posts_end_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path)
+        await ready(h)
+        attempts: list[float] = []
+
+        async def fail_progress(event: Literal["started", "progress"], elapsed: float) -> None:
+            assert event == "progress"
+            attempts.append(elapsed)
+            raise RuntimeError("SYNTHETIC_PRIVATE_LIFECYCLE_ERROR")
+
+        monkeypatch.setattr(h.lifecycle, "progress", fail_progress)
+        h.clock.advance(1)
+        await h.runtime.control(
+            "mw.end", request(h.runtime, confirmed=True), h.runtime.student_identity
+        )
+        await h.runtime.poll_once()
+        await h.runtime.poll_once()
+        assert attempts == [1]
+        assert h.lifecycle.progresses == [("started", 0)]
+        assert h.lifecycle.ends == [("user_ended", None)]
+        await h.runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("blocked", ["progress", "end"])
+def test_cancelled_terminal_poll_retains_final_posts_until_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked: str
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path)
+        await ready(h)
+        entered, release = asyncio.Event(), asyncio.Event()
+        progress, end = h.lifecycle.progress, h.lifecycle.end
+
+        async def final_progress(event: Literal["started", "progress"], elapsed: float) -> None:
+            if blocked == "progress":
+                entered.set()
+                await release.wait()
+            await progress(event, elapsed)
+
+        async def final_end(reason: EndReason, error_code: str | None) -> None:
+            if blocked == "end":
+                entered.set()
+                await release.wait()
+            assert h.lifecycle.progresses[-1] == ("progress", 300.001)
+            await end(reason, error_code)
+
+        monkeypatch.setattr(h.lifecycle, "progress", final_progress)
+        monkeypatch.setattr(h.lifecycle, "end", final_end)
+        h.clock.advance(300.001)
+        await h.runtime.control(
+            "mw.end", request(h.runtime, confirmed=True), h.runtime.student_identity
+        )
+        pending = asyncio.create_task(h.runtime.poll_once())
+        await entered.wait()
+        pending.cancel()
+        await asyncio.sleep(0)
+        assert not pending.done()
+        pending.cancel()
+        await asyncio.sleep(0)
+        assert not pending.done()
+        overlapping = asyncio.create_task(h.runtime.poll_once())
+        closing = asyncio.create_task(h.runtime.aclose())
+        await asyncio.sleep(0)
+        assert not closing.done() and not h.lifecycle.closed
+        closing.cancel()
+        await asyncio.sleep(0)
+        assert not closing.done()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+        await overlapping
+        await h.runtime.aclose()
+        await h.runtime.poll_once()
+        assert h.lifecycle.progresses == [("started", 0), ("progress", 300.001)]
+        assert h.lifecycle.ends == [("user_ended", None)]
+        assert h.lifecycle.closed and h.transport.closed
 
     asyncio.run(scenario())
 

@@ -18,7 +18,7 @@ provided. Test fakes are not runtime fallbacks.
 | #4/#5/#6/#34 | Real loader, selector, state machine and guarded speech coordinator | Live speech performance remains unmeasured |
 | #8/#23/#26/#28 | Existing media owner, settings, routes and pinned SDK adapters | Real account/device/vendor verification |
 | #9 | Pilot-code/durable-session foundation and verified principal adapter; see [authentication](AUTHENTICATION.md) | Remaining allowance/setup composition and separately authorized deployment |
-| #10/#27 | Reservation/lifecycle ports with concurrent-start and reordered-signal contract tests | Database implementation and disposable-database transaction evidence |
+| #10/#27 | Real PostgreSQL allowance adapter, read API, races for reservations and refunds, and #31 integration; see [allowance](ALLOWANCE.md) | Reviewed setup composition and live room backstop verification |
 | #11/#29 | Real no-upload path and reviewed-snapshot handoff boundary | Parser, planner and provenance proof that removed facts cannot return |
 | #35/#39 | In-memory terminal snapshot and fake report consumer | Evaluation, report transport and acknowledgement implementation |
 | #40 | Strict numeric/code-only usage/event handlers and fake sink | Analytics persistence |
@@ -128,7 +128,8 @@ The composed Python journey uses real ASGI routes, context consumption, selector
 state machine, speech guard and control logic with fake external providers. Browser
 tests exercise the actual views and existing microphone controller with synthetic
 room/media sources and the same wire fixtures. These are contract/integration
-tests, not a live browser-to-cloud interview or database concurrency proof.
+tests, not a live browser-to-cloud interview. The separate #10 suite proves
+allowance concurrency with independent disposable PostgreSQL connections.
 
 No live credentials, applicant data, paid inference, deployment or report service
 is used. The existing model adapter's basic cache behavior and full-output safety
