@@ -6,7 +6,7 @@ answer. The host supplies ticks, trusted input and provider/session ownership.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NoReturn
 
@@ -14,6 +14,7 @@ from livekit.agents import AgentSession
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.selection import (
     LiveItem,
+    LivePlan,
     NaturalItem,
     RandomSource,
     ScriptedItem,
@@ -28,6 +29,7 @@ from .speech import LiveKitSpeech, SpeechPort
 from .state import Action, Clock, InterviewState, Transition, start_interview, transition
 
 _MODEL_SECONDS = 10.0  # Same provider timeout as the verified #28 adapter, not an interview timer.
+_CLEANUP_SECONDS = 5.0
 NUDGE_LINES = ("Take your time.", "Would you like to move on?")
 _CONFIRM_END = "Would you like to end the interview?"
 
@@ -78,6 +80,18 @@ class TurnResult:
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class TerminalSnapshot:
+    """A memory-only transfer to the later evaluation/delivery lifecycle."""
+
+    state: InterviewState
+    context: StudentContext
+    history: tuple[ConversationTurn, ...]
+    plan: LivePlan
+    application_items: tuple[NaturalItem, ...]
+    metrics: CoordinatorMetrics
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class _Choice:
     commands: tuple[Action, ...]
     mode: Literal["question", "reply", "close", "advance"]
@@ -109,6 +123,7 @@ class InterviewCoordinator:
         speech: SpeechPort,
         application_items: Sequence[NaturalItem] = (),
         red_flag_id: str | None = None,
+        provider_recovery: bool = False,
     ) -> None:
         failed = False
         try:
@@ -176,15 +191,41 @@ class InterviewCoordinator:
         self._rng = rng
         self._model = model
         self._speech = speech
+        self._provider_recovery = provider_recovery
         self._history: list[ConversationTurn] = []
         self._metrics = CoordinatorMetrics()
         self._ready = False
         self._closed = False
+        self._close_task: asyncio.Task[None] | None = None
         self._epoch = 0
         self._task: asyncio.Task[object] | None = None
         self._delivery: _Delivery | None = None
         self._terminal_handled = False
         self._assets: dict[str, str] = {}
+        self._audio_observer: Callable[[], None] | None = None
+        self._caption_observer: Callable[[ConversationTurn], None] | None = None
+        self._terminal_observer: Callable[[TerminalSnapshot], None] | None = None
+        self._ending_observer: Callable[[], None] | None = None
+
+    def bind_runtime(
+        self,
+        *,
+        on_audio_started: Callable[[], None],
+        on_caption: Callable[[ConversationTurn], None],
+        on_terminal: Callable[[TerminalSnapshot], None],
+        on_ending: Callable[[], None] | None = None,
+    ) -> None:
+        if self._ready or self._closed or self._terminal_observer is not None:
+            raise CoordinatorError("runtime_already_bound")
+        self._audio_observer = on_audio_started
+        self._caption_observer = on_caption
+        self._terminal_observer = on_terminal
+        self._ending_observer = on_ending
+
+    def _record_turn(self, turn: ConversationTurn) -> None:
+        self._history.append(turn)
+        if self._caption_observer is not None:
+            self._caption_observer(turn)
 
     @property
     def state(self) -> InterviewState:
@@ -204,7 +245,7 @@ class InterviewCoordinator:
 
     @property
     def closed(self) -> bool:
-        return self._closed
+        return self._closed and self._close_task is not None and self._close_task.done()
 
     def _count(self, name: str) -> None:
         self._metrics = replace(self._metrics, **{name: getattr(self._metrics, name) + 1})
@@ -496,6 +537,8 @@ class InterviewCoordinator:
             self._state = candidate
             delivery.started = True
             delivery.token = candidate.turn_id
+            if self._audio_observer is not None:
+                self._audio_observer()
 
         try:
             outcome = await self._speech.play(
@@ -505,9 +548,13 @@ class InterviewCoordinator:
                 await self._cancel_delivery()
                 return False
             if outcome.spoken_text and choice.text.startswith(outcome.spoken_text):
-                self._history.append(ConversationTurn("assistant", outcome.spoken_text))
+                self._record_turn(
+                    ConversationTurn("assistant", outcome.spoken_text, item_id=choice.item_id)
+                )
             elif outcome.completed:
-                self._history.append(ConversationTurn("assistant", choice.text))
+                self._record_turn(
+                    ConversationTurn("assistant", choice.text, item_id=choice.item_id)
+                )
             if not outcome.completed:
                 if self._state.turn_id == delivery.token and self._state.stage == "speaking":
                     self._state = transition(
@@ -632,12 +679,33 @@ class InterviewCoordinator:
             return TurnResult("not_ready")
         self._task = asyncio.current_task()
         epoch = self._epoch
+        model_attempts = 0
+        exhausted = False
         try:
             await self._maybe_acknowledge(epoch)
             if epoch != self._epoch:
                 return TurnResult("cancelled")
             for attempt in range(2):
-                parsed = await asyncio.wait_for(self._collect(attempt == 1), timeout=_MODEL_SECONDS)
+                while True:
+                    # Share the budget with guard regeneration; SDK model retries
+                    # are disabled, so no hidden multiplication of provider calls.
+                    if self._provider_recovery and model_attempts == 3:
+                        return await self._fallback(epoch, attempt == 1)
+                    model_attempts += 1
+                    try:
+                        parsed = await asyncio.wait_for(
+                            self._collect(attempt == 1), timeout=_MODEL_SECONDS
+                        )
+                        break
+                    except Exception:
+                        self._count("provider_failures")
+                        if not self._provider_recovery or model_attempts == 3:
+                            exhausted = True
+                            raise CoordinatorError("provider_exhausted") from None
+                        if model_attempts == 2 and not await self._deliver(
+                            self._fixed_choice("line:waiting_on_model"), epoch
+                        ):
+                            return TurnResult("cancelled")
                 if epoch != self._epoch:
                     return TurnResult("cancelled")
                 if not parsed.valid or parsed.control is None:
@@ -669,16 +737,35 @@ class InterviewCoordinator:
             await self._cancel_delivery()
             return TurnResult("cancelled")
         except Exception:
-            self._count("provider_failures")
-            if self._state.end_reason is None:
-                self._state = transition(
-                    self._state, Action("technical_failure", source="system"), clock=self._clock
-                ).state
+            if not exhausted:
+                self._count("provider_failures")
+            await self.provider_failure()
             return TurnResult("provider_failed")
         finally:
             self._task = None
             if self._state.end_reason is not None:
                 await self._finish_terminal()
+
+    async def provider_failure(self) -> None:
+        """End after the owning adapter exhausts recovery, without replaying output."""
+        await self.cancel_output()
+        if self._state.end_reason is not None:
+            return
+        try:
+            if (
+                self._provider_recovery
+                and self._ready
+                and not self._state.paused
+                and not self._state.disconnected
+            ):
+                await asyncio.wait_for(
+                    self._deliver(self._fixed_choice("line:technical_trouble"), self._epoch),
+                    timeout=_MODEL_SECONDS,
+                )
+        except Exception:
+            pass  # A failed recovery line never restarts the provider or question.
+        finally:
+            await self.handle(Action("technical_failure", source="system"))
 
     async def cancel_output(self, *, interrupted: bool = False) -> None:
         if interrupted and self._state.stage == "speaking":
@@ -729,8 +816,20 @@ class InterviewCoordinator:
         )
         self._state = finished.state
         if finished.accepted:
-            self._history.append(ConversationTurn("user", text))
+            self._record_turn(
+                ConversationTurn("user", text, typed=typed, item_id=self._state.current_item_id)
+            )
         return finished
+
+    async def confirmed_end(self) -> Transition:
+        """The authenticated UI already obtained human confirmation."""
+        requested = transition(
+            self._state, Action("request_end", source="student"), clock=self._clock
+        )
+        self._state = requested.state
+        if not requested.accepted and requested.reason != "duplicate":
+            return requested
+        return await self.handle(Action("confirm_end", source="student"))
 
     async def handle(self, action: Action) -> Transition:
         if action.source == "model" and action.kind not in ("request_end", "pause"):
@@ -746,6 +845,8 @@ class InterviewCoordinator:
         ):
             await self.cancel_output(interrupted=action.kind == "interrupted")
         if self._state.end_reason is not None:
+            if self._ending_observer is not None:
+                self._ending_observer()
             await self.cancel_output()
             await self._finish_terminal()
         elif result.accepted and self._ready:
@@ -753,6 +854,10 @@ class InterviewCoordinator:
                 await self._deliver(self._fixed_choice("line:confirm_end"), self._epoch)
             elif action.kind == "resume":
                 await self._deliver(self._fixed_choice("line:resume_after_pause"), self._epoch)
+                if any(effect.kind == "repeat_needed" for effect in result.effects):
+                    choice = self._authorize(Control("repeat", self._state.current_item_id), "")
+                    if choice is not None:
+                        await self._deliver(choice, self._epoch)
         return replace(result, state=self._state)
 
     async def tick(self) -> Transition:
@@ -771,6 +876,8 @@ class InterviewCoordinator:
         if self._terminal_handled or self._closed:
             return
         self._terminal_handled = True
+        if self._ending_observer is not None:
+            self._ending_observer()
         try:
             if self._ready:
                 if self._state.end_reason == "hard_stop":
@@ -780,32 +887,55 @@ class InterviewCoordinator:
         except Exception:
             self._count("provider_failures")
         finally:
+            if self._terminal_observer is not None and self._context is not None:
+                self._terminal_observer(
+                    TerminalSnapshot(
+                        self._state,
+                        self._context,
+                        self.history,
+                        self._plan,
+                        self._application,
+                        self._metrics,
+                    )
+                )
             await self.aclose()
 
     async def aclose(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        self._epoch += 1
-        task = self._task
-        if task is not None and task is not asyncio.current_task():
-            task.cancel()
+        if self._close_task is None:
+            self._closed = True
+            self._epoch += 1
+            task = self._task if self._task is not asyncio.current_task() else None
+            if task is not None:
+                task.cancel()
+            self._close_task = asyncio.create_task(self._dispose(task))
+        # Caller cancellation cannot strand the memory/resource owner midway through close.
+        await asyncio.shield(self._close_task)
+
+    async def _dispose(self, task: asyncio.Task[object] | None) -> None:
         try:
-            await self._speech.aclose()
-        except Exception:
-            self._count("cleanup_failures")
-        try:
-            await self._model.aclose()
-        except Exception:
-            self._count("cleanup_failures")
-        if task is not None and task is not asyncio.current_task():
-            await asyncio.gather(task, return_exceptions=True)
-        self._history.clear()
-        self._assets.clear()
-        self._items.clear()
-        self._application = ()
-        self._context = None
-        self._ready = False
+            for close in (self._speech.aclose, self._model.aclose):
+                try:
+                    async with asyncio.timeout(_CLEANUP_SECONDS):
+                        await close()
+                except (Exception, asyncio.CancelledError):
+                    self._count("cleanup_failures")
+            if task is not None:
+                try:
+                    async with asyncio.timeout(_CLEANUP_SECONDS):
+                        await asyncio.gather(task, return_exceptions=True)
+                except (Exception, asyncio.CancelledError):
+                    self._count("cleanup_failures")
+        finally:
+            self._history.clear()
+            self._assets.clear()
+            self._items.clear()
+            self._application = ()
+            self._context = None
+            self._audio_observer = None
+            self._caption_observer = None
+            self._terminal_observer = None
+            self._ending_observer = None
+            self._ready = False
 
 
 def coordinator_from_session(
@@ -819,6 +949,7 @@ def coordinator_from_session(
     rng: RandomSource,
     application_items: Sequence[NaturalItem] = (),
     red_flag_id: str | None = None,
+    provider_recovery: bool = False,
 ) -> InterviewCoordinator:
     """Borrow verified #28 providers; use only with the structured, automatic-LLM-off host."""
     model = session.llm
@@ -832,7 +963,8 @@ def coordinator_from_session(
         clock=clock,
         rng=rng,
         model=LiveModelAdapter(model),
-        speech=LiveKitSpeech(session),
+        speech=LiveKitSpeech(session, provider_recovery=provider_recovery),
         application_items=application_items,
         red_flag_id=red_flag_id,
+        provider_recovery=provider_recovery,
     )

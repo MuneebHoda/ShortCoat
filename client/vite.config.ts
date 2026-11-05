@@ -8,7 +8,13 @@ const mediaFixtureWithoutHmr: Plugin = {
   transformIndexHtml: {
     order: "post",
     handler(html, context) {
-      if (context.path !== "/tests/browser/harness.html") return html;
+      if (
+        ![
+          "/tests/browser/harness.html",
+          "/tests/browser/interview.html",
+        ].includes(context.path)
+      )
+        return html;
       // Vite injects its WebSocket client even with hmr:false. The synthetic
       // privacy fixture needs no HMR and must reject every application socket.
       return html.replace(

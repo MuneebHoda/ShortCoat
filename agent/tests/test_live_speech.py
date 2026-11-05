@@ -546,3 +546,40 @@ def test_result_repr_hides_content_and_is_immutable() -> None:
     attribute = "spoken_text"
     with pytest.raises(FrozenInstanceError):
         setattr(result, attribute, "changed")
+
+
+def test_prevoice_recovery_discards_frames_from_superseded_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def events(self: FakeStream) -> AsyncIterator[tts.SynthesizedAudio]:
+        yield tts.SynthesizedAudio(frame=frame(), request_id="failed-attempt", is_final=False)
+        replacement = rtc.AudioFrame(bytearray(b"\x03\x00\x04\x00"), 24000, 1, 2)
+        yield tts.SynthesizedAudio(
+            frame=replacement, request_id="successful-attempt", is_final=True
+        )
+
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = LiveKitSpeech(cast(AgentSession[None], session), provider_recovery=True)
+        await speech.prepare("PROF-1:stem", TEXT)
+        assert session.tts is not None and session.tts.calls[0][1].max_retry == 2
+        assert speech.prepared_audio_bytes == 4
+        heard = asyncio.Event()
+
+        async def started() -> None:
+            heard.set()
+
+        pending = asyncio.create_task(
+            speech.play(TEXT, asset_key="PROF-1:stem", on_started=started)
+        )
+        await session.created.wait()
+        await session.start()
+        await heard.wait()
+        assert session.handle is not None
+        session.handle.finish(TEXT)
+        assert (await pending).completed
+        assert session.audio_packets == [b"\x03\x00\x04\x00"]
+        await speech.aclose()
+
+    monkeypatch.setattr(FakeStream, "events", events)
+    asyncio.run(scenario())

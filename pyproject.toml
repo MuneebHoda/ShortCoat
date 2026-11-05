@@ -39,6 +39,7 @@ strict = true
 files = ["core", "web", "agent", "scripts", "tests"]
 
 [tool.pytest.ini_options]
+pythonpath = ["agent/tests", "web/tests"]
 testpaths = ["core", "web", "agent", "tests"]
 addopts = "--strict-markers --strict-config"
 

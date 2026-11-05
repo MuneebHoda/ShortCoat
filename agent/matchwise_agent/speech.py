@@ -145,8 +145,11 @@ class LiveKitSpeech:
     transcript alignment remains best-effort with the pinned Soniox adapter.
     """
 
-    def __init__(self, session: AgentSession[None]) -> None:
+    def __init__(self, session: AgentSession[None], *, provider_recovery: bool = False) -> None:
         self._session = session
+        self._connection = (
+            APIConnectOptions(max_retry=2, timeout=10.0) if provider_recovery else _CONNECTION
+        )
         self._assets: dict[str, _Asset] = {}
         self._prepare_lock = asyncio.Lock()
         self._prepare_task: asyncio.Task[object] | None = None
@@ -185,10 +188,16 @@ class LiveKitSpeech:
             frames: list[_Frame] = []
             failed = cancelled = False
             invalid_audio = False
+            request_id: str | None = None
             with sdk_log_guard():
                 try:
-                    async with tts.synthesize(text, conn_options=_CONNECTION) as stream:
+                    async with tts.synthesize(text, conn_options=self._connection) as stream:
                         async for event in stream:
+                            # ChunkedStream retries before publication, changing
+                            # request_id to invalidate audio from the failed try.
+                            if request_id != event.request_id:
+                                frames.clear()
+                                request_id = event.request_id
                             frames.append(_Frame.copy(event.frame))
                     if not frames:
                         raise SpeechError("invalid_audio")

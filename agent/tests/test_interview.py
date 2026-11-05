@@ -57,6 +57,7 @@ def harness(
     rng: ConstantRandom | None = None,
     target_minutes: Literal[15, 30] = 15,
     red_flag_id: str | None = None,
+    provider_recovery: bool = False,
 ) -> Harness:
     instructions = bundle if bundle is not None else make_instructions(tmp_path)
     selection, plan = make_plan(instructions)
@@ -74,6 +75,7 @@ def harness(
         speech=speech,
         application_items=application_items(),
         red_flag_id=red_flag_id,
+        provider_recovery=provider_recovery,
     )
     return Harness(instructions, selection, plan, clock, model, speech, coordinator)
 

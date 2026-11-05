@@ -1,0 +1,955 @@
+{
+  "description": "Synthetic interoperability cases shared by Python producers and TypeScript consumers. No runtime mock fallback.",
+  "cases": [
+    {
+      "name": "valid_status",
+      "kind": "status",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "valid_startRequest",
+      "kind": "startRequest",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 15,
+        "styles": ["traditional", "behavioral", "situational_ethics"],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "valid_start",
+      "kind": "start",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "valid_control",
+      "kind": "control",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "confirmed": false
+      }
+    },
+    {
+      "name": "valid_ack",
+      "kind": "ack",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "accepted": true,
+        "code": "accepted",
+        "status": {
+          "schemaVersion": 1,
+          "interviewId": "11111111-1111-4111-8111-111111111111",
+          "sequence": 1,
+          "revision": 0,
+          "phase": "open",
+          "elapsedSec": 0,
+          "paused": false,
+          "muted": false,
+          "connected": true,
+          "activity": "listening",
+          "avatarMode": "none",
+          "reason": null
+        }
+      }
+    },
+    {
+      "name": "valid_typed",
+      "kind": "typed",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "typed": true,
+        "text": "A synthetic typed answer."
+      }
+    },
+    {
+      "name": "valid_error",
+      "kind": "error",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 2,
+        "code": "provider_error",
+        "message": "The interview service encountered a problem."
+      }
+    },
+    {
+      "name": "valid_failure",
+      "kind": "failure",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "code": "unavailable",
+        "message": "Interview service is not available yet."
+      }
+    },
+    {
+      "name": "valid_caption",
+      "kind": "caption",
+      "valid": true,
+      "value": {
+        "text": "An approved synthetic utterance.",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "true",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "interviewer",
+          "mw.typed": "false"
+        }
+      }
+    },
+    {
+      "name": "extra_status_field",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null,
+        "question": "must never be public"
+      }
+    },
+    {
+      "name": "boolean_schema",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": true,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "string_elapsed",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": "1",
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "negative_elapsed",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": -1,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "fractional_sequence",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1.5,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "unsafe_sequence",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 9007199254740992,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "unknown_phase",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "invented",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "unknown_activity",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "invented",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "unknown_avatar",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "boston_health_ai",
+        "reason": null
+      }
+    },
+    {
+      "name": "terminal_without_reason",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "ended",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "ended",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "reason_before_end",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": "completed"
+      }
+    },
+    {
+      "name": "paused_but_listening",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": true,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "disconnected_but_listening",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": false,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "wrong_interview_uuid",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "not-a-uuid",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "surgery_unavailable",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "general-surgery",
+        "targetMinutes": 15,
+        "styles": ["traditional", "behavioral", "situational_ethics"],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "unknown_style",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 15,
+        "styles": ["invented"],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "duplicate_style",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 15,
+        "styles": ["traditional", "traditional"],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "empty_styles",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 15,
+        "styles": [],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "wrong_length",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 20,
+        "styles": ["traditional", "behavioral", "situational_ethics"],
+        "applicantType": "us_md",
+        "programType": "university",
+        "setupId": null
+      }
+    },
+    {
+      "name": "wrong_agent_binding",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-other"
+      }
+    },
+    {
+      "name": "wrong_student_binding",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-other",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "url_credentials",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://name:password@synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "url_not_websocket",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "https://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "url_query",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid?token=synthetic",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-11-04T23:30:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "bad_deadline",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "tomorrow",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "request_identity_forgery",
+      "kind": "control",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "confirmed": false,
+        "participantId": "student-other"
+      }
+    },
+    {
+      "name": "stale_negative_revision",
+      "kind": "control",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": -1,
+        "confirmed": false
+      }
+    },
+    {
+      "name": "wrong_ack_binding",
+      "kind": "ack",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "22222222-2222-4222-8222-222222222222",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "accepted": true,
+        "code": "accepted",
+        "status": {
+          "schemaVersion": 1,
+          "interviewId": "11111111-1111-4111-8111-111111111111",
+          "sequence": 1,
+          "revision": 0,
+          "phase": "open",
+          "elapsedSec": 0,
+          "paused": false,
+          "muted": false,
+          "connected": true,
+          "activity": "listening",
+          "avatarMode": "none",
+          "reason": null
+        }
+      }
+    },
+    {
+      "name": "rejected_ack_claims_accepted",
+      "kind": "ack",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "accepted": true,
+        "code": "stale",
+        "status": {
+          "schemaVersion": 1,
+          "interviewId": "11111111-1111-4111-8111-111111111111",
+          "sequence": 1,
+          "revision": 0,
+          "phase": "open",
+          "elapsedSec": 0,
+          "paused": false,
+          "muted": false,
+          "connected": true,
+          "activity": "listening",
+          "avatarMode": "none",
+          "reason": null
+        }
+      }
+    },
+    {
+      "name": "typed_not_true",
+      "kind": "typed",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "typed": false,
+        "text": "A synthetic typed answer."
+      }
+    },
+    {
+      "name": "typed_numeric_marker",
+      "kind": "typed",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "typed": 1,
+        "text": "A synthetic typed answer."
+      }
+    },
+    {
+      "name": "empty_typed_text",
+      "kind": "typed",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "typed": true,
+        "text": "   "
+      }
+    },
+    {
+      "name": "oversized_typed_text",
+      "kind": "typed",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0,
+        "typed": true,
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "unsafe_error_message",
+      "kind": "error",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 2,
+        "code": "provider_error",
+        "message": "synthetic confidential content"
+      }
+    },
+    {
+      "name": "unknown_error_code",
+      "kind": "error",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 2,
+        "code": "invented",
+        "message": "The interview service encountered a problem."
+      }
+    },
+    {
+      "name": "unsafe_start_failure",
+      "kind": "failure",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "code": "unavailable",
+        "message": "synthetic confidential content"
+      }
+    },
+    {
+      "name": "nonfinal_caption",
+      "kind": "caption",
+      "valid": false,
+      "value": {
+        "text": "An approved synthetic utterance.",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "false",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "interviewer",
+          "mw.typed": "false"
+        }
+      }
+    },
+    {
+      "name": "typed_interviewer_caption",
+      "kind": "caption",
+      "valid": false,
+      "value": {
+        "text": "An approved synthetic utterance.",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "true",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "interviewer",
+          "mw.typed": "true"
+        }
+      }
+    },
+    {
+      "name": "caption_control_leak",
+      "kind": "caption",
+      "valid": false,
+      "value": {
+        "text": "<<action=other>>",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "true",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "interviewer",
+          "mw.typed": "false"
+        }
+      }
+    },
+    {
+      "name": "caption_extra_attribute",
+      "kind": "caption",
+      "valid": false,
+      "value": {
+        "text": "An approved synthetic utterance.",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "true",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "interviewer",
+          "mw.typed": "false",
+          "ticket": "synthetic-secret"
+        }
+      }
+    },
+    {
+      "name": "missing_required",
+      "kind": "status",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "listening",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "missing_setup_id",
+      "kind": "startRequest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "specialty": "internal-medicine",
+        "targetMinutes": 15,
+        "styles": ["traditional", "behavioral", "situational_ethics"],
+        "applicantType": "us_md",
+        "programType": "university"
+      }
+    },
+    {
+      "name": "missing_confirmation_flag",
+      "kind": "control",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "requestId": "22222222-2222-4222-8222-222222222222",
+        "expectedRevision": 0
+      }
+    },
+    {
+      "name": "valid_paused",
+      "kind": "status",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": true,
+        "muted": false,
+        "connected": true,
+        "activity": "paused",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "valid_reconnecting",
+      "kind": "status",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "open",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": false,
+        "activity": "reconnecting",
+        "avatarMode": "none",
+        "reason": null
+      }
+    },
+    {
+      "name": "valid_ended",
+      "kind": "status",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "sequence": 1,
+        "revision": 0,
+        "phase": "ended",
+        "elapsedSec": 0,
+        "paused": false,
+        "muted": false,
+        "connected": true,
+        "activity": "ended",
+        "avatarMode": "none",
+        "reason": "completed"
+      }
+    },
+    {
+      "name": "valid_student_caption",
+      "kind": "caption",
+      "valid": true,
+      "value": {
+        "text": "<script>untrusted synthetic answer</script>",
+        "attributes": {
+          "lk.segment_id": "segment-1",
+          "lk.transcription_final": "true",
+          "mw.interviewId": "11111111-1111-4111-8111-111111111111",
+          "mw.speaker": "student",
+          "mw.typed": "true"
+        }
+      }
+    },
+    {
+      "name": "invalid_calendar_day",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-02-31T00:00:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "invalid_calendar_year_zero",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "0000-01-01T00:00:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "invalid_calendar_hour",
+      "kind": "start",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2026-01-01T24:00:00Z",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "name": "valid_calendar_leap_day",
+      "kind": "start",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "livekitUrl": "wss://synthetic.invalid",
+        "participantToken": "synthetic-unusable-token",
+        "interviewId": "11111111-1111-4111-8111-111111111111",
+        "hardStopAt": "2028-02-29T23:59:59.123456+00:00",
+        "studentIdentity": "student-11111111-1111-4111-8111-111111111111",
+        "agentIdentity": "agent-11111111-1111-4111-8111-111111111111"
+      }
+    }
+  ]
+}

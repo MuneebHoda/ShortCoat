@@ -477,7 +477,9 @@ def test_endpoint_failure_is_fixed_and_content_free(caplog: pytest.LogCaptureFix
         response = client.post("/api/dev/audio/start", json={})
         assert client.get("/api/health").status_code == 200
         assert client.get("/api/config").status_code == 200
-        assert client.post("/api/interview/start", json={}).status_code == 404
+        unavailable = client.post("/api/interview/start", json={})
+        assert unavailable.status_code == 503
+        assert unavailable.json()["code"] == "unavailable"
     assert response.status_code == 502
     assert response.json() == {
         "detail": "Development audio could not start.",

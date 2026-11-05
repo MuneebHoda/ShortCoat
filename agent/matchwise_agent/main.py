@@ -3,10 +3,12 @@
 import asyncio
 import signal
 import sys
+from collections.abc import Awaitable, Callable
 from functools import partial
 
-from livekit.agents import AgentServer, JobContext, JobProcess, WorkerPermissions
+from livekit.agents import AgentServer, JobContext, JobProcess, JobRequest, WorkerPermissions
 from livekit.protocol import models
+from matchwise_core.interview_contracts import ContextDispatch
 
 from .config import AgentSettings
 from .latency import emit_latency_report
@@ -32,7 +34,24 @@ async def _entrypoint(ctx: JobContext, *, settings: AgentSettings) -> None:
     emit_latency_report(collector)
 
 
-def create_server(settings: AgentSettings) -> AgentServer:
+async def accept_bound_job(request: JobRequest, *, agent_name: str) -> None:
+    valid = False
+    try:
+        dispatch = ContextDispatch.from_json(request.job.metadata)
+        valid = request.room.name == dispatch.room_name and request.agent_name == agent_name
+    except Exception:
+        pass
+    if not valid:
+        await request.reject()
+        return
+    await request.accept(identity=dispatch.agent_identity, name="Dr. Morgan")
+
+
+def create_server(
+    settings: AgentSettings,
+    *,
+    integrated_entrypoint: Callable[[JobContext], Awaitable[None]] | None = None,
+) -> AgentServer:
     require_development_audio(settings)
     configure_sdk_privacy()
     with sdk_environment(settings):
@@ -62,7 +81,11 @@ def create_server(settings: AgentSettings) -> AgentServer:
         )
         # Module-level partials remain pickleable for the SDK's spawned job processes.
         server.rtc_session(
-            partial(_entrypoint, settings=settings), agent_name=settings.livekit_agent_name
+            integrated_entrypoint or partial(_entrypoint, settings=settings),
+            agent_name=settings.livekit_agent_name,
+            on_request=partial(accept_bound_job, agent_name=settings.livekit_agent_name)
+            if integrated_entrypoint is not None
+            else None,
         )
     return server
 

@@ -323,6 +323,23 @@ def test_verified_provider_and_turn_options_are_explicit(
     assert connection.max_unrecoverable_errors == 1
 
 
+def test_bound_interview_provider_budget_keeps_llm_retries_in_the_coordinator(
+    settings: AgentSettings, harness: SimpleNamespace
+) -> None:
+    async def scenario() -> None:
+        from contextlib import AsyncExitStack
+
+        async with AsyncExitStack() as resources:
+            runtime._build_audio_session(settings, resources, provider_recovery=True)
+            connection = harness.sessions[0].options["conn_options"]
+            assert connection.stt_conn_options.max_retry == 2
+            assert connection.tts_conn_options.max_retry == 2
+            assert connection.llm_conn_options.max_retry == 0
+            assert connection.max_unrecoverable_errors == 3
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("component", ["stt", "llm", "tts", "vad", "session"])
 def test_construction_failure_closes_already_created_providers_without_content(
     settings: AgentSettings, harness: SimpleNamespace, component: str
