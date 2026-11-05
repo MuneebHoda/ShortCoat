@@ -36,7 +36,16 @@ from sqlalchemy.sql.dml import Insert
 if TYPE_CHECKING:
     from postgres_fixtures import PostgresServer
 
-_TABLES = {"users", "grants", "interviews", "events", "surveys", "login_tokens"}
+_TABLES = {
+    "users",
+    "grants",
+    "interviews",
+    "events",
+    "surveys",
+    "login_tokens",
+    "auth_sessions",
+    "auth_rate_limits",
+}
 _CANARY = "synthetic private <CV TRANSCRIPT REPORT> canary"
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
 pytest_plugins = ["postgres_fixtures"]
@@ -522,9 +531,11 @@ def test_typed_write_boundary_round_trips_all_six_tables(postgres_engine: Engine
         for record in records:
             insert_metadata(connection, record)
     with postgres_engine.connect() as connection:
-        for table in metadata.tables.values():
+        for name, table in metadata.tables.items():
+            expected = 0 if name in {"auth_sessions", "auth_rate_limits"} else 1
             assert (
-                connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one() == 1
+                connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one()
+                == expected
             )
         row = connection.execute(sa.select(interviews)).mappings().one()
         assert row["usage"] is None and row["timings"] is None

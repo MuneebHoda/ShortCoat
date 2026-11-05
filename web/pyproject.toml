@@ -11,6 +11,7 @@ dependencies = [
     "matchwise-core",
     "psycopg[binary]==3.3.8",
     "pydantic==2.14.2",
+    "slowapi==0.1.10",
     "sqlalchemy==2.1.8",
     "uvicorn==0.54.0",
 ]

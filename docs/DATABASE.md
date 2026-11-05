@@ -4,6 +4,15 @@ Issue #27 supplies SQLAlchemy 2 Core tables and an Alembic baseline under
 `web/matchwise_web/db/`. Importing the package neither connects nor migrates. The
 web application does not automatically activate a database service.
 
+Issue #9 extends this baseline with dedicated `auth_sessions` (credential digest,
+owner and lifecycle timestamps) and `auth_rate_limits` (opaque counter key, count
+and expiry) through revision `0002_pilot_auth`. These are internal authentication
+state, excluded from analytics/public APIs; they do not repurpose `login_tokens`.
+See [pilot authentication](AUTHENTICATION.md) for the owner's session policy and
+the real PostgreSQL revocation/concurrency tests. The current migration head
+creates eight tables; the original six-table baseline remains revision
+`0001_metadata` and can be upgraded without losing existing users.
+
 ## Stored contract
 
 | Table | Purpose and constraints |

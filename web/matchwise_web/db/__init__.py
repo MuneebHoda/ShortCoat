@@ -1,5 +1,6 @@
 """Metadata-only PostgreSQL foundation, without authentication or allowance policy."""
 
+from . import auth_schema as auth_schema
 from .connection import create_metadata_engine, downgrade, metadata_transaction, migrate
 from .errors import MetadataError
 from .inputs import (
