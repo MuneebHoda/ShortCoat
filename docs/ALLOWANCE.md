@@ -33,7 +33,9 @@ operations before disposing an owned engine.
 
 Free eligibility uses the latest **still-counted free** row: `now >= counted_at +
 30 × 24 hours`, in server UTC, including the exact boundary. Calendar months and
-DST do not change that duration. Grant-funded rows do not reset this window.
+DST do not change that duration. Database timestamps are normalized to UTC before
+arithmetic even when PostgreSQL returns a different session timezone.
+Grant-funded rows do not reset this window.
 Free funding is preferred again when counting occurs. Otherwise reservation holds
 an owned, unused, unlinked grant; its `used_at` remains null until counting.
 

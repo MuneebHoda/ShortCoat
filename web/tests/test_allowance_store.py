@@ -93,6 +93,9 @@ def test_initial_eligibility_and_pending_reservation(postgres_engine: Engine) ->
 def test_free_window_is_exactly_thirty_utc_days(
     postgres_engine: Engine, local_time: datetime
 ) -> None:
+    # PostgreSQL can return timestamptz in the session's DST-observing timezone.
+    with postgres_engine.begin() as connection:
+        connection.execute(sa.text("SET TIME ZONE 'America/Chicago'"))
     clock = Clock(local_time.astimezone(UTC))
     owner = seed_user(postgres_engine, clock)
     store = AllowanceStore(postgres_engine, clock)

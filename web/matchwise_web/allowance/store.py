@@ -136,7 +136,7 @@ class AllowanceStore:
                 interviews.c.funded_by == "free",
             )
         ).scalar_one()
-        deadline = counted + _WINDOW if counted is not None else None
+        deadline = counted.astimezone(UTC) + _WINDOW if counted is not None else None
         return (
             deadline is None or now >= deadline,
             deadline if deadline is not None and now < deadline else None,
