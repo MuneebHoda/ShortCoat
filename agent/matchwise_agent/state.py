@@ -323,7 +323,7 @@ def start_interview(
         or target_minutes not in (15, 30)
         or isinstance(application_item_ids, (str, bytes))
         or not isinstance(application_item_ids, Sequence)
-        or len(application_item_ids) not in (0, 2, 3)
+        or not 0 <= len(application_item_ids) <= 3
         or any(not _identifier(i) or i.startswith("RF-") for i in application_item_ids)
         or isinstance(approved_red_flag_ids, (str, bytes))
         or not isinstance(approved_red_flag_ids, Collection)

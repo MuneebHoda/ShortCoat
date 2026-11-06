@@ -95,6 +95,34 @@ def test_complete_normal_plan_preserves_every_phase_and_can_end_before_target(
     assert ended.state.error_code is None
 
 
+@pytest.mark.parametrize("target_minutes", [15, 30])
+def test_single_surviving_cv_question_preserves_existing_phase_progression(
+    target_minutes: Literal[15, 30],
+) -> None:
+    clock = FakeClock()
+    state = make_state(clock, target_minutes, application_item_ids=("CV-2",))
+    for _ in range(25):
+        result = apply(state, clock, "next_question")
+        assert result.accepted
+        state = result.state
+        if state.block == "close":
+            break
+        state = begin_question(state, clock)
+        clock.advance(2)
+        state = answer_question(state, clock)
+    else:
+        raise AssertionError("Singleton application did not reach normal closing")
+    assert state.asked_item_ids.count("CV-2") == 1
+    assert "CV-1" not in state.asked_item_ids
+    assert state.completed_item_ids == state.asked_item_ids
+    assert apply(state, clock, "close").state.end_reason == "completed"
+
+
+def test_surviving_application_limit_remains_three() -> None:
+    with pytest.raises(StateError, match="invalid_plan"):
+        make_state(FakeClock(), application_item_ids=("CV-1", "CV-2", "CV-3", "CV-4"))
+
+
 def test_scheduling_is_not_actual_asking_or_completed_answer_evidence() -> None:
     clock = FakeClock()
     initial = make_state(clock)

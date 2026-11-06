@@ -12,6 +12,7 @@ from matchwise_core.interview_contracts import (
     TYPED_MAX_BYTES,
     CaptionMessage,
     ContextEnvelope,
+    ErrorCode,
     InterviewError,
     InterviewStatus,
     TypedInput,
@@ -45,6 +46,8 @@ def coordinator_from_context(
     model: ModelPort,
     speech: SpeechPort,
 ) -> InterviewCoordinator:
+    # This helper owns only the live projection, never the evaluator originals.
+    context = context.model_copy(update={"evaluator_inputs": None})
     if context.instruction_version != instructions.instruction_version:
         raise ControlError("incompatible")
     return InterviewCoordinator(
@@ -58,6 +61,7 @@ def coordinator_from_context(
         speech=speech,
         application_items=context.application_items,
         red_flag_id=context.red_flag_id,
+        red_flag_wording=context.red_flag_wording,
         provider_recovery=True,
     )
 
@@ -254,31 +258,57 @@ def create_bound_runtime(
     lifecycle: LifecycleSink,
     report_consumer: ReportConsumer | None = None,
 ) -> InterviewRuntime:
-    if context.instruction_version != instructions.instruction_version:
-        raise ControlError("incompatible")
-    coordinator = coordinator_from_session(
-        session,
-        instructions,
-        context.selection,
-        target_minutes=context.target_minutes,
-        context=StudentContext(**context.context.model_dump()),
-        clock=clock,
-        rng=rng,
-        application_items=context.application_items,
-        red_flag_id=context.red_flag_id,
-        provider_recovery=True,
-    )
-    transport = LiveKitControlTransport(room, session, context)
-    runtime = InterviewRuntime(
-        coordinator,
-        interview_id=context.interview_id,
-        transport=transport,
-        lifecycle=lifecycle,
-        clock=clock,
-        report_consumer=report_consumer,
-    )
-    transport.bind(runtime)
-    return runtime
+    runtime: InterviewRuntime | None = None
+    coordinator: InterviewCoordinator | None = None
+    code: ErrorCode = "invalid_message"
+    failed = cancelled = False
+    try:
+        if context.instruction_version != instructions.instruction_version:
+            raise ControlError("incompatible")
+        coordinator = coordinator_from_session(
+            session,
+            instructions,
+            context.selection,
+            target_minutes=context.target_minutes,
+            context=StudentContext(**context.context.model_dump()),
+            clock=clock,
+            rng=rng,
+            application_items=context.application_items,
+            red_flag_id=context.red_flag_id,
+            red_flag_wording=context.red_flag_wording,
+            provider_recovery=True,
+        )
+        transport = LiveKitControlTransport(
+            room, session, context.model_copy(update={"evaluator_inputs": None})
+        )
+        runtime = InterviewRuntime(
+            coordinator,
+            interview_id=context.interview_id,
+            transport=transport,
+            lifecycle=lifecycle,
+            clock=clock,
+            report_consumer=report_consumer,
+            evaluator_inputs=context.evaluator_inputs,
+        )
+        transport.bind(runtime)
+        return runtime
+    except asyncio.CancelledError:
+        cancelled = True
+    except Exception as error:
+        failed = True
+        if isinstance(error, ControlError) and error.code == "incompatible":
+            code = "incompatible"
+    finally:
+        if failed or cancelled:
+            if runtime is not None:
+                runtime._evaluator_inputs = None
+            if coordinator is not None:
+                coordinator._clear_private()
+        # A failed construction must not retain the original-document envelope.
+        del context
+    if cancelled:
+        raise asyncio.CancelledError("interview_control: construction_cancelled")
+    raise ControlError(code)
 
 
 async def start_bound_session(

@@ -47,19 +47,22 @@ service access and live synthetic audio testing require separate authorization.
 The [interview flow integration](docs/INTERVIEW_FLOW.md) connects start/context
 handoff, agent controls and the device/interview views through validated contracts.
 Its synthetic tests compose the real orchestration with explicit external fakes.
-Default start remains unavailable until reviewed setup and service composition are supplied.
+Configured start now composes the real authenticated, transactional allowance and
+reviewed setup services. Missing dependencies fail closed. The worker's development
+gate and separate live-service/release verification remain in place.
 The [pilot authentication foundation](docs/AUTHENTICATION.md) provides the verified
 principal adapter and owner-approved durable per-session logout/revocation.
 The preview does not invent applicant settings or activate those test fakes.
 The [transactional allowance service](docs/ALLOWANCE.md) adds the authenticated
 allowance read API, PostgreSQL reservations, exact active-time counting, refunds
-and abandonment recovery. It does not activate the incomplete interview path.
+and abandonment recovery, now used by the configured authenticated start path.
 The [memory-only document boundary](docs/DOCUMENT_PARSING.md) validates optional
 CVs/statements without upload spooling and provides session-bound setup ownership
 and profile-removal provenance. The [setup planner gateway](docs/SETUP_PLANNER.md)
 adds explicit, default-off provider wiring, source validation and bounded repair
 behind that boundary. Missing planning never supplies a synthetic runtime profile;
-the upload/review UI and remaining interview handoff are separate work.
+the upload/review UI remains separate work. The configured interview handoff uses
+the final reviewed projection and transfers evaluator originals separately.
 
 The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-table
 SQLAlchemy/Alembic baseline, strict metadata inputs and disposable PostgreSQL

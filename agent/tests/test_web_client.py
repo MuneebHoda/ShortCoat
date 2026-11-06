@@ -35,7 +35,7 @@ def test_client_composes_real_service_with_single_use_handoff(tmp_path: Path) ->
         )
         context = await client.consume(
             ContextRequest(
-                schema_version=1,
+                schema_version=2,
                 interview_id=result.interview_id,
                 ticket=dispatch.tickets[result.interview_id],
                 job_id="synthetic-job",
@@ -75,7 +75,7 @@ def test_lost_context_response_is_never_retried_and_posts_trusted_failure(tmp_pa
         with pytest.raises(WebClientError, match="context_lost") as caught:
             await client.consume(
                 ContextRequest(
-                    schema_version=1,
+                    schema_version=2,
                     interview_id=result.interview_id,
                     ticket=dispatch.tickets[result.interview_id],
                     job_id="synthetic-job",
@@ -150,7 +150,7 @@ def test_context_cancellation_still_reports_a_trusted_lost_handoff(tmp_path: Pat
         task = asyncio.create_task(
             client.consume(
                 ContextRequest(
-                    schema_version=1,
+                    schema_version=2,
                     interview_id=result.interview_id,
                     ticket=dispatch.tickets[result.interview_id],
                     job_id="synthetic-job",

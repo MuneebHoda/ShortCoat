@@ -12,6 +12,7 @@ from typing import Literal, NoReturn
 
 from livekit.agents import AgentSession
 from matchwise_core.instructions import InstructionSets
+from matchwise_core.interview_contracts import EvaluatorInputs
 from matchwise_core.selection import (
     LiveItem,
     LivePlan,
@@ -89,6 +90,7 @@ class TerminalSnapshot:
     plan: LivePlan
     application_items: tuple[NaturalItem, ...]
     metrics: CoordinatorMetrics
+    evaluator_inputs: EvaluatorInputs | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -123,6 +125,7 @@ class InterviewCoordinator:
         speech: SpeechPort,
         application_items: Sequence[NaturalItem] = (),
         red_flag_id: str | None = None,
+        red_flag_wording: str | None = None,
         provider_recovery: bool = False,
     ) -> None:
         failed = False
@@ -142,16 +145,15 @@ class InterviewCoordinator:
             core = instructions.core
             duration: Literal["15", "30"] = "15" if target_minutes == 15 else "30"
             approved_red_flags = core.cv_question_templates.red_flag_protocol.types
+            if red_flag_wording is not None and red_flag_id is None:
+                raise ValueError
             app = tuple(application_items)
             if red_flag_id is not None:
                 selected = next((r for r in approved_red_flags if r.id == red_flag_id), None)
                 if selected is None:
                     raise ValueError
-                app += (
-                    NaturalItem(
-                        selected.id, "application", selected.question, selected.question, (), None
-                    ),
-                )
+                wording = selected.question if red_flag_wording is None else red_flag_wording
+                app += (NaturalItem(selected.id, "application", wording, wording, (), None),)
             state = start_interview(
                 selection,
                 specialty.pack.blocks[duration],
@@ -926,16 +928,20 @@ class InterviewCoordinator:
                 except (Exception, asyncio.CancelledError):
                     self._count("cleanup_failures")
         finally:
-            self._history.clear()
-            self._assets.clear()
-            self._items.clear()
-            self._application = ()
-            self._context = None
-            self._audio_observer = None
-            self._caption_observer = None
-            self._terminal_observer = None
-            self._ending_observer = None
-            self._ready = False
+            self._clear_private()
+
+    def _clear_private(self) -> None:
+        self._closed = True
+        self._history.clear()
+        self._assets.clear()
+        self._items.clear()
+        self._application = ()
+        self._context = None
+        self._audio_observer = None
+        self._caption_observer = None
+        self._terminal_observer = None
+        self._ending_observer = None
+        self._ready = False
 
 
 def coordinator_from_session(
@@ -949,6 +955,7 @@ def coordinator_from_session(
     rng: RandomSource,
     application_items: Sequence[NaturalItem] = (),
     red_flag_id: str | None = None,
+    red_flag_wording: str | None = None,
     provider_recovery: bool = False,
 ) -> InterviewCoordinator:
     """Borrow verified #28 providers; use only with the structured, automatic-LLM-off host."""
@@ -966,5 +973,6 @@ def coordinator_from_session(
         speech=LiveKitSpeech(session, provider_recovery=provider_recovery),
         application_items=application_items,
         red_flag_id=red_flag_id,
+        red_flag_wording=red_flag_wording,
         provider_recovery=provider_recovery,
     )

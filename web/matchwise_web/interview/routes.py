@@ -1,5 +1,6 @@
 """Bounded validated HTTP boundaries; cookies never authorize internal handlers."""
 
+import asyncio
 import hmac
 from collections.abc import Awaitable, Callable
 from uuid import UUID
@@ -18,14 +19,65 @@ from matchwise_core.interview_contracts import (
     UsageRequest,
     WireModel,
 )
+from starlette.types import Receive, Scope, Send
 
 from ..config import WebSettings
 from .ports import InterviewError, Principal
 from .service import InterviewService
 
 
-def _reply(status: int, content: dict[str, object]) -> JSONResponse:
-    return JSONResponse(status_code=status, content=content, headers={"Cache-Control": "no-store"})
+class _EphemeralResponse(JSONResponse):
+    def __init__(
+        self,
+        status: int,
+        content: dict[str, object],
+        on_failure: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        super().__init__(status_code=status, content=content, headers={"Cache-Control": "no-store"})
+        self._on_failure = on_failure
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        delivered = False
+        failed = cancelled = cleanup_failed = False
+        try:
+            await super().__call__(scope, receive, send)
+            delivered = True
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            failed = True
+        finally:
+            self.body = b""
+        callback, self._on_failure = self._on_failure, None
+        cleanup: asyncio.Future[None] | None = None
+        if not delivered and callback is not None:
+            cleanup = asyncio.ensure_future(callback())
+            while not cleanup.done():
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    cancelled = True
+                except Exception:
+                    break
+            try:
+                cleanup.result()
+            except asyncio.CancelledError:
+                cancelled = True
+            except Exception:
+                cleanup_failed = True
+        callback = cleanup = None
+        if cancelled:
+            raise asyncio.CancelledError("interview: response_cancelled")
+        if failed or cleanup_failed:
+            raise InterviewError("cleanup_failed" if cleanup_failed else "start_failed")
+
+
+def _reply(
+    status: int,
+    content: dict[str, object],
+    on_failure: Callable[[], Awaitable[None]] | None = None,
+) -> JSONResponse:
+    return _EphemeralResponse(status, content, on_failure)
 
 
 def _failure(status: int, code: ErrorCode) -> JSONResponse:
@@ -43,11 +95,16 @@ async def _read[Model: WireModel](request: Request, model: type[Model]) -> Model
     if request.headers.get("content-type", "").split(";", 1)[0].strip() != "application/json":
         raise InterviewError("invalid_message")
     body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > 16384:
-            raise InterviewError("invalid_message")
-    return model.from_json(bytes(body), max_bytes=16384)
+    chunk = b""
+    try:
+        async for chunk in request.stream():
+            if len(chunk) > 16384 - len(body):
+                raise InterviewError("invalid_message")
+            body.extend(chunk)
+        return model.from_json(bytes(body), max_bytes=16384)
+    finally:
+        body.clear()
+        chunk = b""
 
 
 def _service_auth(request: Request) -> None:
@@ -67,7 +124,10 @@ async def _owner(request: Request, service: InterviewService) -> Principal:
     return owner
 
 
-async def _safe(operation: Callable[[], Awaitable[dict[str, object]]]) -> JSONResponse:
+async def _safe(
+    operation: Callable[[], Awaitable[dict[str, object]]],
+    on_failure: Callable[[], Awaitable[None]] | None = None,
+) -> JSONResponse:
     failure: tuple[int, ErrorCode] | None = None
     try:
         result = await operation()
@@ -78,6 +138,7 @@ async def _safe(operation: Callable[[], Awaitable[dict[str, object]]]) -> JSONRe
             "unauthorized": (401, "unauthorized"),
             "invalid_message": (400, "invalid_message"),
             "incompatible": (409, "incompatible"),
+            "setup_mismatch": (409, "incompatible"),
             "context_unavailable": (409, "unavailable"),
             "capacity_unavailable": (409, "busy"),
         }
@@ -88,20 +149,28 @@ async def _safe(operation: Callable[[], Awaitable[dict[str, object]]]) -> JSONRe
         failure = (502, "technical_failure")
     if failure is not None:
         return _failure(*failure)
-    return _reply(200, result)
+    return _reply(200, result, on_failure)
 
 
 def add_interview_routes(application: FastAPI) -> None:
     @application.post("/api/interview/start", include_in_schema=False)
     async def start(request: Request) -> JSONResponse:
+        binding: tuple[str, UUID] | None = None
+
         async def operation() -> dict[str, object]:
+            nonlocal binding
             service = _service(request)
             owner = await _owner(request, service)
             value = await _read(request, StartRequest)
-            result = await service.start(owner, value)
+            result = await service.start(owner, value, http_request=request)
+            binding = (owner.user_id, result.interview_id)
             return result.model_dump(mode="json", by_alias=True)
 
-        return await _safe(operation)
+        async def failed_delivery() -> None:
+            if binding is not None:
+                await _service(request).start_response_failed(*binding)
+
+        return await _safe(operation, failed_delivery)
 
     @application.post("/api/interview/{interview_id}/client-end", include_in_schema=False)
     async def client_end(interview_id: str, request: Request) -> JSONResponse:
@@ -116,13 +185,29 @@ def add_interview_routes(application: FastAPI) -> None:
 
     @application.post("/internal/interview-context", include_in_schema=False)
     async def context(request: Request) -> JSONResponse:
+        binding: tuple[UUID, str] | None = None
+
         async def operation() -> dict[str, object]:
+            nonlocal binding
             _service_auth(request)
             value = await _read(request, ContextRequest)
             result = await _service(request).consume(value)
+            binding = (value.interview_id, value.job_id)
             return result.model_dump(mode="json", by_alias=True)
 
-        return await _safe(operation)
+        async def failed_delivery() -> None:
+            if binding is not None:
+                await _service(request).end(
+                    binding[0],
+                    EndRequest(
+                        schema_version=1,
+                        job_id=binding[1],
+                        reason="error",
+                        error_code="context_lost",
+                    ),
+                )
+
+        return await _safe(operation, failed_delivery)
 
     @application.post("/internal/interviews/{interview_id}/progress", include_in_schema=False)
     async def progress(interview_id: str, request: Request) -> JSONResponse:

@@ -98,7 +98,7 @@ class Harness:
 
     def consume(self, interview: StartResponse) -> ContextEnvelope:
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=interview.interview_id,
             ticket=self.dispatch.tickets[interview.interview_id],
             job_id=f"job-{interview.interview_id}",
@@ -358,7 +358,7 @@ def test_lost_consumed_context_is_not_replayed_and_trusted_failure_releases_rese
         "/internal/interview-context",
         headers=_SERVICE_HEADERS,
         json={
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "interviewId": str(interview.interview_id),
             "ticket": h.dispatch.tickets[interview.interview_id],
             "jobId": context.job_id,
@@ -400,7 +400,7 @@ def test_context_handoff_cannot_continue_when_reservation_expires_during_job_ver
 
     monkeypatch.setattr(h.dispatch, "verify", delayed_verify)
     request = ContextRequest(
-        schema_version=1,
+        schema_version=2,
         interview_id=interview.interview_id,
         ticket=h.dispatch.tickets[interview.interview_id],
         job_id=f"job-{interview.interview_id}",

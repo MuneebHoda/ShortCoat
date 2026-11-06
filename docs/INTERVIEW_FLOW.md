@@ -1,31 +1,32 @@
 # Interview flow integration
 
-Issues #31, #38 and #43 have one owner-approved integration branch. This is an
-exception for this task; the normal one-approved-issue workflow still applies.
-The implementation builds on merged #6 and #34, and keeps Internal Medicine as
-the only available development specialty.
+PR #60 supplied the shared #31/#38/#43 foundation. The approved #31 follow-up
+composes those existing components with real authentication, allowance and reviewed
+setup services. It preserves the controller, selector, state machine and browser
+views. Internal Medicine remains the only available development specialty.
 
 ## What can run
 
 The web start/handoff service, agent controls and browser interview views compose
 through validated contracts. Tests inject identity, allowance, LiveKit and model
-providers explicitly. The default application cannot start an authenticated
-interview: it returns a safe unavailable response until its required services are
-provided. Test fakes are not runtime fallbacks.
+providers explicitly. The default application constructs the real interview service
+when authentication, PostgreSQL allowance, LiveKit and the agent service secret
+are configured. Missing dependencies remain unavailable; no test fake is a runtime
+fallback. Imports/startup do not connect to vendors or migrate a database.
 
 | Dependency | Integration evidence | Remaining gate |
 | --- | --- | --- |
 | #4/#5/#6/#34 | Real loader, selector, state machine and guarded speech coordinator | Live speech performance remains unmeasured |
 | #8/#23/#26/#28 | Existing media owner, settings, routes and pinned SDK adapters | Real account/device/vendor verification |
-| #9 | Pilot-code/durable-session foundation and verified principal adapter; see [authentication](AUTHENTICATION.md) | Remaining allowance/setup composition and separately authorized deployment |
-| #10/#27 | Real PostgreSQL allowance adapter, read API, races for reservations and refunds, and #31 integration; see [allowance](ALLOWANCE.md) | Reviewed setup composition and live room backstop verification |
-| #11/#29 | Real no-upload path and reviewed-snapshot handoff boundary | Parser, planner and provenance proof that removed facts cannot return |
+| #9 | Pilot-code/durable-session foundation, verified principal adapter and session-bound setup composition; see [authentication](AUTHENTICATION.md) | Separately authorized deployment |
+| #10/#27 | Real PostgreSQL allowance adapter, read API, races for reservations and refunds, and #31 integration; see [allowance](ALLOWANCE.md) | Live room backstop verification |
+| #11/#29 | Real parser/planner, configured setup, session-bound reviewed projection and one-time transfer | #33 browser setup/review flow; separately approved live inference |
 | #35/#39 | In-memory terminal snapshot and fake report consumer | Evaluation, report transport and acknowledgement implementation |
 | #40 | Strict numeric/code-only usage/event handlers and fake sink | Analytics persistence |
 
-The incomplete production and CV criteria keep #31 open. Integration against
-these interfaces does not establish production transaction safety or resolve
-authentication policy. Coordinated deployment/rollback policy remains OD-11.
+The configured composition has synthetic end-to-end verification; it is not a live
+release. Coordinated deployment/rollback policy remains OD-11. The worker's existing
+development-only audio gate is preserved. No production activation is claimed.
 
 ## Contract ownership
 
@@ -61,13 +62,64 @@ response is never replayed: the agent posts a trusted failure, capacity/refund
 handling goes through the allowance port, and another start requires a fresh
 ticket. Browser `client-end` is an observation, never refund authority.
 
+The optional `configuration` field on the existing `/api/cv/parse` accepts the
+approved setup choices: specialty, applicant/program types, styles, target length,
+and optional program name/notes. It is a JSON object in JSON requests or a bounded
+JSON text part in multipart requests. It never changes the trusted prompt/model.
+No second parsing endpoint or upload/review UI is introduced.
+
+Successful delivery of the review response marks that snapshot as presented.
+Authenticated Start selecting that setup confirms its current post-removal
+projection. Failed review delivery cannot be claimed. Missing legacy configuration
+or question/probe/type metadata fails closed; it is not reconstructed from prose.
+Start revalidates the originating login session before reservation, claim and final
+handoff. A different login for the same user cannot inherit the setup. Logout
+immediately discards that session's pending private tickets and schedules bounded
+accounting cleanup; it does not cancel an already-consumed active interview.
+
+The setup claim closes in the Start task once the existing ticket store owns the
+snapshot. Only `OwnedSetup.live()` supplies profile, questions, probes, red flag
+and inferred context. Original extracted CV/statement text moves in a separate
+`EvaluatorInputs` field, never `LiveContext` or the browser response. No removed
+fact is regenerated. The private context request/response is **schema 2**; browser,
+control and lifecycle messages stay **schema 1**. Old private-schema agents are
+rejected before ticket consumption. Instruction-pack version matching still applies.
+
+Each original text retains #11's 512-KiB UTF-8 bound. The live envelope retains its
+256-KiB cap. The private wire cap is derived as `256 KiB + 12 × 512 KiB + 64 KiB`
+to accommodate both originals with worst-case JSON escaping and framing; nothing
+is truncated. On the agent, originals are held separately until bounded completion,
+then move into the existing terminal lease. Without a report consumer they are
+disposed; this issue implements no evaluator or report delivery.
+
+Failed/cancelled delivery of Start or consumed context clears response bytes and
+uses the existing trusted abort/error path to release reservations and rooms.
+A lost response observed only by the agent still uses `context_lost`, without
+replaying context. Session checks after delayed job binding prevent stale private
+delivery. Cleanup-only maintenance continues ticket expiry if new starts have
+been disabled by a metadata cleanup failure.
+
+The normal worker uses the existing bound runtime when both `WEB_API_BASE_URL`
+and `AGENT_SHARED_SECRET` are configured. A partial pair fails closed. The original
+development probe requires explicit development audio mode with both absent and
+cannot accept an authenticated ticket job. No new runtime mode or live service is
+installed. Usage/events are validated then discarded by an explicitly nonpersistent
+sink; #40 remains responsible for analytics persistence.
+
+Approved fact removal can leave exactly one supported CV question. The owner
+separately approved the narrow input-validator exception accepting zero through
+three remaining questions. Initial configured planning still requires two or
+three; post-review removal never invents or silently drops a surviving question.
+Transitions, timers, probe/nudge limits and funding rules remain unchanged.
+
 ## Live protocol
 
 All wire envelopes reject unknown fields and invalid values; JSON parsing rejects
 duplicate keys and oversized input. Resource bounds are 2 KiB for control RPCs,
 4 KiB for status/error messages, 4,000 characters / 16 KiB for typed answer text,
-32 KiB for a final caption and 256 KiB for private context handoff. These are
-message bounds, not new interview timing or allowance policies.
+32 KiB for a final caption and 256 KiB for the live-context envelope. The separate
+evaluator originals use the private wire bound described above. These are message
+bounds, not new interview timing or allowance policies.
 
 `mw.pause`, `mw.resume`, `mw.mute`, `mw.unmute` and `mw.end` use RPC. Schema 1 adds
 opaque request IDs and an expected authority revision to the documented intent.
@@ -135,3 +187,13 @@ No live credentials, applicant data, paid inference, deployment or report servic
 is used. The existing model adapter's basic cache behavior and full-output safety
 buffering remain; real latency, caption alignment and provider recovery still need
 separately authorized synthetic device/vendor verification.
+
+The #31 follow-up's final local verification on 2026-11-05 passed **1,962 Python
+tests** (108 warnings), with **87%** shared branch/line coverage. This includes
+19 real-composition PostgreSQL cases, the original allowance concurrency suite,
+authenticated setup/removal/expiry cases and private-response cancellation tests.
+Ruff lint/format, mypy (164 source files), repository governance, actionlint,
+zizmor and both locked dependency audits passed. Frontend format/types/lint,
+231 unit tests, 18 browser tests and the production build passed. No live inference
+or deployment was performed. The draft PR records the pushed commit and separate
+GitHub Actions evidence; local results do not substitute for remote CI.

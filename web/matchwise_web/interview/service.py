@@ -3,14 +3,16 @@
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from random import SystemRandom
 from uuid import UUID, uuid4
 
+from fastapi import Request
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.interview_contracts import (
-    CONTEXT_MAX_BYTES,
+    PRIVATE_HANDOFF_MAX_BYTES,
     ContextEnvelope,
     ContextRequest,
     EndRequest,
@@ -55,7 +57,7 @@ async def _safe_await[T](operation: Awaitable[T]) -> T:
 
 def _envelope(value: PreparedContext, job_id: str) -> ContextEnvelope:
     return ContextEnvelope(
-        schema_version=1,
+        schema_version=2,
         instruction_version=value.instruction_version,
         interview_id=value.interview_id,
         job_id=job_id,
@@ -67,6 +69,8 @@ def _envelope(value: PreparedContext, job_id: str) -> ContextEnvelope:
         context=value.context,
         application_items=value.application_items,
         red_flag_id=value.red_flag_id,
+        evaluator_inputs=value.evaluator_inputs,
+        red_flag_wording=value.red_flag_wording,
     )
 
 
@@ -96,30 +100,46 @@ class InterviewService:
         self._tickets = TicketStore(clock, capacity)
         self._handoff_lock = asyncio.Lock()
         self._closed = False
+        self._stopping = False
+        self._discarded_sessions: set[UUID] = set()
 
-    async def start(self, owner: Principal, request: StartRequest) -> StartResponse:
+    async def start(
+        self, owner: Principal, request: StartRequest, *, http_request: Request | None = None
+    ) -> StartResponse:
         if self._closed:
             raise InterviewError("unavailable")
         if request.setup_id is not None and self.setup is None:
             raise InterviewError("setup_unavailable")
+        if owner.session_key is not None and not await _safe_await(
+            self.identity.session_valid(owner.user_id, owner.session_key)
+        ):
+            raise InterviewError("unauthorized")
+        if request.setup_id is not None:
+            assert self.setup is not None
+            await _safe_await(self.setup.validate(http_request, request.setup_id, owner, request))
         await self.expire()
         record = InterviewRecord(uuid4(), owner.user_id, self.instructions.instruction_version)
         failed = cancelled = False
         error_code = "start_failed"
         response: StartResponse | None = None
+        claims = AsyncExitStack()
+        reviewed = prepared = validated = created = None
         try:
             # #10 owns the atomic user/global-capacity reservation, including retries.
             await self.allowance.reserve(record)
             if request.setup_id is not None:
                 assert self.setup is not None
-                reviewed = await self.setup.take(request.setup_id, owner.user_id)
+                reviewed = await claims.enter_async_context(
+                    self.setup.claim(http_request, request.setup_id, owner, request)
+                )
             else:
                 reviewed = ReviewedSetup(
                     LiveContext(
                         applicant_type=request.applicant_type,
                         program_type=request.program_type,
                         styles=request.styles,
-                    )
+                    ),
+                    session_key=owner.session_key,
                 )
             if (
                 reviewed.context.styles != request.styles
@@ -127,6 +147,9 @@ class InterviewService:
                 or reviewed.context.program_type != request.program_type
             ):
                 raise InterviewError("setup_mismatch")
+            if not 0 <= len(reviewed.application_items) <= 3:
+                # Recheck after the claim: removals may race the reservation await.
+                raise InterviewError("incompatible")
             selection = select_questions(
                 self.instructions.specialties[request.specialty],
                 self.instructions.core,
@@ -146,17 +169,29 @@ class InterviewService:
                 reviewed.context,
                 reviewed.application_items,
                 reviewed.red_flag_id,
+                reviewed.evaluator_inputs,
+                reviewed.session_key,
+                reviewed.red_flag_wording,
             )
             # Validate private data before reservation progresses to external dispatch.
             validated = _envelope(prepared, "unassigned")
-            if len(validated.model_dump_json(by_alias=True).encode()) > CONTEXT_MAX_BYTES:
+            if len(validated.model_dump_json(by_alias=True).encode()) > PRIVATE_HANDOFF_MAX_BYTES:
                 raise InterviewError("invalid_message")
             # A newly assigned agent can fetch immediately, before create() returns.
             async with self._handoff_lock:
                 ticket = self._tickets.put(prepared)
+                # The ticket owns the immutable snapshot; close setup ownership
+                # in this same task before any external dispatch await.
+                await claims.aclose()
                 created = await self.dispatch.create(record.interview_id, ticket)
                 record = replace(record, dispatch_id=created.dispatch_id)
                 await self.allowance.dispatched(record.interview_id, created.dispatch_id)
+                if not self._tickets.valid(record.interview_id, ticket):
+                    raise InterviewError("context_unavailable")
+                if prepared.session_key is not None and not await self.identity.session_valid(
+                    owner.user_id, prepared.session_key
+                ):
+                    raise InterviewError("unauthorized")
             response = StartResponse(
                 schema_version=1,
                 livekit_url=created.livekit_url,
@@ -174,6 +209,14 @@ class InterviewService:
             failed, error_code = True, error.code
         except Exception:
             failed = True
+        finally:
+            try:
+                await claims.aclose()
+            except asyncio.CancelledError:
+                cancelled = True
+            except Exception:
+                failed = True
+            reviewed = prepared = validated = created = None
         if failed or cancelled:
             self._tickets.discard(record.interview_id)
             await self._abort(record, "start_failed")
@@ -216,6 +259,15 @@ class InterviewService:
         if failed:
             raise InterviewError("cleanup_failed")
 
+    async def start_response_failed(self, owner_id: str, interview_id: UUID) -> None:
+        """Trusted failed browser delivery, not a browser-authored refund claim."""
+        record = await _safe_await(self.allowance.get(interview_id))
+        if record is None or record.owner_id != owner_id:
+            raise InterviewError("unauthorized")
+        pending_context = self._tickets.discard(interview_id)
+        if not record.terminal or pending_context:
+            await self._abort(record, "start_failed")
+
     async def owned(self, owner: Principal, interview_id: UUID) -> InterviewRecord:
         record = await _safe_await(self.allowance.get(interview_id))
         if record is None or record.owner_id != owner.user_id:
@@ -235,18 +287,36 @@ class InterviewService:
 
     async def consume(self, request: ContextRequest) -> ContextEnvelope:
         await self.expire()
-        async with self._handoff_lock:
-            record = await self._bound(request.interview_id, request.job_id)
-            if record.terminal:
-                raise InterviewError("context_unavailable")
-            if request.instruction_version != record.instruction_version:
-                raise InterviewError("incompatible")
-            if not self._tickets.valid(request.interview_id, request.ticket):
-                raise InterviewError("context_unavailable")
-            # Bind first. No subsequent await separates destructive take and response creation.
-            await _safe_await(self.allowance.bind_job(request.interview_id, request.job_id))
-            value = self._tickets.take(request.interview_id, request.ticket)
-            return _envelope(value, request.job_id)
+        prepared = value = None
+        try:
+            async with self._handoff_lock:
+                record = await self._bound(request.interview_id, request.job_id)
+                if record.terminal:
+                    raise InterviewError("context_unavailable")
+                if request.instruction_version != record.instruction_version:
+                    raise InterviewError("incompatible")
+                prepared = self._tickets.peek(request.interview_id, request.ticket)
+                if prepared.session_key is not None and not await _safe_await(
+                    self.identity.session_valid(record.owner_id, prepared.session_key)
+                ):
+                    self.discard_session(prepared.session_key)
+                    raise InterviewError("unauthorized")
+                # Bind first. No subsequent await separates destructive take and response creation.
+                await _safe_await(self.allowance.bind_job(request.interview_id, request.job_id))
+                if prepared.session_key is not None and not await _safe_await(
+                    self.identity.session_valid(record.owner_id, prepared.session_key)
+                ):
+                    self.discard_session(prepared.session_key)
+                    raise InterviewError("unauthorized")
+                value = self._tickets.take(request.interview_id, request.ticket)
+                return _envelope(value, request.job_id)
+        finally:
+            prepared = value = None
+
+    def discard_session(self, session_key: str) -> None:
+        # Logout drops private data synchronously; bounded metadata/room cleanup
+        # follows in maintenance without cancelling already-consumed interviews.
+        self._discarded_sessions.update(self._tickets.discard_session(session_key))
 
     async def progress(self, interview_id: UUID, value: ProgressRequest) -> None:
         record = await self._bound(interview_id, value.job_id)
@@ -308,13 +378,32 @@ class InterviewService:
             raise InterviewError("cleanup_failed")
 
     async def expire(self) -> None:
-        await self._cleanup_tickets(self._tickets.expired(), "context_expired")
+        discarded = tuple(self._discarded_sessions)
+        self._discarded_sessions.clear()
+        await self._cleanup_tickets(
+            tuple(dict.fromkeys((*self._tickets.expired(), *discarded))), "context_expired"
+        )
 
     async def maintain(self) -> None:
-        while not self._closed:
+        while not self._stopping:
             await asyncio.sleep(1)
-            await self.expire()
+            if self._stopping:
+                return
+            try:
+                await self.expire()
+            except InterviewError:
+                pass  # Starts stay closed, but other private tickets must still expire.
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                if task is None or task.cancelling():
+                    raise
+                # A provider's cancellation must not stop private TTL housekeeping.
 
     async def aclose(self) -> None:
         self._closed = True
-        await self._cleanup_tickets(self._tickets.clear(), "shutdown")
+        self._stopping = True
+        discarded = tuple(self._discarded_sessions)
+        self._discarded_sessions.clear()
+        await self._cleanup_tickets(
+            tuple(dict.fromkeys((*self._tickets.clear(), *discarded))), "shutdown"
+        )

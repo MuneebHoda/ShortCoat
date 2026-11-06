@@ -31,6 +31,9 @@ class FakeClock:
 
 
 class FakeIdentity:
+    async def session_valid(self, owner_id: str, session_key: str) -> bool:
+        return False  # This explicit fake never issues session-bound principals.
+
     async def authenticate(self, request: Request) -> Principal | None:
         value = request.headers.get("x-synthetic-user")
         return Principal(value) if value in {"synthetic-owner", "synthetic-other"} else None

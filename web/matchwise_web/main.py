@@ -24,6 +24,7 @@ from .cv.planner import build_setup_planner
 from .cv.routes import add_cv_routes
 from .cv.service import CvService
 from .development_audio import ClientFactory, add_development_audio_route
+from .interview.composition import build_interview_service
 from .interview.routes import add_interview_routes
 from .interview.service import InterviewService
 from .public_config import PublicConfig, build_public_config
@@ -40,6 +41,7 @@ def create_app(
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
     development_audio_client_factory: ClientFactory | None = None,
+    interview_client_factory: ClientFactory | None = None,
     interview_service_factory: Callable[[WebSettings, InstructionSets], InterviewService]
     | None = None,
     auth_service_factory: Callable[[WebSettings], AuthService] | None = None,
@@ -97,9 +99,23 @@ def create_app(
                 if cv_service_factory is not None
                 else CvService(planner=planner)
             )
+            startup.push_async_callback(cv.aclose)
+            if interview_service_factory is None:
+                service = build_interview_service(
+                    settings, instructions, auth, allowance, cv, interview_client_factory
+                )
+                if service is not None:
+                    startup.push_async_callback(service.aclose)
             startup.pop_all()
         application.state.cv_service = cv
-        application.state.private_setup_cleanup = cv.discard_session
+        application.state.interview_service = service
+
+        def discard_private_setup(session_key: str) -> None:
+            cv.discard_session(session_key)
+            if service is not None:
+                service.discard_session(session_key)
+
+        application.state.private_setup_cleanup = discard_private_setup
         maintenance = []
         if service is not None:
             maintenance.append(asyncio.create_task(service.maintain()))

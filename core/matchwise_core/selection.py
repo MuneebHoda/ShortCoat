@@ -87,6 +87,7 @@ class NaturalItem:
     probes: tuple[str, ...]
     behavioral_followup: str | None
     delivery: Literal["natural"] = "natural"
+    domains: tuple[DomainId, ...] = ()
 
 
 LiveItem = ScriptedItem | NaturalItem

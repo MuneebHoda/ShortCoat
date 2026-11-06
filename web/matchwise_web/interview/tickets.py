@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from matchwise_core.interview_contracts import TICKET_TTL_SECONDS, LiveContext
+from matchwise_core.interview_contracts import TICKET_TTL_SECONDS, EvaluatorInputs, LiveContext
 from matchwise_core.selection import NaturalItem, SelectionResult
 
 from .ports import InterviewError
@@ -22,6 +22,9 @@ class PreparedContext:
     context: LiveContext
     application_items: tuple[NaturalItem, ...]
     red_flag_id: str | None
+    evaluator_inputs: EvaluatorInputs | None = None
+    session_key: str | None = None
+    red_flag_wording: str | None = None
 
 
 @dataclass(slots=True, repr=False)
@@ -62,8 +65,23 @@ class TicketStore:
             raise InterviewError("context_unavailable")
         return self._entries.pop(interview_id).context
 
-    def discard(self, interview_id: UUID) -> None:
-        self._entries.pop(interview_id, None)
+    def peek(self, interview_id: UUID, ticket: str) -> PreparedContext:
+        if not self.valid(interview_id, ticket):
+            raise InterviewError("context_unavailable")
+        return self._entries[interview_id].context
+
+    def discard_session(self, session_key: str) -> tuple[UUID, ...]:
+        identifiers = tuple(
+            identifier
+            for identifier, entry in self._entries.items()
+            if entry.context.session_key == session_key
+        )
+        for identifier in identifiers:
+            self.discard(identifier)
+        return identifiers
+
+    def discard(self, interview_id: UUID) -> bool:
+        return self._entries.pop(interview_id, None) is not None
 
     def expired(self) -> tuple[UUID, ...]:
         now = self._clock()

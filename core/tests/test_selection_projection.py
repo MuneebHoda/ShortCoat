@@ -141,12 +141,15 @@ def test_projection_is_an_exact_allowlist_with_no_unselected_or_evaluator_conten
         "suggested_wording",
         "probes",
         "behavioral_followup",
+        "domains",
     }
     for group in payload.values():
         for item in group:
             assert set(item) == (
                 scripted_fields if item["delivery"] == "scripted" else natural_fields
             )
+            if item["delivery"] == "natural":
+                assert item["domains"] == ()  # Bank projection adds no inferred domain metadata.
     serialized = json.dumps(payload)
     assert EVALUATOR not in serialized
     assert INTERNAL not in serialized

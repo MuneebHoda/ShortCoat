@@ -12,8 +12,11 @@ from dataclasses import dataclass
 from typing import Annotated, Literal, NoReturn, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+
+from matchwise_core.instructions.models import DomainId, ProgramType, RedFlagId
+from matchwise_core.selection import InterviewStyle
 
 PROFILE_MAX_BYTES = 524288
 FactId = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
@@ -230,12 +233,83 @@ class FactDependency(PrivateModel):
     source_fact_ids: Annotated[tuple[FactId, ...], Field(min_length=1, max_length=128)]
 
 
+class SetupConfiguration(PrivateModel):
+    """Student-supplied setup choices and notes; never trusted prompt instructions."""
+
+    specialty: Literal["internal-medicine"] = "internal-medicine"
+    applicant_type: Literal["us_md", "us_do", "img"]
+    program_type: ProgramType
+    styles: Annotated[tuple[InterviewStyle, ...], Field(min_length=1, max_length=3)]
+    target_minutes: Literal[15, 30]
+    program_name: Annotated[str, Field(max_length=256)] = ""
+    program_notes: Annotated[str, Field(max_length=16000)] = ""
+
+    @field_validator("target_minutes", mode="before")
+    @classmethod
+    def strict_minutes(cls, value: object) -> object:
+        if type(value) is not int:
+            raise ValueError("invalid_minutes")
+        return value
+
+    @model_validator(mode="after")
+    def unique_styles(self) -> Self:
+        if len(set(self.styles)) != len(self.styles):
+            raise ValueError("duplicate_style")
+        return self
+
+
+def _fragment_input(value: object, info: ValidationInfo) -> object:
+    if type(value) is DerivedFragment:
+        return value.model_dump()
+    if info.mode == "json" and isinstance(value, dict):
+        # A model-before validator exposes JSON arrays as Python lists; restore
+        # only the tuple fields that strict JSON validation would otherwise accept.
+        value = dict(value)
+        for key in ("sourceFactIds", "source_fact_ids", "domains", "probes"):
+            if isinstance(value.get(key), list):
+                value[key] = tuple(value[key])
+        if isinstance(value.get("probes"), tuple):
+            value["probes"] = tuple(_fragment_input(probe, info) for probe in value["probes"])
+    return value
+
+
+class PlannedCvQuestion(DerivedFragment):
+    """The supplied planner's question metadata, absent only in legacy snapshots."""
+
+    id: FactId | None = None
+    domains: Annotated[tuple[DomainId, ...], Field(max_length=8)] = ()
+    probes: Annotated[tuple[DerivedFragment, ...], Field(max_length=2)] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_fragment(cls, value: object, info: ValidationInfo) -> object:
+        return _fragment_input(value, info)
+
+    @model_validator(mode="after")
+    def valid_question(self) -> Self:
+        if len(set(self.domains)) != len(self.domains) or any(
+            not set(probe.source_fact_ids) <= set(self.source_fact_ids) for probe in self.probes
+        ):
+            raise ValueError("invalid_question_provenance")
+        return self
+
+
+class PlannedRedFlag(DerivedFragment):
+    type_id: RedFlagId | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_fragment(cls, value: object, info: ValidationInfo) -> object:
+        return _fragment_input(value, info)
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class PlannerInput:
-    """Untrusted raw text only; never a system message, tool call or destination."""
+    """Untrusted documents/setup choices; never a system message, tool or destination."""
 
     cv_text: str | None = None
     personal_statement_text: str | None = None
+    configuration: SetupConfiguration | None = None
 
     def __post_init__(self) -> None:
         if any(
@@ -243,6 +317,9 @@ class PlannerInput:
             for value in (self.cv_text, self.personal_statement_text)
         ):
             _invalid()
+        if self.configuration is not None:
+            validated = SetupConfiguration.parse(self.configuration)
+            object.__setattr__(self, "configuration", validated)
 
 
 class PlannerOutput(PrivateModel):
@@ -250,8 +327,8 @@ class PlannerOutput(PrivateModel):
 
     cv_profile: CvProfile | None
     inferred_context: Annotated[tuple[DerivedFragment, ...], Field(max_length=64)] = ()
-    cv_questions: Annotated[tuple[DerivedFragment, ...], Field(max_length=3)] = ()
-    red_flag: DerivedFragment | None = None
+    cv_questions: Annotated[tuple[PlannedCvQuestion, ...], Field(max_length=3)] = ()
+    red_flag: PlannedRedFlag | None = None
     profile_dependencies: Annotated[tuple[FactDependency, ...], Field(max_length=512)] = ()
     excluded_identifiers: Annotated[tuple[ShortText, ...], Field(max_length=64)] = ()
 
@@ -264,6 +341,9 @@ class PlannerOutput(PrivateModel):
         if self.cv_profile is not None and "excluded_identifiers" not in self.model_fields_set:
             raise ValueError("missing_identifier_inventory")
         ids = frozenset(entry.id for entry in _entries(self.cv_profile))
+        question_ids = tuple(item.id for item in self.cv_questions if item.id is not None)
+        if len(set(question_ids)) != len(question_ids) or set(question_ids).intersection(ids):
+            raise ValueError("duplicate_question_identifier")
         dependencies: dict[str, tuple[str, ...]] = {}
         for dependency in self.profile_dependencies:
             if (
@@ -301,6 +381,7 @@ class PlannerOutput(PrivateModel):
         return (
             self.inferred_context
             + self.cv_questions
+            + tuple(probe for question in self.cv_questions for probe in question.probes)
             + ((self.red_flag,) if self.red_flag is not None else ())
         )
 
@@ -342,8 +423,8 @@ def _entries(profile: ReviewedCvProfile | None) -> tuple[ProfileFact, ...]:
 class LiveProjection(PrivateModel):
     cv_profile: ReviewedCvProfile | None
     inferred_context: tuple[DerivedFragment, ...]
-    cv_questions: tuple[DerivedFragment, ...]
-    red_flag: DerivedFragment | None
+    cv_questions: tuple[PlannedCvQuestion, ...]
+    red_flag: PlannedRedFlag | None
 
     @property
     def public_profile(self) -> ReviewedCvProfile | None:

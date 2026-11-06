@@ -23,6 +23,7 @@ class _ReviewResponse(JSONResponse):
         delivered = False
         try:
             await super().__call__(scope, receive, send)
+            self._service.delivered(self._reservation)
             delivered = True
         finally:
             self.body = b""
