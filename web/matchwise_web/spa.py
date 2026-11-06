@@ -12,6 +12,7 @@ CLIENT_ROUTES = (
     "/sign-in",
     "/privacy",
     "/setup",
+    "/setup/documents",
     "/setup/cv-review",
     "/setup/device-check",
     "/interview",

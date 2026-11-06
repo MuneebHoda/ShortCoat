@@ -56,9 +56,9 @@ it("boots the page into the HTML root", async () => {
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        name: "Make room for your own voice.",
+        name: "Practice your next residency interview.",
       }).textContent,
-    ).toBe("Make room for your own voice.");
+    ).toBe("Practice your next residency interview.");
   });
 });
 

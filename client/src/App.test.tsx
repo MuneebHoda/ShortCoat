@@ -74,13 +74,14 @@ function mount(
 }
 
 const routes = [
-  ["/", "Make room for your own voice."],
-  ["/sign-in", "A thoughtful place to begin."],
-  ["/privacy", "Before practice, a clear understanding."],
+  ["/", "Practice your next residency interview."],
+  ["/sign-in", "Pilot sign-in."],
+  ["/privacy", "Pilot privacy status."],
   ["/setup", "Make practice your own."],
+  ["/setup/documents", "Pilot privacy status."],
   ["/setup/cv-review", "Your experience, in your words."],
-  ["/setup/device-check", "Settle in. Find your voice."],
-  ["/interview", "A space for the conversation."],
+  ["/setup/device-check", "Check your audio."],
+  ["/interview", "Interview with Dr. Morgan"],
   ["/report", "Room to reflect and grow."],
   ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
@@ -114,25 +115,30 @@ describe("application routes", () => {
       startClient: { start: vi.fn().mockResolvedValue(startResponse) },
       transportFactory: () => transport,
     });
-    render(
-      <StrictMode>
-        <MemoryRouter initialEntries={["/setup/device-check"]}>
-          <App
-            configClient={{
-              kind: "http",
-              load: vi.fn().mockResolvedValue(config),
-            }}
-            interviewController={controller}
-            pilotClient={anonymousPilotClient()}
-          />
-        </MemoryRouter>
-      </StrictMode>,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Start interview" }),
-    );
+    await act(async () => {
+      render(
+        <StrictMode>
+          <MemoryRouter initialEntries={["/setup/device-check"]}>
+            <App
+              configClient={{
+                kind: "http",
+                load: vi.fn().mockResolvedValue(config),
+              }}
+              interviewController={controller}
+              pilotClient={anonymousPilotClient()}
+            />
+          </MemoryRouter>
+        </StrictMode>,
+      );
+    });
+    const startButton = await screen.findByRole("button", {
+      name: "Start interview",
+    });
+    await act(async () => {
+      fireEvent.click(startButton);
+    });
     await screen.findByRole("heading", {
-      name: "A space for the conversation.",
+      name: "Interview with Dr. Morgan",
     });
     expect(microphone.snapshot().status).toBe("active");
     expect(transport.disposed).toBe(false);
@@ -140,7 +146,7 @@ describe("application routes", () => {
     expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Overview" }));
     await screen.findByRole("heading", {
-      name: "Make room for your own voice.",
+      name: "Practice your next residency interview.",
     });
     await waitFor(() => expect(transport.disposed).toBe(true));
     expect(microphone.snapshot().status).toBe("disposed");
@@ -325,19 +331,19 @@ describe("application routes", () => {
       name: "Your experience, in your words.",
     });
     fireEvent.click(screen.getByRole("link", { name: /Preview device check/ }));
-    await screen.findByRole("heading", { name: "Settle in. Find your voice." });
+    await screen.findByRole("heading", { name: "Check your audio." });
     fireEvent.click(
       screen.getByRole("button", { name: /View the interview room/ }),
     );
     await screen.findByRole("heading", {
-      name: "A space for the conversation.",
+      name: "Interview with Dr. Morgan",
     });
     expect(screen.getByText(/No interview is running/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: /report/i })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Return to device check" }),
     );
-    await screen.findByRole("heading", { name: "Settle in. Find your voice." });
+    await screen.findByRole("heading", { name: "Check your audio." });
     expect(load).toHaveBeenCalledTimes(1);
   });
 
@@ -452,9 +458,9 @@ describe("pilot API composition", () => {
   }
 
   it.each([
-    [null, true, "Before practice, a clear understanding."],
-    ["active_interview", false, "Before practice, a clear understanding."],
-    ["capacity_unavailable", false, "Before practice, a clear understanding."],
+    [null, true, "Pilot privacy status."],
+    ["active_interview", false, "Pilot privacy status."],
+    ["capacity_unavailable", false, "Pilot privacy status."],
     ["allowance_unavailable", false, "Paid plans are coming soon."],
   ] as const)(
     "routes the authenticated %s server allowance without bypassing privacy",
@@ -527,7 +533,7 @@ describe("pilot API composition", () => {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     fireEvent.focus(window);
     await screen.findByRole("heading", {
-      name: "A thoughtful place to begin.",
+      name: "Pilot sign-in.",
     });
     await waitFor(() => expect(priorDisposal).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("status").textContent).toContain(
@@ -556,7 +562,7 @@ describe("pilot API composition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", {
-      name: "A thoughtful place to begin.",
+      name: "Pilot sign-in.",
     });
     expect(
       screen

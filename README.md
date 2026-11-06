@@ -37,7 +37,7 @@ APP_ENV=development MOCK_MODE=true AVATAR_MODE=none \
   uv run --all-packages --locked uvicorn matchwise_web.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/`. Direct navigation and reload work for `/sign-in`, `/privacy`, `/setup`, `/setup/cv-review`, `/setup/device-check`, `/interview`, `/report`, `/coming-soon`, `/error` and `/admin`. This serves the production frontend bundle with explicitly mocked backend settings; it does not activate client fixtures or connect vendors. Without `client/dist`, UI routes return a safe 503; API routes remain available. See [client development notes](client/README.md) for the serving boundary.
+Open `http://127.0.0.1:8000/`. Direct navigation and reload work for `/sign-in`, `/privacy`, `/setup`, `/setup/documents`, `/setup/cv-review`, `/setup/device-check`, `/interview`, `/report`, `/coming-soon`, `/error` and `/admin`. This serves the production frontend bundle with explicitly mocked backend settings; it does not activate client fixtures or connect vendors. Without `client/dist`, UI routes return a safe 503; API routes remain available. See [client development notes](client/README.md) for the serving boundary.
 
 The [audio-only development runtime](docs/AUDIO_DEVELOPMENT.md) adds the pinned
 LiveKit/Soniox/Anthropic adapters and a default-off local dispatch endpoint. Its
@@ -68,6 +68,9 @@ The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-tab
 SQLAlchemy/Alembic baseline, strict metadata inputs and disposable PostgreSQL
 verification. Database tests require native PostgreSQL binaries or the documented
 cached Docker image; application database settings are never used by the fixture.
+
+For the redesigned setup/profile journey and an isolated, no-vendor localhost
+demonstration, see [client setup integration](client/SETUP.md).
 
 ## Checks
 

@@ -238,6 +238,10 @@ class CvService:
 
         return self.store.update(binding, identifier, removed).review(identifier)
 
+    async def discard(self, request: Request, identifier: UUID) -> None:
+        binding = await authenticate(request)
+        self.store.discard_setup(binding, identifier)
+
     @asynccontextmanager
     async def claim(
         self, request: Request, identifier: UUID

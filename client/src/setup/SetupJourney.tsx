@@ -1,0 +1,750 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import { useLocation, useNavigate } from "react-router";
+import type { PublicConfig } from "../config/client";
+import { createStartClient } from "../interview/api";
+import {
+  createInterviewController,
+  type InterviewController,
+} from "../interview/controller";
+import type { StartRequest } from "../interview/protocol";
+import { DeviceCheckView, InterviewView } from "../interview/views";
+import { createSetupController } from "./controller";
+import type { SetupClient, SetupConfiguration } from "./api";
+import "./journey.css";
+
+export type InterviewFactory = (request: StartRequest) => InterviewController;
+const defaultFactory: InterviewFactory = (request) =>
+  createInterviewController({ startClient: createStartClient(request) });
+const initial: SetupConfiguration = {
+  specialty: "internal-medicine",
+  applicantType: "us_md",
+  programType: "university",
+  styles: ["traditional", "behavioral", "situational_ethics"],
+  targetMinutes: 15,
+};
+const labels: Record<string, string> = {
+  education: "Education",
+  experiences: "Experience",
+  research: "Research",
+  awards: "Awards",
+  skillsAndLanguages: "Skills and languages",
+  interests: "Interests",
+  gapsOrTransitions: "Gaps and transitions",
+  talkingPoints: "Talking points",
+  publicationsCount: "Publications",
+  presentationsCount: "Presentations",
+  topics: "Research topics",
+};
+function describe(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number")
+    return String(value);
+  if (Array.isArray(value)) return value.map(describe).join(" · ");
+  if (value && typeof value === "object")
+    return Object.entries(value)
+      .filter(([key]) => key !== "id" && key !== "category")
+      .map(([, item]) => describe(item))
+      .filter(Boolean)
+      .join(" · ");
+  return "";
+}
+function atPath(value: unknown, path: readonly (string | number)[]): unknown {
+  let current = value;
+  for (const part of path) {
+    if (
+      !current ||
+      typeof current !== "object" ||
+      !Object.hasOwn(current, part)
+    )
+      return undefined;
+    current = (current as Record<string | number, unknown>)[part];
+  }
+  return current;
+}
+
+export function SetupJourney({
+  config,
+  client,
+  interviewFactory = defaultFactory,
+  onUnauthorized,
+  sampleStatement,
+}: {
+  config: PublicConfig;
+  client: SetupClient;
+  interviewFactory?: InterviewFactory;
+  onUnauthorized: () => void;
+  sampleStatement?: string;
+}) {
+  const [controller] = useState(() => createSetupController(client));
+  const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const [draft, setDraft] = useState<SetupConfiguration>(initial);
+  const [tailored, setTailored] = useState(false);
+  const [cv, setCv] = useState<File>();
+  const [statement, setStatement] = useState<File>();
+  const cvInput = useRef<HTMLInputElement>(null);
+  const statementInput = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [styleError, setStyleError] = useState(false);
+  const [confidence, setConfidence] = useState("");
+  const [interview, setInterview] = useState<InterviewController>();
+  const [hasStarted, setHasStarted] = useState(false);
+  const activeInterview = useRef<InterviewController | undefined>(undefined);
+  const lifetime = useRef(0);
+  const route = useNavigate();
+  const { pathname, search } = useLocation();
+  const demo =
+    import.meta.env.DEV && new URLSearchParams(search).get("demo") === "1";
+  const navigate = (path: string) => route(demo ? `${path}?demo=1` : path);
+  const working = ["processing", "removing", "refreshing"].includes(
+    state.phase,
+  );
+  const step =
+    pathname === "/interview"
+      ? 5
+      : pathname.endsWith("device-check")
+        ? 4
+        : pathname.endsWith("cv-review")
+          ? 3
+          : pathname.endsWith("documents")
+            ? 2
+            : 1;
+  useEffect(() => {
+    const generation = ++lifetime.current;
+    const finish = () => {
+      if (lifetime.current === generation) {
+        void controller.dispose();
+        void activeInterview.current?.dispose();
+      }
+    };
+    return () => queueMicrotask(finish);
+  }, [controller]);
+  useEffect(
+    () =>
+      controller.subscribe(() => {
+        const error = controller.snapshot().error;
+        if (error && ["unauthorized", "not_found", "expired"].includes(error)) {
+          setDraft(initial);
+          setTailored(false);
+          setCv(undefined);
+          setStatement(undefined);
+          setText("");
+          setConfidence("");
+          if (cvInput.current) cvInput.current.value = "";
+          if (statementInput.current) statementInput.current.value = "";
+          void activeInterview.current?.dispose();
+          activeInterview.current = undefined;
+          setInterview(undefined);
+          setHasStarted(false);
+          if (error === "unauthorized") onUnauthorized();
+        }
+      }),
+    [controller, onUnauthorized],
+  );
+  useEffect(() => {
+    document.getElementById("page-title")?.focus();
+  }, [pathname]);
+
+  function invalidate() {
+    void controller.abandon();
+    void activeInterview.current?.dispose();
+    activeInterview.current = undefined;
+    setInterview(undefined);
+    setHasStarted(false);
+  }
+  function edit(patch: Partial<SetupConfiguration>) {
+    setDraft((value) => ({ ...value, ...patch }));
+    invalidate();
+  }
+  function preferences(event: FormEvent) {
+    event.preventDefault();
+    if (!draft.styles.length) {
+      setStyleError(true);
+      return;
+    }
+    navigate("/setup/documents");
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const documents = {
+      ...(cv ? { cv } : {}),
+      ...(statement ? { personalStatement: statement } : {}),
+      ...(!statement && text.trim() ? { personalStatementText: text } : {}),
+    };
+    const pending = controller.submit(draft, documents);
+    setCv(undefined);
+    setStatement(undefined);
+    if (cvInput.current) cvInput.current.value = "";
+    if (statementInput.current) statementInput.current.value = "";
+    setText("");
+    await pending;
+    if (controller.snapshot().phase === "ready") navigate("/setup/cv-review");
+  }
+  function device() {
+    const request = controller.startRequest();
+    if (!request) return;
+    void activeInterview.current?.dispose();
+    const next = interviewFactory(request);
+    activeInterview.current = next;
+    setInterview(next);
+    setHasStarted(false);
+    navigate("/setup/device-check");
+  }
+  function abandon() {
+    setCv(undefined);
+    setStatement(undefined);
+    if (cvInput.current) cvInput.current.value = "";
+    if (statementInput.current) statementInput.current.value = "";
+    setText("");
+    setDraft(initial);
+    setTailored(false);
+    setConfidence("");
+    void controller.abandon();
+    void activeInterview.current?.dispose();
+    activeInterview.current = undefined;
+    setInterview(undefined);
+    setHasStarted(false);
+    navigate("/setup");
+  }
+  return (
+    <div className="practice-journey">
+      <ol className="journey-progress" aria-label="Interview setup progress">
+        {[
+          "Preferences",
+          "Documents",
+          "Review",
+          "Device check",
+          "Interview",
+        ].map((label, index) => (
+          <li
+            key={label}
+            aria-current={step === index + 1 ? "step" : undefined}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      {step === 1 && (
+        <section className="journey-panel">
+          <p className="eyebrow">Step 1 of 4</p>
+          <h1 id="page-title" tabIndex={-1}>
+            Set up your interview
+          </h1>
+          <p className="page-intro">
+            Choose what you want to practise. Documents are optional.
+          </p>
+          <form onSubmit={preferences} className="journey-form">
+            <label>
+              Specialty
+              <select value={draft.specialty} onChange={() => undefined}>
+                {config.specialties.map((item) => (
+                  <option
+                    key={item.id}
+                    value={item.id}
+                    disabled={
+                      item.id !== "internal-medicine" ||
+                      item.status !== "active"
+                    }
+                  >
+                    {item.name}
+                    {item.status !== "active" ? " — Coming soon" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="journey-columns">
+              <label>
+                Applicant type
+                <select
+                  value={draft.applicantType}
+                  onChange={(event) =>
+                    edit({
+                      applicantType: event.target
+                        .value as SetupConfiguration["applicantType"],
+                    })
+                  }
+                >
+                  <option value="us_md">US MD</option>
+                  <option value="us_do">US DO</option>
+                  <option value="img">IMG</option>
+                </select>
+              </label>
+              <label>
+                Program type
+                <select
+                  value={draft.programType}
+                  onChange={(event) =>
+                    edit({
+                      programType: event.target
+                        .value as SetupConfiguration["programType"],
+                    })
+                  }
+                >
+                  <option value="university">University</option>
+                  <option value="university_affiliated_community">
+                    University-affiliated community
+                  </option>
+                  <option value="community">Community</option>
+                </select>
+              </label>
+            </div>
+            <fieldset>
+              <legend>Interview styles</legend>
+              <p>Choose at least one.</p>
+              <div className="journey-choices">
+                {config.styles.map((style) => (
+                  <label key={style.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.styles.includes(style.id)}
+                      onChange={() => {
+                        edit({
+                          styles: draft.styles.includes(style.id)
+                            ? draft.styles.filter((id) => id !== style.id)
+                            : [...draft.styles, style.id],
+                        });
+                        setStyleError(false);
+                      }}
+                    />
+                    {style.name}
+                  </label>
+                ))}
+              </div>
+              {styleError && (
+                <p role="alert">Choose at least one interview style.</p>
+              )}
+            </fieldset>
+            <fieldset>
+              <legend>Interview length</legend>
+              <div className="journey-choices">
+                {config.targetMinutesOptions.map((minutes) => (
+                  <label key={minutes}>
+                    <input
+                      type="radio"
+                      name="minutes"
+                      checked={draft.targetMinutes === minutes}
+                      onChange={() => edit({ targetMinutes: minutes })}
+                    />
+                    {minutes} minutes
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label>
+              Interview confidence (optional)
+              <select
+                value={confidence}
+                onChange={(event) => setConfidence(event.target.value)}
+              >
+                <option value="">Leave unanswered</option>
+                {[1, 2, 3, 4, 5].map((level) => (
+                  <option key={level} value={level}>
+                    {level} of 5
+                    {level === 1
+                      ? " — Less confident"
+                      : level === 5
+                        ? " — More confident"
+                        : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="journey-toggle">
+              <input
+                type="checkbox"
+                checked={tailored}
+                onChange={(event) => {
+                  setTailored(event.target.checked);
+                  if (!event.target.checked) {
+                    const {
+                      programName: _name,
+                      programNotes: _notes,
+                      ...rest
+                    } = draft;
+                    void _name;
+                    void _notes;
+                    setDraft(rest);
+                    invalidate();
+                  }
+                }}
+              />
+              Tailor to a specific program
+            </label>
+            {tailored && (
+              <>
+                <label>
+                  Program name
+                  <input
+                    required
+                    maxLength={256}
+                    value={draft.programName ?? ""}
+                    onChange={(event) =>
+                      edit({ programName: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Program notes (optional)
+                  <textarea
+                    maxLength={16000}
+                    rows={4}
+                    value={draft.programNotes ?? ""}
+                    onChange={(event) =>
+                      edit({ programNotes: event.target.value })
+                    }
+                  />
+                </label>
+                <p className="journey-hint">
+                  Only facts you provide are used. Do not include patient
+                  information.
+                </p>
+              </>
+            )}
+            <div className="journey-actions">
+              <button className="button" type="submit">
+                Continue to documents
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+      {step === 2 && (
+        <section className="journey-panel">
+          <p className="eyebrow">Step 2 of 4 · Optional</p>
+          <h1 id="page-title" tabIndex={-1}>
+            Add your experience
+          </h1>
+          <p className="page-intro">
+            A CV or personal statement helps personalise questions. You can skip
+            both.
+          </p>
+          {sampleStatement && (
+            <div className="notice">
+              <p>
+                This demo uses a fixed fictional statement. Uploads and real
+                applicant information are disabled.
+              </p>
+              <button
+                className="button button-outline"
+                type="button"
+                onClick={() => {
+                  invalidate();
+                  setText(sampleStatement);
+                }}
+              >
+                Use sample statement
+              </button>
+            </div>
+          )}
+          <form
+            className="journey-form"
+            onSubmit={(event) => void submit(event)}
+          >
+            <fieldset disabled={working}>
+              <legend>Optional documents</legend>
+              <p className="journey-hint">
+                Your CV and personal statement are shared with an AI model to
+                personalise questions and feedback. They are processed in memory
+                and not stored after use.
+              </p>
+              <label>
+                CV (PDF or DOCX, up to 5 MiB)
+                <input
+                  ref={cvInput}
+                  type="file"
+                  accept=".pdf,.docx"
+                  disabled={!!sampleStatement}
+                  onChange={(event) => {
+                    invalidate();
+                    setCv(event.target.files?.[0]);
+                  }}
+                />
+              </label>
+              {cv && (
+                <div className="journey-actions">
+                  <p className="journey-hint">Selected CV: {cv.name}</p>
+                  <button
+                    className="button button-outline"
+                    type="button"
+                    onClick={() => {
+                      invalidate();
+                      setCv(undefined);
+                      if (cvInput.current) cvInput.current.value = "";
+                    }}
+                  >
+                    Remove CV file
+                  </button>
+                </div>
+              )}
+              <label>
+                Personal statement (PDF or DOCX, up to 5 MiB)
+                <input
+                  ref={statementInput}
+                  type="file"
+                  accept=".pdf,.docx"
+                  disabled={!!sampleStatement}
+                  onChange={(event) => {
+                    invalidate();
+                    setStatement(event.target.files?.[0]);
+                    setText("");
+                  }}
+                />
+              </label>
+              {statement && (
+                <p className="journey-hint">
+                  Selected statement: {statement.name}
+                </p>
+              )}
+              <label>
+                Or paste your personal statement
+                <textarea
+                  rows={6}
+                  value={text}
+                  readOnly={!!sampleStatement}
+                  disabled={!!statement}
+                  onChange={(event) => {
+                    invalidate();
+                    setText(event.target.value);
+                  }}
+                />
+              </label>
+              {statement && (
+                <button
+                  className="button button-outline"
+                  type="button"
+                  onClick={() => {
+                    invalidate();
+                    setStatement(undefined);
+                    if (statementInput.current)
+                      statementInput.current.value = "";
+                  }}
+                >
+                  Remove statement file
+                </button>
+              )}
+            </fieldset>
+            {state.error && (
+              <p role="alert" className="interview-error">
+                {setupMessage(state.error)}
+              </p>
+            )}
+            {working && <p role="status">Preparing your profile…</p>}
+            <div className="journey-actions">
+              <button className="button" disabled={working} type="submit">
+                {cv || statement || text.trim()
+                  ? "Review my profile"
+                  : "Continue without documents"}
+              </button>
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={working}
+                onClick={() => navigate("/setup")}
+              >
+                Back
+              </button>
+              {working && (
+                <button
+                  className="button button-outline"
+                  type="button"
+                  onClick={() => controller.cancel()}
+                >
+                  Cancel processing
+                </button>
+              )}
+            </div>
+            {!cv && !statement && !text.trim() && (
+              <p className="journey-hint">
+                Without documents, questions and feedback will be less personal.
+              </p>
+            )}
+          </form>
+        </section>
+      )}
+      {step === 3 && (
+        <section className="journey-panel">
+          <p className="eyebrow">Step 3 of 4</p>
+          <h1 id="page-title" tabIndex={-1}>
+            Review your profile
+          </h1>
+          <p className="page-intro">
+            Here’s what Dr. Morgan will know about you.
+          </p>
+          <p className="journey-hint">
+            Removing an item excludes it and dependent details from the live
+            interview. The report evaluator may still receive your original
+            documents.
+          </p>
+          {state.review ? (
+            <>
+              {state.review.cvProfile === null ? (
+                <div className="notice">
+                  <p>
+                    No documents added. Your interview will use specialty-level
+                    questions.
+                  </p>
+                </div>
+              ) : (
+                <ul className="profile-facts">
+                  {state.review.facts.map((fact) => (
+                    <li key={fact.id}>
+                      <div>
+                        <span className="profile-category">
+                          {labels[String(fact.path[0])] ?? "Profile item"}
+                        </span>
+                        <p>
+                          {describe(atPath(state.review?.cvProfile, fact.path))}
+                        </p>
+                      </div>
+                      <button
+                        className="button button-outline"
+                        disabled={working}
+                        aria-label={`Remove ${describe(atPath(state.review?.cvProfile, fact.path))}`}
+                        onClick={() => void controller.remove([fact.id])}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {state.review.removedFactIds.length > 0 && (
+                <p role="status">
+                  Your removals have been applied to the interview context.
+                </p>
+              )}
+              {state.error && (
+                <p role="alert" className="interview-error">
+                  {setupMessage(state.error)}
+                </p>
+              )}
+              <div className="journey-actions">
+                <button
+                  className="button"
+                  disabled={state.phase !== "ready"}
+                  onClick={device}
+                >
+                  Continue to device check
+                </button>
+                <button
+                  className="button button-outline"
+                  disabled={working}
+                  onClick={() => void controller.refresh()}
+                >
+                  Refresh profile
+                </button>
+                <button
+                  className="button button-outline"
+                  disabled={working}
+                  onClick={() => navigate("/setup/documents")}
+                >
+                  Replace documents
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p role="status">
+                Your setup is no longer available. Start again to create a new
+                one.
+              </p>
+              <button className="button" onClick={abandon}>
+                Return to setup
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {step === 4 &&
+        (interview &&
+        !hasStarted &&
+        !["ended", "error"].includes(interview.snapshot().stage) ? (
+          <>
+            <DeviceCheckView
+              controller={interview}
+              onRestart={abandon}
+              simulated={!!sampleStatement}
+              onStarted={() => {
+                setHasStarted(true);
+                void controller.abandon();
+                setDraft(initial);
+                setTailored(false);
+                navigate("/interview");
+              }}
+              onPreview={() => undefined}
+            />
+            <button
+              className="button button-outline"
+              onClick={() => {
+                void activeInterview.current?.dispose();
+                setInterview(undefined);
+                navigate("/setup/cv-review");
+              }}
+            >
+              Back to profile
+            </button>
+          </>
+        ) : (
+          <section className="journey-panel">
+            <h1 id="page-title" tabIndex={-1}>
+              Complete your setup first
+            </h1>
+            <button className="button" onClick={abandon}>
+              Return to setup
+            </button>
+          </section>
+        ))}
+      {step === 5 &&
+        (interview ? (
+          <InterviewView
+            controller={interview}
+            onBack={abandon}
+            simulated={!!sampleStatement}
+          />
+        ) : (
+          <section className="journey-panel">
+            <h1 id="page-title" tabIndex={-1}>
+              No interview is running
+            </h1>
+            <button className="button" onClick={abandon}>
+              Return to setup
+            </button>
+          </section>
+        ))}
+      {step < 5 && (
+        <button className="journey-abandon" onClick={abandon}>
+          Clear setup and start again
+        </button>
+      )}
+    </div>
+  );
+}
+
+function setupMessage(code: string): string {
+  const messages: Record<string, string> = {
+    unauthorized: "Your session has ended. Sign in again.",
+    file_too_large: "Each document must be 5 MiB or smaller.",
+    unsupported_format: "Choose a PDF or DOCX file.",
+    empty_file:
+      "That document is empty. Choose another file or continue without it.",
+    insufficient_text:
+      "We couldn’t extract enough text. Try a text-based document or paste your statement.",
+    not_found: "Your setup expired or was replaced. Please start again.",
+    expired: "Your setup expired. Please start again.",
+    invalid_request: "Check your setup and documents, then try again.",
+    invalid_profile:
+      "We couldn’t prepare a valid profile. Try again or continue without documents.",
+    unavailable:
+      "Profile preparation is unavailable. Try again or continue without documents.",
+    timeout: "Profile preparation took too long. Please try again.",
+    busy: "Profile preparation is busy. Please try again shortly.",
+  };
+  return (
+    messages[code] ?? "We couldn’t complete that request. Please try again."
+  );
+}

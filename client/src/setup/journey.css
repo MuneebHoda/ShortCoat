@@ -1,0 +1,205 @@
+.practice-journey {
+  max-width: 960px;
+  margin: 0 auto;
+}
+.journey-progress {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2rem;
+  gap: 1rem;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.journey-progress li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.journey-progress li span {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+}
+.journey-progress [aria-current] {
+  color: var(--color-primary);
+  font-weight: 650;
+}
+.journey-progress [aria-current] span {
+  color: white;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.journey-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+}
+.journey-panel h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.2;
+  margin: 0.5rem 0 1rem;
+}
+.journey-form {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  min-width: 0;
+}
+.journey-form label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 550;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.journey-form input:not([type="checkbox"]):not([type="radio"]),
+.journey-form select,
+.journey-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.75rem;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  min-width: 0;
+  max-width: 100%;
+}
+.journey-form input[type="file"] {
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.journey-form input[type="checkbox"],
+.journey-form input[type="radio"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--color-primary);
+}
+.journey-form textarea {
+  resize: vertical;
+}
+.journey-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.journey-form legend {
+  font-weight: 650;
+  margin-bottom: 0.5rem;
+  max-width: 100%;
+  white-space: normal;
+}
+.journey-form fieldset p {
+  margin: 0;
+}
+.journey-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+.journey-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.journey-choices label,
+.journey-form .journey-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  flex-wrap: wrap;
+}
+.journey-choices label:has(input:checked) {
+  background: #eff6ff;
+  border-color: var(--color-primary);
+}
+.journey-hint {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+.journey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.journey-abandon {
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  font: inherit;
+  color: var(--color-muted);
+  padding: 1rem 0;
+  cursor: pointer;
+}
+.profile-facts {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0;
+}
+.profile-facts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.profile-facts li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-facts p {
+  margin: 0.25rem 0;
+  line-height: 1.6;
+}
+.profile-facts button {
+  flex-shrink: 0;
+}
+.profile-category {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+@media (max-width: 640px) {
+  .journey-progress {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .journey-progress li {
+    font-size: 0.75rem;
+  }
+  .journey-columns {
+    grid-template-columns: 1fr;
+  }
+  .profile-facts li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .profile-facts button {
+    align-self: flex-start;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .journey-actions .button {
+    flex: 1 1 auto;
+  }
+}

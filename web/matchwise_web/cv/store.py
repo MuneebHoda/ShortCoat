@@ -172,6 +172,15 @@ class SetupStore[T]:
             if reservation is not None:
                 self._entries.pop(reservation.id, None)
 
+    def discard_setup(self, binding: SessionBinding, identifier: UUID) -> None:
+        """A delayed browser cleanup must never discard a replacement or claimed lease."""
+        with self._lock:
+            self._expire()
+            reservation = self._current.get(binding)
+            if reservation is not None and reservation.id == identifier:
+                self._current.pop(binding)
+                self._entries.pop(identifier, None)
+
     def discard_session(self, session_key: str) -> None:
         with self._lock:
             for binding in tuple(self._current):

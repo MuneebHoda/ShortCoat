@@ -134,7 +134,7 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
 async function openSignIn(page: Page) {
   await page.goto("/sign-in");
   await expect(
-    page.getByRole("heading", { name: "A thoughtful place to begin." }),
+    page.getByRole("heading", { name: "Pilot sign-in." }),
   ).toBeVisible();
   await expect(page.getByLabel("Invited email", { exact: true })).toBeEnabled();
 }
@@ -149,7 +149,7 @@ async function expectHold(page: Page) {
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(
     page.getByRole("heading", {
-      name: "Before practice, a clear understanding.",
+      name: "Pilot privacy status.",
     }),
   ).toBeVisible();
   await expect(
@@ -197,7 +197,9 @@ test("landing explains invited practice and accurate AI limits without fabricate
   const scenario = await installApi(page);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Make room for your own voice." }),
+    page.getByRole("heading", {
+      name: "Practice your next residency interview.",
+    }),
   ).toBeVisible();
   await expect(page.getByText(/Dr. Morgan, an AI interviewer/)).toBeVisible();
   await expect(
@@ -623,16 +625,20 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     const scenario = await installApi(page);
     for (const entry of [
-      { path: "/", name: "landing", title: "Make room for your own voice." },
+      {
+        path: "/",
+        name: "landing",
+        title: "Practice your next residency interview.",
+      },
       {
         path: "/sign-in",
         name: "sign-in",
-        title: "A thoughtful place to begin.",
+        title: "Pilot sign-in.",
       },
       {
         path: "/privacy",
         name: "privacy-hold",
-        title: "Before practice, a clear understanding.",
+        title: "Pilot privacy status.",
       },
       {
         path: "/coming-soon",

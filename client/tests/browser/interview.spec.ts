@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.goto("/tests/browser/interview.html");
   await expect(
-    page.getByRole("heading", { name: "Settle in. Find your voice." }),
+    page.getByRole("heading", { name: "Check your audio." }),
   ).toBeVisible();
 });
 
@@ -12,7 +12,7 @@ test("actual interview view uses shared protocol, real microphone controller and
 }) => {
   await page.getByRole("button", { name: "Start interview" }).click();
   await expect(
-    page.getByRole("heading", { name: "A space for the conversation." }),
+    page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible();
   await expect(
     page.getByRole("checkbox", { name: "Dr. Morgan’s captions" }),
@@ -198,7 +198,7 @@ test("small and landscape viewports keep captions, keyboard focus and controls u
     ),
   );
   await expect(
-    page.getByRole("heading", { name: "A space for the conversation." }),
+    page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible();
   await expect(
     page.getByText("A synthetic caption with clear, readable text."),

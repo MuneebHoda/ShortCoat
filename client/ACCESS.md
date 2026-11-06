@@ -82,8 +82,8 @@ The installed `ui-ux-pro-max` workflow used `medical education pilot onboarding`
 with `--design-system`, `accessible authentication password managers` with
 `--domain ux`, and `async state cleanup` with `--stack react`. The relevant
 Accessible & Ethical guidance extends [#7's design foundation](design-system/shortcoat/MASTER.md):
-local Georgia/system sans-serif, warm paper, deep teal, gold focus indicators,
-ruled editorial composition and native form controls. Generated marketing badges,
+system sans-serif, white/slate surfaces, restrained blue actions, compact
+layout and native form controls, updated by the approved #33 redesign. Generated marketing badges,
 remote fonts and institutional proof were not applicable and were omitted.
 
 Scoped CSS supplies 120-ms press feedback, 180-ms input/selection transitions and
