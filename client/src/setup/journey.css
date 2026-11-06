@@ -4,6 +4,7 @@
 }
 .journey-progress {
   display: flex;
+  flex-wrap: wrap;
   list-style: none;
   padding: 0;
   margin: 0 0 2rem;
@@ -66,7 +67,7 @@
   min-height: 44px;
   padding: 0.75rem;
   font: inherit;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-control-border);
   border-radius: 6px;
   background: var(--color-surface);
   color: var(--color-ink);
@@ -201,5 +202,650 @@
   }
   .journey-actions .button {
     flex: 1 1 auto;
+  }
+}
+
+/* Compact setup controls lead into the interview's navy stage. */
+.practice-journey {
+  max-width: 1160px;
+}
+.journey-progress {
+  gap: 0.6rem;
+  padding-block: 0.5rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.8125rem;
+}
+.journey-progress li {
+  flex: 1 1 auto;
+  min-width: max-content;
+  white-space: nowrap;
+}
+.journey-progress li span {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.journey-progress [aria-current] span {
+  color: var(--color-primary-hover);
+  background: #e0ebff;
+  border-color: #c5d8ff;
+}
+.journey-progress li:last-child {
+  flex: 0 1 auto;
+}
+.journey-panel {
+  border-radius: 24px;
+  border-color: #dbe4f0;
+  box-shadow: 0 12px 45px #173b6810;
+}
+.journey-panel h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.journey-preferences {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.journey-preferences h1 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  margin: 0 0 1rem;
+}
+.preference-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.42fr);
+  gap: 1.25rem;
+  align-items: start;
+  margin-top: 0;
+}
+.preference-form {
+  margin: 0;
+  gap: 1rem;
+  background: linear-gradient(145deg, #f3f7ff, white 35%);
+  border: 1px solid #c8d8f2;
+  border-radius: 22px;
+  padding: 1.25rem;
+  box-shadow: 0 18px 48px -32px #2457ab70;
+}
+.preference-tabs {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  color: #475569;
+}
+.preference-tabs li {
+  min-width: max-content;
+  flex: 1 1 auto;
+  border-radius: 8px;
+}
+.preference-tabs button,
+.preference-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
+}
+.preference-tabs button {
+  cursor: pointer;
+  border-radius: inherit;
+  transition: background-color 200ms ease;
+}
+.preference-tabs button > span,
+.preference-tab-label > span {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+.preference-tabs [aria-current] {
+  color: #1d4ed8;
+  background: #e4edff;
+  font-weight: 700;
+}
+.preference-tabs [aria-current] .preference-tab-label > span {
+  color: white;
+  background: var(--color-primary);
+}
+.preference-tabs button:hover {
+  background: #e4edff;
+}
+.preference-heading h2 {
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 2.4vw, 1.9rem);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  margin: 0;
+  text-wrap: balance;
+}
+.preference-fields {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  animation: preference-panel-in 200ms ease-out;
+}
+.preference-actions {
+  margin-top: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e2e8f0;
+  justify-content: space-between;
+}
+.preference-actions .button {
+  gap: 0.75rem;
+  border-radius: 10px;
+}
+.preference-actions .button[type="submit"] {
+  box-shadow: 0 8px 20px -12px #1d4ed8b3;
+}
+.preference-form fieldset {
+  gap: 0.5rem;
+}
+.preference-form select,
+.preference-form input:not([type="checkbox"]):not([type="radio"]) {
+  padding-block: 0.5rem;
+  background: #f8faff;
+  border-color: var(--color-control-border);
+  border-radius: 10px;
+}
+.preference-form input[type="checkbox"],
+.preference-form input[type="radio"] {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.preference-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.journey-form .preference-segments label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  flex: 1 1 80px;
+  border: 1px solid #829ac0;
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  color: var(--color-ink);
+  font-weight: 650;
+  cursor: pointer;
+  background: white;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms ease;
+}
+.preference-segments input {
+  margin: 0;
+  flex-shrink: 0;
+  order: 1;
+  margin-left: auto;
+}
+.journey-form .preference-segments label:has(input:checked) {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 8px 18px -12px #1d4ed8b3;
+}
+.preference-segments label:has(input:checked) input {
+  accent-color: white;
+}
+.preference-duration-label strong {
+  font-size: 1.25rem;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.preference-segments label:has(input:focus-visible) {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.journey-form .journey-choices,
+.journey-form .preference-style-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.journey-choices label {
+  border-color: #829ac0;
+  border-radius: 14px;
+  padding: 0.85rem;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  cursor: pointer;
+  background: white;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms ease;
+}
+.journey-choices label:has(input:checked) {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 10px 22px -16px #1d4ed8b3;
+}
+.journey-choices label:has(input:checked) input {
+  accent-color: white;
+}
+.journey-choices label > span {
+  min-width: 0;
+  flex: 1;
+}
+.journey-choices input {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  order: 1;
+}
+.journey-choices strong,
+.journey-choices small {
+  display: block;
+}
+.journey-choices small {
+  font-size: 0.9375rem;
+  color: #475569;
+  line-height: 1.55;
+  margin-top: 0.25rem;
+  font-weight: 400;
+}
+.journey-choices label:has(input:checked) small {
+  color: #e8f1ff;
+}
+.preference-form .journey-toggle {
+  cursor: pointer;
+  border-color: #829ac0;
+  border-radius: 12px;
+  background: #f8faff;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease;
+}
+.preference-form .journey-toggle:has(input:checked) {
+  color: white;
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+}
+.preference-form .journey-toggle:has(input:checked) input {
+  accent-color: white;
+}
+.journey-choices label:has(input:focus-visible) {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+.session-summary {
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 100% 0, #245ca6 0, transparent 65%), #0b1930;
+  border: 1px solid #2b5288;
+  color: #f8fafc;
+  padding: 1.25rem;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px -28px #173b6899;
+}
+.summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+.summary-emblem {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid #6ba4ed;
+  border-radius: 12px;
+  color: #b9e8ff;
+  background: #2563eb33;
+}
+.summary-emblem svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.session-summary h2 {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+.summary-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  color: #dbeafe;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+.summary-brief strong {
+  color: white;
+  font-size: 2rem;
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.summary-brief strong span {
+  color: #dbeafe;
+  font-size: 1rem;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.summary-toggle {
+  display: none;
+  min-height: 44px;
+  border: 1px solid #8ca5c6;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  background: transparent;
+  color: #f8fafc;
+  cursor: pointer;
+}
+.session-summary dl {
+  margin: 0;
+}
+.session-summary dl > div {
+  border-top: 1px solid #365071;
+  padding-block: 0.65rem;
+}
+.session-summary dt {
+  color: #b9cbe3;
+  font-size: 0.875rem;
+  margin-bottom: 0.2rem;
+}
+.summary-style-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.summary-style-list li {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #6487b4;
+  border-radius: 6px;
+  color: #eff6ff;
+  background: #2563eb26;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.summary-style-list li > span {
+  color: #9ddeff;
+}
+.session-summary dd {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.summary-footnote {
+  color: #b9cbe3;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 0.75rem 0 0;
+}
+@keyframes preference-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (hover: hover) {
+  .preference-segments label:hover,
+  .journey-choices label:hover {
+    border-color: var(--color-primary);
+    box-shadow: 0 10px 20px -14px #2457ab80;
+    transform: translateY(-2px);
+  }
+}
+.document-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.document-card {
+  min-width: 0;
+  border: 1px dashed #8ca5c6;
+  border-radius: 18px;
+  background: #f8fbff;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.document-card-dragging {
+  border-color: #2563eb;
+  border-style: solid;
+  background: #eff6ff;
+}
+.document-card h2 {
+  font-size: 1.2rem;
+  margin: 0.75rem 0 0.4rem;
+}
+.document-card-icon {
+  background: #e2edff;
+  border-radius: 12px;
+  padding: 0.65rem;
+  width: 44px;
+  height: 44px;
+  color: #1d4ed8;
+}
+.document-card-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.journey-form .document-browse-label {
+  font-size: 0.8rem;
+  margin-block: 1rem 0.5rem;
+}
+.document-card input::file-selector-button {
+  font: inherit;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #8ca5c6;
+  padding: 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-right: 0.5rem;
+}
+.document-drop-hint {
+  margin-top: 0.6rem !important;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.document-selection {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  min-width: 0;
+}
+.document-selection p {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.document-selection .button {
+  justify-self: start;
+}
+.profile-overview {
+  font-size: 0.9rem;
+  color: #475569;
+  line-height: 1.65;
+  margin-block: 1.5rem;
+}
+.profile-group {
+  border: 1px solid #dbe4f0;
+  border-radius: 18px;
+  margin-block: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.profile-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 1rem;
+  margin: 0;
+}
+.profile-group h2 span {
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.profile-group .profile-facts {
+  margin: 0.25rem 0 0;
+}
+.profile-group .profile-facts li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+@media (max-width: 900px) {
+  .preference-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session-summary {
+    padding: 1rem;
+  }
+  .summary-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+  .session-summary:not(.session-summary-expanded) .session-summary-details {
+    display: none;
+  }
+  .session-summary-details {
+    margin-top: 0.75rem;
+  }
+}
+@media (max-width: 640px) {
+  .document-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preference-form,
+  .session-summary,
+  .journey-panel {
+    border-radius: 18px;
+  }
+  .journey-progress {
+    gap: 0.35rem;
+    padding-block: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .journey-progress li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+  .preference-form {
+    padding: 1rem;
+  }
+  .journey-hint,
+  .journey-choices small,
+  .summary-style-list li,
+  .summary-footnote {
+    font-size: 1rem;
+  }
+  .journey-form .preference-style-choices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .preference-tabs {
+    gap: 0.375rem;
+  }
+  .preference-tabs button,
+  .preference-tab-label {
+    gap: 0.375rem;
+    padding-inline: 0;
+  }
+  .preference-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preference-workspace *,
+  .document-card {
+    animation: none;
+    transition: none;
+  }
+  .preference-segments label:hover,
+  .journey-choices label:hover {
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .session-summary,
+  .document-card,
+  .profile-group,
+  .preference-form {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .session-summary *,
+  .document-card-icon {
+    color: CanvasText;
+  }
+  .journey-choices label:has(input:checked),
+  .journey-form .preference-segments label:has(input:checked),
+  .preference-form .journey-toggle:has(input:checked) {
+    border: 2px solid Highlight;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  .journey-choices label:has(input:checked) small,
+  .summary-style-list li,
+  .summary-emblem {
+    color: CanvasText;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .preference-tabs [aria-current] {
+    color: Highlight;
+    outline: 1px solid Highlight;
+    background: Canvas;
+  }
+  .preference-tabs [aria-current] .preference-tab-label > span,
+  .journey-progress [aria-current] span {
+    color: Highlight;
+    border-color: Highlight;
+    background: Canvas;
   }
 }

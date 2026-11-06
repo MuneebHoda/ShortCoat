@@ -159,7 +159,7 @@ test("public landing modes and manual sample stay local and show illustrative fe
   await page.setViewportSize({ width: 1440, height: 1000 });
   const verify = await open(page);
   await screenshot(page, info, "landing-desktop");
-  await page.getByRole("link", { name: "Explore the sample" }).click();
+  await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(page.locator("#interview-sample")).toBeFocused();
   const initial = await page.locator(".studio-copy").innerText();
   await page.getByRole("button", { name: "Behavioral", exact: true }).click();
@@ -193,7 +193,7 @@ test("public landing modes and manual sample stay local and show illustrative fe
     page.getByRole("link", { name: "Pilot sign-in", exact: true }),
   ).toHaveAttribute("href", "/sign-in");
   await expect(
-    page.getByText("Interview access remains on hold.", { exact: false }),
+    page.getByText(/interview access remains on hold/i),
   ).toBeVisible();
   await verify();
 });
@@ -203,8 +203,10 @@ test("the 12-second sample stops once and rapid controls replace old timers", as
 }) => {
   await page.clock.install();
   const verify = await open(page);
-  await page.getByRole("link", { name: "Explore the sample" }).click();
-  await page.getByRole("button", { name: "Play preview", exact: true }).click();
+  await page.getByRole("button", { name: "Explore the sample" }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause preview", exact: true }),
+  ).toBeVisible();
   await page.clock.runFor(4000);
   await expect(scene(page, "Example response")).toBeVisible();
   await page
@@ -241,13 +243,83 @@ test("the 12-second sample stops once and rapid controls replace old timers", as
   await verify();
 });
 
+test("the hero starts the selected sample from Prompt and explicit actions replace its run", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  const verify = await open(page);
+  // Pause after loading so assertions and screenshots cannot advance the scene timer.
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  const hero = page.getByRole("button", {
+    name: "Explore the sample",
+    exact: true,
+  });
+  const pause = page.getByRole("button", {
+    name: "Pause preview",
+    exact: true,
+  });
+  await expect(pause).toHaveCount(0);
+  await page.clock.runFor(12000);
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await page.getByRole("button", { name: "Behavioral", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Sample scenes" })
+    .getByRole("button", { name: "Reflection", exact: true })
+    .click();
+  await hero.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#interview-sample")).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Behavioral", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await expect(pause).toBeVisible();
+  await screenshot(page, info, "expressive-hero-playing-mobile");
+  await page.clock.runFor(4000);
+  await expect(scene(page, "Example response")).toBeVisible();
+  await hero.click();
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await expect(pause).toBeVisible();
+  await page.clock.runFor(3999);
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(scene(page, "Example response")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(scene(page, "Reflection")).toBeVisible();
+  await expect(pause).toHaveCount(0);
+  await page.clock.runFor(12000);
+  await expect(scene(page, "Reflection")).toBeVisible();
+  await hero.click();
+  await expect(pause).toBeVisible();
+  await page.getByRole("button", { name: "Traditional", exact: true }).click();
+  await page.clock.runFor(12000);
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await expect(pause).toHaveCount(0);
+  await hero.click();
+  await expect(pause).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(pause).toHaveCount(0);
+  await page.clock.runFor(12000);
+  await expect(scene(page, "Prompt")).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(
+    page.getByRole("button", { name: "Play preview", exact: true }),
+  ).toBeEnabled();
+  await expect(pause).toHaveCount(0);
+  await expect(page.locator("audio, video, iframe")).toHaveCount(0);
+  await verify();
+});
+
 test("hidden and offscreen samples pause without automatically restarting", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 500 });
   const verify = await open(page);
-  await page.getByRole("link", { name: "Explore the sample" }).click();
-  await page.getByRole("button", { name: "Play preview", exact: true }).click();
+  await page.getByRole("button", { name: "Explore the sample" }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause preview", exact: true }),
+  ).toBeVisible();
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
@@ -269,11 +341,18 @@ test("hidden and offscreen samples pause without automatically restarting", asyn
     page.getByRole("button", { name: "Play preview", exact: true }),
   ).toBeEnabled();
   await page.getByRole("button", { name: "Play preview", exact: true }).click();
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight),
-  );
+  await page.evaluate(() => {
+    // The compact landing needs test-only space to move the entire studio offscreen.
+    const spacer = document.createElement("div");
+    spacer.style.height = "120vh";
+    document.body.append(spacer);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
   await expect(page.locator(".studio")).not.toHaveClass(/is-playing/);
-  await page.getByRole("link", { name: "Explore the sample" }).click();
+  await page.locator("#interview-sample").scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("button", { name: "Play preview", exact: true }),
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Pause preview", exact: true }),
   ).toHaveCount(0);
@@ -287,7 +366,7 @@ for (const width of [320, 375, 768, 1440])
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const verify = await open(page);
-    await page.getByRole("link", { name: "Explore the sample" }).focus();
+    await page.getByRole("button", { name: "Explore the sample" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#interview-sample")).toBeFocused();
     await page.getByRole("button", { name: "Behavioral", exact: true }).focus();

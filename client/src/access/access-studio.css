@@ -1,0 +1,163 @@
+.access-sign-in,
+.access-privacy,
+.access-coming-soon {
+  gap: clamp(28px, 5vw, 64px);
+  max-width: 1040px;
+  align-items: stretch;
+}
+.access-sign-in .access-copy,
+.access-privacy .access-copy,
+.access-coming-soon .access-copy {
+  position: relative;
+  align-self: start;
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid #233e64;
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 10% 0, #234c7d, transparent 65%), #0c1d37;
+  color: #f1f6ff;
+}
+.access-copy .access-presence {
+  --voice-size: 8.5rem;
+  margin: -12px auto 8px -15px;
+}
+.access-sign-in .access-copy h1,
+.access-privacy .access-copy h1,
+.access-coming-soon .access-copy h1 {
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  line-height: 1.12;
+}
+.access-copy .access-eyebrow {
+  color: #b3d6ff;
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+}
+.access-copy .access-intro,
+.access-copy .access-description,
+.access-copy .access-pilot-support {
+  color: #c0d0e7;
+}
+.access-copy .access-text-link,
+.access-copy .access-pilot-support a {
+  color: #d4ecff;
+}
+.access-copy :focus-visible {
+  outline-color: #b3e7ff;
+}
+.access-sign-in-panel {
+  padding: clamp(24px, 4vw, 36px) clamp(20px, 3vw, 32px) 0;
+  border-color: #d4deec;
+  border-radius: 24px;
+  box-shadow: 0 18px 50px -32px #2f4f7d55;
+}
+.access-form-heading {
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.access-form-heading > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #cadfff;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
+}
+.access-field input {
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fbfdff;
+}
+.access-sign-in-submit {
+  min-height: 52px;
+  border-radius: 12px;
+}
+.access-hold,
+.access-allowance-state {
+  padding: clamp(20px, 3vw, 28px);
+  border-color: #d4deec;
+  border-radius: 20px;
+  box-shadow: 0 12px 30px -25px #36527b50;
+}
+.access-hold {
+  border-top: 3px solid #2563eb;
+}
+.access-hold .access-eyebrow,
+.access-allowance-state .access-eyebrow {
+  display: inline-flex;
+  padding: 4px 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.6875rem;
+}
+.access-allowance-state h2,
+.access-hold h2 {
+  max-width: 28ch;
+}
+.access-error,
+.access-notice,
+.access-feedback {
+  border-radius: 12px;
+}
+.access-loading-mark {
+  width: 48px;
+  height: 6px;
+  animation: none;
+  background: linear-gradient(90deg, #2563eb 60%, #bfdbfe 60%);
+}
+.access-loading {
+  min-height: 160px;
+}
+.access-pilot-message {
+  padding: 4px 8px;
+}
+@media (max-width: 760px) {
+  .access-copy .access-presence {
+    --voice-size: 6.5rem;
+    float: right;
+    margin: -8px -8px 0 8px;
+  }
+  .access-copy .access-description,
+  .access-copy .access-pilot-support {
+    clear: both;
+  }
+}
+@media (max-width: 480px) {
+  .access-copy .access-presence {
+    display: none;
+  }
+  .access-sign-in .access-copy,
+  .access-privacy .access-copy,
+  .access-coming-soon .access-copy {
+    padding: 24px;
+    border-radius: 20px;
+  }
+}
+@media (forced-colors: active) {
+  .access-sign-in .access-copy,
+  .access-privacy .access-copy,
+  .access-coming-soon .access-copy,
+  .access-form-heading > span,
+  .access-hold .access-eyebrow,
+  .access-allowance-state .access-eyebrow {
+    color: CanvasText;
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .access-copy .access-eyebrow,
+  .access-copy .access-intro,
+  .access-copy .access-description,
+  .access-copy .access-pilot-support {
+    color: CanvasText;
+  }
+  .access-copy .access-text-link,
+  .access-copy .access-pilot-support a {
+    color: LinkText;
+  }
+}

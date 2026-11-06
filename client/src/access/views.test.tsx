@@ -298,10 +298,8 @@ describe("truthful pilot and allowance views", () => {
       screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
     ).toBe("/sign-in");
     expect(
-      screen
-        .getByRole("link", { name: /Explore the sample/ })
-        .getAttribute("href"),
-    ).toBe("#interview-sample");
+      screen.getByRole("button", { name: /Explore the sample/ }),
+    ).toBeTruthy();
     expect(document.body.textContent).toContain(
       "AI-generated feedback supports reflection and can be imperfect",
     );
@@ -311,6 +309,99 @@ describe("truthful pilot and allowance views", () => {
     expect(document.body.textContent).not.toMatch(
       /anonymous|zero.retention|zero data retention|endorse|success rate/i,
     );
+  });
+
+  it("wires the primary sample action to the same studio and preserves the selected style", () => {
+    render(
+      <MemoryRouter>
+        <LandingView
+          appName="ShortCoat"
+          personaName="Dr. Morgan"
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    const sample = screen.getByRole("region", { name: "Your practice room" });
+    const scroll = vi.fn();
+    sample.scrollIntoView = scroll;
+    fireEvent.click(screen.getByRole("button", { name: "Behavioral" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reflection" }));
+    fireEvent.click(screen.getByRole("button", { name: /Explore the sample/ }));
+    expect(document.activeElement).toBe(sample);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Prompt",
+    );
+    expect(screen.getByRole("status").textContent).toContain("Behavioral");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Pause preview" })).toBeTruthy();
+  });
+
+  it("keeps the concise journey and pilot readiness limits available together", () => {
+    render(
+      <MemoryRouter>
+        <LandingView
+          appName="ShortCoat"
+          personaName="Dr. Morgan"
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    const journey = within(
+      screen.getByRole("region", { name: "Your practice journey" }),
+    );
+    expect(journey.getAllByRole("listitem")).toHaveLength(3);
+    for (const name of ["Prepare", "Practise", "Reflect"]) {
+      expect(journey.getByRole("heading", { name, level: 2 })).toBeTruthy();
+    }
+    expect(journey.getByText(/Reports are still in development/)).toBeTruthy();
+    const limits = within(screen.getByLabelText("Pilot status and AI limits"));
+    expect(limits.getByText(/Pilot access is by invitation/)).toBeTruthy();
+    expect(
+      limits.getByText(/privacy notice and acknowledgement await approval/),
+    ).toBeTruthy();
+    expect(limits.getByText(/interview access remains on hold/)).toBeTruthy();
+    expect(
+      limits
+        .getByRole("link", { name: /Read the pilot status/ })
+        .getAttribute("href"),
+    ).toBe("/privacy");
+    expect(
+      screen.queryByRole("link", { name: /Start synthetic demo/ }),
+    ).toBeNull();
+  });
+
+  it("honours explicit branding and only exposes the synthetic setup route in demo mode", () => {
+    const props = {
+      appName: "Configured practice name",
+      personaName: "Configured interviewer",
+      destination: (path: string) => `/demo${path}`,
+    };
+    const view = render(
+      <MemoryRouter>
+        <LandingView {...props} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText(
+        /Explore Configured practice name with Configured interviewer/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: /Start synthetic demo/ }),
+    ).toBeNull();
+    view.rerender(
+      <MemoryRouter>
+        <LandingView {...props} demo />
+      </MemoryRouter>,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: /Start synthetic demo/ })
+        .getAttribute("href"),
+    ).toBe("/demo/setup");
+    expect(
+      screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
+    ).toBe("/demo/sign-in");
   });
 
   it("keeps the unapproved privacy notice closed without acceptance or persistence controls", () => {

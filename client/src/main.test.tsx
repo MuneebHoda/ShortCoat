@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./config/client", () => ({
@@ -51,7 +51,9 @@ afterEach(() => {
 it("boots the page into the HTML root", async () => {
   document.body.innerHTML = '<div id="root"></div>';
 
-  await import("./main");
+  await act(async () => {
+    await import("./main");
+  });
 
   await waitFor(() => {
     expect(document.title).toBe("Residency interview practice · ShortCoat");

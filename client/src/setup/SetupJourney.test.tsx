@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -30,7 +31,9 @@ function mount(
   options: {
     response?: ReturnType<typeof syntheticReview>;
     parse?: (init: RequestInit) => Promise<Response>;
+    remove?: (init: RequestInit) => Promise<Response>;
     start?: (signal: AbortSignal) => Promise<StartResponse>;
+    sampleStatement?: string;
   } = {},
 ) {
   const removed: string[] = [];
@@ -39,6 +42,7 @@ function mount(
     if (path === "/api/cv/remove") {
       const body = JSON.parse(String(init.body)) as { factIds: string[] };
       removed.push(...body.factIds);
+      if (options.remove) return options.remove(init);
       return reply(syntheticReview(removed));
     }
     if (path === "/api/cv/review") return reply(syntheticReview(removed));
@@ -70,6 +74,7 @@ function mount(
         client={createSetupClient(fetcher)}
         interviewFactory={factory}
         onUnauthorized={onUnauthorized}
+        sampleStatement={options.sampleStatement}
       />
     </MemoryRouter>,
   );
@@ -83,7 +88,19 @@ function mount(
   };
 }
 
+function format() {
+  const next = screen.queryByRole("button", { name: "Continue to format" });
+  if (next) fireEvent.click(next);
+}
+function personalise() {
+  format();
+  const next = screen.queryByRole("button", {
+    name: "Continue to personalise",
+  });
+  if (next) fireEvent.click(next);
+}
 async function documents() {
+  personalise();
   fireEvent.click(
     screen.getByRole("button", { name: "Continue to documents" }),
   );
@@ -112,6 +129,159 @@ function parseCall(fetcher: ReturnType<typeof mount>["fetcher"]) {
 }
 
 describe("integrated setup journey", () => {
+  it("guides preferences with retained choices, a live summary and focus on the next panel", () => {
+    const { fetcher } = mount();
+    expect(screen.queryByRole("checkbox", { name: "Traditional" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
+    format();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Choose your practice mix" }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Behavioral" }));
+    const summary = screen.getByRole("complementary", {
+      name: "Your session summary",
+    });
+    expect(summary.textContent).toContain("30");
+    expect(summary.textContent).not.toContain("Behavioral");
+    personalise();
+    expect(
+      screen.getByRole("heading", { name: "Add optional context" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
+      target: { value: "4" },
+    });
+    expect(summary.textContent).toContain("4 of 5");
+    fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Choose your interview context" }),
+    );
+    const applicants = within(
+      screen.getByRole("group", { name: "Applicant type" }),
+    );
+    expect(
+      applicants
+        .getAllByRole<HTMLInputElement>("radio")
+        .filter((item) => item.checked),
+    ).toEqual([applicants.getByRole("radio", { name: "IMG" })]);
+    expect(screen.queryByRole("button", { name: "Edit format" })).toBeNull();
+    format();
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "30 minutes" })
+        .checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Back to background" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "IMG" }).checked,
+    ).toBe(true);
+    personalise();
+    expect(
+      (
+        screen.getByLabelText(
+          "Interview confidence (optional)",
+        ) as HTMLSelectElement
+      ).value,
+    ).toBe("4");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("accepts one dropped document, rejects multiple drops and supports removal without a request", async () => {
+    const { fetcher } = mount();
+    await documents();
+    const card = screen
+      .getByRole("heading", { name: "Your CV" })
+      .closest(".document-card")!;
+    const file = new File(["fictional PDF"], "dropped.pdf");
+    fireEvent.drop(card, { dataTransfer: { files: [file, file] } });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Choose one document",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.drop(card, { dataTransfer: { files: [file] } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Selected CV: dropped.pdf")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove CV file" }));
+    expect(screen.queryByText("Selected CV: dropped.pdf")).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("groups only reviewed public facts without changing the removal contract", async () => {
+    mount();
+    await documents();
+    cv();
+    await submitDocuments();
+    const education = screen.getByRole("region", { name: "Education" });
+    expect(
+      within(education).getByText("Medical degree · Example College"),
+    ).toBeTruthy();
+    const talkingPoints = screen.getByRole("region", {
+      name: "Talking points",
+    });
+    expect(
+      within(talkingPoints).getAllByRole("button", { name: /^Remove/ }),
+    ).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
+  });
+
+  it("keeps demo drops disabled and uses only the supplied fictional statement", async () => {
+    const { fetcher } = mount({ sampleStatement: "Fixed fictional statement" });
+    await documents();
+    const card = screen
+      .getByRole("heading", { name: "Your CV" })
+      .closest(".document-card")!;
+    fireEvent.drop(card, {
+      dataTransfer: { files: [new File(["fictional"], "blocked.pdf")] },
+    });
+    expect(screen.queryByText(/Selected CV:/)).toBeNull();
+    expect((screen.getByLabelText(/^CV \(/) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use sample statement" }),
+    );
+    await submitDocuments();
+    expect(JSON.parse(String(parseCall(fetcher)?.body))).toHaveProperty(
+      "personalStatementText",
+      "Fixed fictional statement",
+    );
+  });
+
+  it("shows pending removal until the server confirms the filtered projection", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    mount({ remove: () => pending });
+    await documents();
+    cv();
+    await submitDocuments();
+    const remove = screen.getByRole<HTMLButtonElement>("button", {
+      name: /Remove Student clinic volunteer/,
+    });
+    fireEvent.click(remove);
+    expect(remove.disabled).toBe(true);
+    expect(remove.textContent).toBe("Removing…");
+    expect(
+      screen.getByText(/Applying your removal and dependent updates/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Student clinic volunteer · Example Clinic/),
+    ).toBeTruthy();
+    await act(async () => {
+      finish(reply(syntheticReview(["exp_clinic"])));
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(/Applying your removal/)).toBeNull(),
+    );
+    expect(
+      await screen.findByText(/Your removals have been applied/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Student clinic volunteer · Example Clinic/),
+    ).toBeNull();
+  });
+
   it("uses approved preferences and only enables Internal Medicine", async () => {
     const { fetcher, factory } = mount();
     expect(
@@ -121,12 +291,11 @@ describe("integrated setup journey", () => {
         }) as HTMLOptionElement
       ).disabled,
     ).toBe(true);
-    fireEvent.change(screen.getByLabelText("Applicant type"), {
-      target: { value: "img" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     fireEvent.change(screen.getByLabelText("Program type"), {
       target: { value: "community" },
     });
+    format();
     fireEvent.click(screen.getByRole("checkbox", { name: "Behavioral" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     await documents();
@@ -161,15 +330,17 @@ describe("integrated setup journey", () => {
 
   it("requires a style and strips program fields when tailoring is turned off", async () => {
     const { fetcher } = mount();
+    format();
     for (const name of ["Traditional", "Behavioral", "Situational/Ethics"])
       fireEvent.click(screen.getByRole("checkbox", { name }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to documents" }),
+      screen.getByRole("button", { name: "Continue to personalise" }),
     );
     expect(screen.getByRole("alert").textContent).toContain(
       "Choose at least one",
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Traditional" }));
+    personalise();
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Tailor to a specific program" }),
     );
@@ -481,9 +652,8 @@ describe("integrated setup journey", () => {
       parse: async () =>
         reply({ code: "unauthorized", message: "private" }, 401),
     });
-    fireEvent.change(screen.getByLabelText("Applicant type"), {
-      target: { value: "img" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
+    personalise();
     fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
       target: { value: "5" },
     });
@@ -508,8 +678,11 @@ describe("integrated setup journey", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Set up your interview" });
     expect(
-      (screen.getByLabelText("Applicant type") as HTMLSelectElement).value,
-    ).toBe("us_md");
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: "US MD",
+      }).checked,
+    ).toBe(true);
+    personalise();
     expect(
       (
         screen.getByLabelText(

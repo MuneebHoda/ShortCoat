@@ -1,4 +1,10 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { sampleStatement } from "../fixtures/setup";
 
 async function privacyBoundary(page: Page) {
@@ -63,6 +69,12 @@ async function open(page: Page) {
   ).toBeVisible();
 }
 async function documents(page: Page) {
+  if (await page.getByRole("button", { name: "Continue to format" }).count())
+    await page.getByRole("button", { name: "Continue to format" }).click();
+  if (
+    await page.getByRole("button", { name: "Continue to personalise" }).count()
+  )
+    await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).click();
   await expect(
     page.getByRole("heading", { name: "Add your experience" }),
@@ -94,18 +106,46 @@ async function fits(page: Page) {
   ).toBe(true);
 }
 
+async function contrast(locator: Locator, boundary = false) {
+  const colors = await locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.color, style.backgroundColor, style.borderTopColor];
+  });
+  const luminance = (value: string) =>
+    value
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map(Number)
+      .map((channel) => channel / 255)
+      .map((channel) =>
+        channel <= 0.04045
+          ? channel / 12.92
+          : ((channel + 0.055) / 1.055) ** 2.4,
+      )
+      .reduce(
+        (sum, channel, index) =>
+          sum + channel * [0.2126, 0.7152, 0.0722][index]!,
+        0,
+      );
+  const ratio = (first: string, second: string) => {
+    const values = [luminance(first), luminance(second)].sort((a, b) => a - b);
+    return (values[1]! + 0.05) / (values[0]! + 0.05);
+  };
+  expect(ratio(colors[0]!, colors[1]!)).toBeGreaterThanOrEqual(4.5);
+  if (boundary) expect(ratio(colors[2]!, colors[1]!)).toBeGreaterThanOrEqual(3);
+}
+
 test("actual App completes synthetic setup, removal, start and interview controls without capturing content", async ({
   page,
 }, info) => {
   const verify = await privacyBoundary(page);
   await open(page);
   await screenshot(page, info, "journey-preferences-desktop");
-  await page
-    .getByRole("combobox", { name: "Applicant type", exact: true })
-    .selectOption("img");
+  await page.getByRole("radio", { name: "IMG", exact: true }).check();
   await page
     .getByRole("combobox", { name: "Program type", exact: true })
     .selectOption("community");
+  await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("radio", { name: "30 minutes" }).check();
   await documents(page);
   await expect(page.getByLabel(/^CV \(/)).toBeDisabled();
@@ -178,9 +218,9 @@ test("mobile keyboard journey supports skipping documents and typed synthetic an
   await page.setViewportSize({ width: 375, height: 812 });
   const verify = await privacyBoundary(page);
   await open(page);
-  await page
-    .getByRole("combobox", { name: "Applicant type", exact: true })
-    .selectOption("us_do");
+  await page.getByRole("radio", { name: "US DO", exact: true }).check();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).focus();
   await page.keyboard.press("Enter");
   await expect(
@@ -198,14 +238,17 @@ test("mobile keyboard journey supports skipping documents and typed synthetic an
     page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible();
   await page
-    .getByLabel("Type your answer", { exact: true })
+    .getByRole("button", { name: "Type your answer", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Type your answer", exact: true })
     .fill("A fictional answer for the synthetic demo.");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(
     page.getByText(/This is a fixed demonstration response/),
   ).toBeVisible();
   await expect(
-    page.getByLabel("Type your answer", { exact: true }),
+    page.getByRole("textbox", { name: "Type your answer", exact: true }),
   ).toHaveValue("");
   await expect(
     page.getByText("Answer sent. Waiting for Dr. Morgan to respond.", {
@@ -271,6 +314,8 @@ test("clearing and sign-out remove private views while the public privacy hold r
 }) => {
   const verify = await privacyBoundary(page);
   await open(page);
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page
     .getByRole("checkbox", { name: "Tailor to a specific program" })
     .check();
@@ -366,5 +411,209 @@ test("leaving an active interview never offers an enabled stale start button", a
   await expect(
     page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
+  await verify();
+});
+
+test("guided panels retain choices and exit cancellation restores its trigger without clearing setup", async ({
+  page,
+}) => {
+  const verify = await privacyBoundary(page);
+  await open(page);
+  await page.getByRole("radio", { name: "IMG", exact: true }).check();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Choose your practice mix",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
+  await page
+    .getByRole("checkbox", { name: "Behavioral", exact: true })
+    .uncheck();
+  await page.getByRole("button", { name: "Back to background" }).click();
+  await expect(
+    page.getByRole("radio", { name: "IMG", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await expect(
+    page.getByRole("radio", { name: "30 minutes", exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "Behavioral", exact: true }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole("complementary", { name: "Your session summary" }),
+  ).toContainText("30");
+  const home = page.getByRole("link", { name: "ShortCoat home" });
+  await home.click();
+  await expect(
+    page.getByRole("dialog", { name: "Leave practice?" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(home).toBeFocused();
+  await expect(
+    page.getByRole("radio", { name: "30 minutes", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Exit practice" }).click();
+  await expect(
+    page.getByRole("button", { name: "Stay in practice" }),
+  ).toBeFocused();
+  await page
+    .getByRole("button", { name: "Leave practice", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Find your voice before interview day.",
+    }),
+  ).toBeVisible();
+  await verify();
+});
+
+for (const width of [375, 1280, 1440]) {
+  test(`studio controls stay in the viewport and typing retains its draft at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({
+      width,
+      height: width === 375 ? 812 : width === 1280 ? 720 : 1000,
+    });
+    const verify = await privacyBoundary(page);
+    await open(page);
+    await documents(page);
+    await page
+      .getByRole("button", { name: "Continue without documents" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to device check" })
+      .click();
+    await page.getByRole("button", { name: "Start interview" }).click();
+    for (const name of [
+      "Pause interview",
+      "Mute microphone",
+      "Captions",
+      "Type your answer",
+      "End interview",
+    ]) {
+      const control = page.getByRole("button", { name, exact: true });
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    if (width === 1280) {
+      const dock = await page
+        .getByRole("group", { name: "Interview controls" })
+        .boundingBox();
+      for (const content of [
+        page.locator(".studio-utterance p"),
+        page.locator(".studio-activity"),
+      ]) {
+        const box = await content.boundingBox();
+        expect(box!.y + box!.height).toBeLessThanOrEqual(dock!.y);
+      }
+      await screenshot(page, info, "journey-interview-compact-desktop");
+    }
+    await page
+      .getByRole("button", { name: "Type your answer", exact: true })
+      .click();
+    const answer = page.getByRole("textbox", {
+      name: "Type your answer",
+      exact: true,
+    });
+    await answer.fill("An unsent fictional draft.");
+    await page
+      .getByRole("button", { name: "Hide typing", exact: true })
+      .click();
+    await expect(answer).toBeHidden();
+    await page
+      .getByRole("button", { name: "Type your answer", exact: true })
+      .click();
+    await expect(answer).toHaveValue("An unsent fictional draft.");
+    await page.emulateMedia({
+      forcedColors: "active",
+      reducedMotion: "reduce",
+    });
+    await fits(page);
+    await page.getByRole("button", { name: "Pause interview" }).focus();
+    await expect(
+      page.getByRole("button", { name: "Pause interview" }),
+    ).toBeFocused();
+    await screenshot(page, info, `studio-forced-colors-${width}`);
+    await verify();
+  });
+}
+
+test("enlarged mobile studio keeps text inside controls and the focused composer above the dock", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const verify = await privacyBoundary(page);
+  await open(page);
+  await documents(page);
+  await page
+    .getByRole("button", { name: "Continue without documents" })
+    .click();
+  await page.getByRole("button", { name: "Continue to device check" }).click();
+  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page
+    .getByRole("button", { name: "Type your answer", exact: true })
+    .click();
+  const answer = page.getByRole("textbox", {
+    name: "Type your answer",
+    exact: true,
+  });
+  await expect(answer).toBeFocused();
+  await fits(page);
+  const labels = await page.locator(".studio-control").evaluateAll((controls) =>
+    controls.map((control) => {
+      const box = control.getBoundingClientRect();
+      const label = control.querySelector("span")!.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        textLeft: label.left,
+        textRight: label.right,
+      };
+    }),
+  );
+  for (const label of labels) {
+    expect(label.textLeft).toBeGreaterThanOrEqual(label.left);
+    expect(label.textRight).toBeLessThanOrEqual(label.right);
+  }
+  const answerBox = await answer.boundingBox();
+  const dockBox = await page
+    .getByRole("group", { name: "Interview controls" })
+    .boundingBox();
+  expect(answerBox!.y + answerBox!.height).toBeLessThanOrEqual(dockBox!.y);
+  await screenshot(page, info, "studio-enlarged-mobile");
+  await verify();
+});
+
+test("light setup and navy typing controls retain readable text and boundaries", async ({
+  page,
+}, info) => {
+  const verify = await privacyBoundary(page);
+  await open(page);
+  await contrast(
+    page.getByRole("combobox", { name: "Program type", exact: true }),
+    true,
+  );
+  await contrast(page.getByRole("button", { name: "Continue to format" }));
+  await screenshot(page, info, "journey-preferences-desktop");
+  await documents(page);
+  await page
+    .getByRole("button", { name: "Continue without documents" })
+    .click();
+  await page.getByRole("button", { name: "Continue to device check" }).click();
+  await page.getByRole("button", { name: "Start interview" }).click();
+  await page
+    .getByRole("button", { name: "Type your answer", exact: true })
+    .click();
+  await contrast(
+    page.getByRole("textbox", { name: "Type your answer", exact: true }),
+    true,
+  );
   await verify();
 });

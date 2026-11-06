@@ -105,6 +105,9 @@ test("keyboard controls acknowledge pause/mute and require an accessible end con
 }) => {
   await page.getByRole("button", { name: "Start interview" }).focus();
   await page.keyboard.press("Enter");
+  await page
+    .getByRole("button", { name: "Type your answer", exact: true })
+    .click();
   const pause = page.getByRole("button", { name: "Pause interview" });
   await pause.focus();
   await page.keyboard.press("Enter");

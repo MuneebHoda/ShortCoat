@@ -1,0 +1,1081 @@
+{
+  "compact-compact-public-lan-2ab1c-ple-scene-readable-at-375px": {
+    "Behavioral-Reflection-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1918,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 745.15625
+        },
+        {
+          "section": "landing-journey",
+          "top": 1302.109375,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1572.109375,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1849.265625,
+          "height": 69
+        }
+      ]
+    },
+    "landing-scene-heights": [
+      {
+        "style": "Traditional",
+        "scene": "Prompt",
+        "pageHeight": 1797
+      },
+      {
+        "style": "Traditional",
+        "scene": "Example response",
+        "pageHeight": 1877
+      },
+      {
+        "style": "Traditional",
+        "scene": "Reflection",
+        "pageHeight": 1918
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Prompt",
+        "pageHeight": 1797
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Example response",
+        "pageHeight": 1877
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Reflection",
+        "pageHeight": 1918
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Prompt",
+        "pageHeight": 1821
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Example response",
+        "pageHeight": 1877
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Reflection",
+        "pageHeight": 1918
+      }
+    ],
+    "Situational-Ethics-Reflection-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1918,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 745.15625
+        },
+        {
+          "section": "landing-journey",
+          "top": 1302.109375,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1572.109375,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1849.265625,
+          "height": 69
+        }
+      ]
+    },
+    "Situational-Ethics-Prompt-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1821,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 648
+        },
+        {
+          "section": "landing-journey",
+          "top": 1204.953125,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1474.953125,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1752.109375,
+          "height": 69
+        }
+      ]
+    },
+    "Situational-Ethics-Example-response-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1877,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 703.96875
+        },
+        {
+          "section": "landing-journey",
+          "top": 1260.921875,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1530.921875,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1808.078125,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Prompt-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1797,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 624
+        },
+        {
+          "section": "landing-journey",
+          "top": 1180.953125,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1450.953125,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1728.109375,
+          "height": 69
+        }
+      ]
+    },
+    "Behavioral-Example-response-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1877,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 703.96875
+        },
+        {
+          "section": "landing-journey",
+          "top": 1260.921875,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1530.921875,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1808.078125,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Example-response-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1877,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 703.96875
+        },
+        {
+          "section": "landing-journey",
+          "top": 1260.921875,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1530.921875,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1808.078125,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Reflection-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1918,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 745.15625
+        },
+        {
+          "section": "landing-journey",
+          "top": 1302.109375,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1572.109375,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1849.265625,
+          "height": 69
+        }
+      ]
+    },
+    "Behavioral-Prompt-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1797,
+      "pageWidth": 375,
+      "scrollY": 12,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 123
+        },
+        {
+          "section": "landing-intro",
+          "top": 143,
+          "height": 365.953125
+        },
+        {
+          "section": "studio",
+          "top": 536.953125,
+          "height": 624
+        },
+        {
+          "section": "landing-journey",
+          "top": 1180.953125,
+          "height": 270
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 1450.953125,
+          "height": 265.15625
+        },
+        {
+          "section": "site-footer",
+          "top": 1728.109375,
+          "height": 69
+        }
+      ]
+    }
+  },
+  "compact-landing-uses-keybo-33bde--natural-growth-at-200-text": {
+    "landing-200-percent-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 5241,
+      "pageWidth": 375,
+      "scrollY": 1485,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 266.1875
+        },
+        {
+          "section": "landing-intro",
+          "top": 286.1875,
+          "height": 1194.65625
+        },
+        {
+          "section": "studio is-reduced-motion",
+          "top": 1508.84375,
+          "height": 2153.0625
+        },
+        {
+          "section": "landing-journey",
+          "top": 3681.90625,
+          "height": 654
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 4335.90625,
+          "height": 704.25
+        },
+        {
+          "section": "site-footer",
+          "top": 5052.15625,
+          "height": 189
+        }
+      ]
+    }
+  },
+  "compact-compact-public-lan-acf7d-le-scene-readable-at-1440px": {
+    "Behavioral-Reflection-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 975,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 151.109375,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 514.578125
+        },
+        {
+          "section": "landing-journey",
+          "top": 658.578125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 778.578125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 906.171875,
+          "height": 69
+        }
+      ]
+    },
+    "landing-scene-heights": [
+      {
+        "style": "Traditional",
+        "scene": "Prompt",
+        "pageHeight": 959
+      },
+      {
+        "style": "Traditional",
+        "scene": "Example response",
+        "pageHeight": 960
+      },
+      {
+        "style": "Traditional",
+        "scene": "Reflection",
+        "pageHeight": 975
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Prompt",
+        "pageHeight": 959
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Example response",
+        "pageHeight": 960
+      },
+      {
+        "style": "Behavioral",
+        "scene": "Reflection",
+        "pageHeight": 975
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Prompt",
+        "pageHeight": 959
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Example response",
+        "pageHeight": 960
+      },
+      {
+        "style": "Situational/Ethics",
+        "scene": "Reflection",
+        "pageHeight": 975
+      }
+    ],
+    "Situational-Ethics-Reflection-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 975,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 151.109375,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 514.578125
+        },
+        {
+          "section": "landing-journey",
+          "top": 658.578125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 778.578125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 906.171875,
+          "height": 69
+        }
+      ]
+    },
+    "Situational-Ethics-Prompt-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 959,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 142.8125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 498
+        },
+        {
+          "section": "landing-journey",
+          "top": 642,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 762,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 889.59375,
+          "height": 69
+        }
+      ]
+    },
+    "Situational-Ethics-Example-response-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 960,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 143.703125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 499.78125
+        },
+        {
+          "section": "landing-journey",
+          "top": 643.78125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 763.78125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 891.375,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Prompt-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 959,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 142.8125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 498
+        },
+        {
+          "section": "landing-journey",
+          "top": 642,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 762,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 889.59375,
+          "height": 69
+        }
+      ]
+    },
+    "Behavioral-Example-response-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 960,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 143.703125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 499.78125
+        },
+        {
+          "section": "landing-journey",
+          "top": 643.78125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 763.78125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 891.375,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Example-response-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 960,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 143.703125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 499.78125
+        },
+        {
+          "section": "landing-journey",
+          "top": 643.78125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 763.78125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 891.375,
+          "height": 69
+        }
+      ]
+    },
+    "Traditional-Reflection-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 975,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 151.109375,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 514.578125
+        },
+        {
+          "section": "landing-journey",
+          "top": 658.578125,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 778.578125,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 906.171875,
+          "height": 69
+        }
+      ]
+    },
+    "Behavioral-Prompt-measurements": {
+      "width": 1440,
+      "height": 900,
+      "pageHeight": 959,
+      "pageWidth": 1440,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 0,
+          "height": 80
+        },
+        {
+          "section": "landing-intro",
+          "top": 142.8125,
+          "height": 428.359375
+        },
+        {
+          "section": "studio",
+          "top": 108,
+          "height": 498
+        },
+        {
+          "section": "landing-journey",
+          "top": 642,
+          "height": 120
+        },
+        {
+          "section": "landing-pilot-note",
+          "top": 762,
+          "height": 115.59375
+        },
+        {
+          "section": "site-footer",
+          "top": 889.59375,
+          "height": 69
+        }
+      ]
+    }
+  },
+  "compact-guided-setup-keeps-eb41d--completed-choices-at-375px": {
+    "Personalise-primary-position": {
+      "top": 653.578125,
+      "bottom": 700.578125
+    },
+    "Format-primary-position": {
+      "top": 946.765625,
+      "bottom": 993.765625
+    },
+    "Background-primary-position": {
+      "top": 769.1875,
+      "bottom": 816.1875
+    },
+    "Background-375-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1052,
+      "pageWidth": 375,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 71,
+          "height": 113
+        }
+      ]
+    },
+    "Personalise-375-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 995,
+      "pageWidth": 375,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 71,
+          "height": 113
+        }
+      ]
+    },
+    "Format-375-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1288,
+      "pageWidth": 375,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 71,
+          "height": 113
+        }
+      ]
+    }
+  },
+  "compact-guided-setup-keeps-b4d11-completed-choices-at-1280px": {
+    "Personalise-1280-measurements": {
+      "width": 1280,
+      "height": 800,
+      "pageHeight": 800,
+      "pageWidth": 1280,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 35,
+          "height": 64
+        }
+      ]
+    },
+    "Background-1280-measurements": {
+      "width": 1280,
+      "height": 800,
+      "pageHeight": 800,
+      "pageWidth": 1280,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 35,
+          "height": 64
+        }
+      ]
+    },
+    "Personalise-primary-position": {
+      "top": 535.359375,
+      "bottom": 582.359375
+    },
+    "Format-primary-position": {
+      "top": 644.734375,
+      "bottom": 691.734375
+    },
+    "Background-primary-position": {
+      "top": 652.96875,
+      "bottom": 699.96875
+    },
+    "Format-1280-measurements": {
+      "width": 1280,
+      "height": 800,
+      "pageHeight": 800,
+      "pageWidth": 1280,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 35,
+          "height": 64
+        }
+      ]
+    }
+  },
+  "compact-static-setup-keeps-7f122-ble-disclosure-and-disabled": {
+    "static-future-specialties-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 1421,
+      "pageWidth": 375,
+      "scrollY": 0,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 53,
+          "height": 113
+        }
+      ]
+    }
+  },
+  "compact-setup-at-200-text--809d6-nal-program-fields-readable": {
+    "setup-200-percent-progress-labels": [
+      {
+        "label": "1Preferences",
+        "top": 415.1875,
+        "width": 172.796875,
+        "words": [
+          {
+            "word": "Preferences",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "2Documents",
+        "top": 415.1875,
+        "width": 159.015625,
+        "words": [
+          {
+            "word": "Documents",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "3Review",
+        "top": 526.375,
+        "width": 81.078125,
+        "words": [
+          {
+            "word": "Review",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "4Device check",
+        "top": 526.375,
+        "width": 145.734375,
+        "words": [
+          {
+            "word": "Device",
+            "lines": 1
+          },
+          {
+            "word": "check",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "\u2192Interview",
+        "top": 526.375,
+        "width": 93.8125,
+        "words": [
+          {
+            "word": "Interview",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "\u2713Background",
+        "top": 857.15625,
+        "width": 277,
+        "words": [
+          {
+            "word": "Background",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "\u2713Format",
+        "top": 933.15625,
+        "width": 277,
+        "words": [
+          {
+            "word": "Format",
+            "lines": 1
+          }
+        ]
+      },
+      {
+        "label": "3Personalise",
+        "top": 1009.15625,
+        "width": 277,
+        "words": [
+          {
+            "word": "Personalise",
+            "lines": 1
+          }
+        ]
+      }
+    ],
+    "setup-200-percent-measurements": {
+      "width": 375,
+      "height": 812,
+      "pageHeight": 3556,
+      "pageWidth": 375,
+      "scrollY": 309,
+      "sections": [
+        {
+          "section": "site-header",
+          "top": 197,
+          "height": 202.1875
+        }
+      ]
+    }
+  }
+}
