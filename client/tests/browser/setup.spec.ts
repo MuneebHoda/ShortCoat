@@ -51,7 +51,7 @@ async function openSetup(page: Page) {
   await page.goto("/setup");
   await sessionCheck;
   await expect(
-    page.getByRole("heading", { name: "Make practice your own." }),
+    page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
 }
 
@@ -120,6 +120,12 @@ test("unavailable specialties stay visible and disabled while synthetic Surgery 
   page,
 }) => {
   await openSetup(page);
+  await expect(
+    page.getByRole("radio", { name: /Family Medicine/ }),
+  ).toHaveCount(0);
+  await page
+    .getByText("More specialties (coming soon)", { exact: true })
+    .click();
   for (const name of [
     /Family Medicine/,
     /^Pediatrics/,
@@ -235,7 +241,7 @@ for (const viewport of [
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
     if (viewport.name === "desktop" || viewport.name === "mobile") {
       await page
-        .getByRole("heading", { name: "Make practice your own." })
+        .getByRole("heading", { name: "Set up your interview" })
         .scrollIntoViewIfNeeded();
       await testInfo.attach(`setup-${viewport.name}`, {
         body: await page.screenshot({

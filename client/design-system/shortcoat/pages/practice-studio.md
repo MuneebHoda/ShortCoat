@@ -53,7 +53,7 @@ voice-service or pilot readiness. The broad design catalogue did not match the
 owner-selected direction; focused UI/UX guidance on progress, freedom to go back,
 native labels, readable reflow and interruptible motion informed implementation.
 
-## Observed local verification (2026-11-06)
+## Historical baseline verification (2026-11-06, commit 915cadb)
 
 - Documented frontend coverage command: 480 unit tests in 20 files and all 69
   synthetic Chrome browser tests passed. Coverage: 91.57% statements, 94.17% lines.
@@ -71,3 +71,7 @@ native labels, readable reflow and interruptible motion informed implementation.
 - The existing large JavaScript bundle warning remains (about 879 kB uncompressed).
   Exact-commit remote CI results are linked from the draft PR; local passes do
   not establish remote success or live-service readiness.
+
+The [compact landing/setup refinement](compact.md) shortens the preference
+headings and session summary while preserving this interview studio and its
+contracts. Current measurements and verification are recorded separately.

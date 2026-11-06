@@ -5,37 +5,34 @@ const styles = [
   {
     id: "traditional",
     name: "Traditional",
-    focus: "Your story, clearly told.",
     prompt: "What sparked your interest in medicine?",
     response:
-      "Helping organise a fictional community project showed me how much I enjoy listening, solving problems and working with others. I want to keep developing those skills in medicine.",
+      "A fictional community project taught me to listen before solving a problem. Working with others made me want to keep developing those skills in medicine.",
     reflection: [
       "The example connects an experience to a motivation.",
-      "A useful next step: add one specific moment and explain what you learned.",
+      "Next step: add a specific moment and what you learned.",
     ],
   },
   {
     id: "behavioral",
     name: "Behavioral",
-    focus: "Show how you approach a challenge.",
     prompt: "Tell me about a time you supported a team.",
     response:
-      "In a fictional study group, our tasks had become unclear. I suggested a short check-in, helped divide the work and asked everyone what support they needed. We left with a shared plan.",
+      "In a fictional study group, our tasks were unclear. I suggested a check-in, helped divide the work and asked what support people needed. We left with a shared plan.",
     reflection: [
       "The example makes the applicant’s own actions visible.",
-      "A useful next step: describe the outcome and what you would carry forward.",
+      "Next step: describe the outcome and what you learned.",
     ],
   },
   {
     id: "situational_ethics",
     name: "Situational/Ethics",
-    focus: "Make your reasoning visible.",
     prompt: "How would you approach a disagreement in a team?",
     response:
-      "In this fictional situation, I would first listen to each person’s concerns, check that we understood the shared goal and discuss a practical next step. If we remained stuck, I would ask an appropriate supervisor for guidance.",
+      "In this fictional situation, I would listen to each person, confirm our shared goal and discuss a next step. If we remained stuck, I would ask an appropriate supervisor for guidance.",
     reflection: [
       "The example shows listening before proposing a next step.",
-      "A useful next step: explain what information might change your approach.",
+      "Next step: say what information might change your approach.",
     ],
   },
 ] as const;
@@ -180,11 +177,27 @@ export function LandingStudio({ personaName }: { personaName: string }) {
       tabIndex={-1}
       aria-labelledby="studio-title"
     >
-      <div className="studio-topline">
-        <span className="studio-live-label">Interactive preview</span>
-        <span>12-second sample</span>
-      </div>
-      <h2 id="studio-title">Inside your practice room</h2>
+      <header className="studio-header">
+        <VoicePresence
+          className="landing-studio-presence"
+          activity={
+            !preview.playing
+              ? "idle"
+              : preview.scene === 0
+                ? "speaking"
+                : preview.scene === 1
+                  ? "listening"
+                  : "thinking"
+          }
+        />
+        <div className="landing-studio-heading">
+          <p className="studio-topline">Synthetic · 12-second sample</p>
+          <h2 id="studio-title">Your practice room</h2>
+          <p className="studio-persona-copy">
+            <strong>{personaName}</strong> <span>AI Interviewer</span>
+          </p>
+        </div>
+      </header>
       <div
         className="studio-styles"
         role="group"
@@ -207,25 +220,6 @@ export function LandingStudio({ personaName }: { personaName: string }) {
           </button>
         ))}
       </div>
-      <div className="studio-persona">
-        <VoicePresence
-          className="landing-studio-presence"
-          activity={
-            !preview.playing
-              ? "idle"
-              : preview.scene === 0
-                ? "speaking"
-                : preview.scene === 1
-                  ? "listening"
-                  : "thinking"
-          }
-        />
-        <div className="studio-persona-copy">
-          <strong>{personaName}</strong>
-          <span>AI Interviewer</span>
-          <p>A little space to find your words.</p>
-        </div>
-      </div>
       <div className="studio-progress" role="group" aria-label="Sample scenes">
         {scenes.map((label, index) => (
           <button
@@ -234,13 +228,11 @@ export function LandingStudio({ personaName }: { personaName: string }) {
             aria-current={preview.scene === index ? "step" : undefined}
             onClick={() => scene(index as Scene)}
           >
-            <span aria-hidden="true">{index + 1}</span>
             {label}
           </button>
         ))}
       </div>
       <div className="studio-scene">
-        <p className="studio-scene-label">{sample.focus}</p>
         <h3>{scenes[preview.scene]}</h3>
         {preview.scene === 0 ? (
           <p className="studio-copy">“{sample.prompt}”</p>
@@ -268,15 +260,21 @@ export function LandingStudio({ personaName }: { personaName: string }) {
         {preview.playing ? (
           <button
             type="button"
+            aria-label="Pause preview"
             onClick={() =>
               setPreview((current) => ({ ...current, playing: false }))
             }
           >
-            Pause preview
+            Pause
           </button>
         ) : (
-          <button type="button" onClick={() => play()} disabled={!canPlay}>
-            Play preview
+          <button
+            type="button"
+            aria-label="Play preview"
+            onClick={() => play()}
+            disabled={!canPlay}
+          >
+            Play
           </button>
         )}
         <button
@@ -286,8 +284,12 @@ export function LandingStudio({ personaName }: { personaName: string }) {
         >
           Next
         </button>
-        <button type="button" onClick={() => play(true)}>
-          Replay preview
+        <button
+          type="button"
+          aria-label="Replay preview"
+          onClick={() => play(true)}
+        >
+          Replay
         </button>
       </div>
       <p
@@ -301,12 +303,12 @@ export function LandingStudio({ personaName }: { personaName: string }) {
           ? "Preview playing."
           : preview.complete
             ? "Preview complete."
-            : "Step through at your own pace."}
+            : "Paused."}
       </p>
       <p className="studio-footnote">
         {reduced ? "Reduced motion is on. Use Next and Back to explore. " : ""}
-        Fictional examples, not faculty questions or generated feedback. No
-        sound, recording or live AI.
+        Fictional sample, not faculty questions or an assessment. No sound,
+        recording or live AI.
       </p>
     </section>
   );

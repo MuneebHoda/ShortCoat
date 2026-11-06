@@ -177,7 +177,7 @@ function ApplicationShell({
 
   return (
     <div
-      className={`app-shell${practicing ? " practice-shell" : ""}${pathname === "/interview" ? " in-interview" : ""}`}
+      className={`app-shell${practicing ? " practice-shell" : ""}${pathname === "/setup" ? " in-preferences" : ""}${pathname === "/" ? " landing-shell" : ""}${pathname === "/interview" ? " in-interview" : ""}`}
     >
       <PageFocus appName={config.appName} />
       <a className="skip-link" href="#main-content">

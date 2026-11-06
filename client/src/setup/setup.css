@@ -1,59 +1,30 @@
 .setup-experience {
   color: var(--color-ink);
-  padding-block: 1.5rem 3rem;
+  padding-block: 0 1.5rem;
 }
 .setup-intro {
   max-width: 820px;
-  margin-bottom: 1.5rem;
-}
-.setup-eyebrow {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  font-weight: 650;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   margin-bottom: 1rem;
 }
 .setup-intro h1 {
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: 1.5rem;
   font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.045em;
-  margin: 0 0 1rem;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  margin: 0 0 0.5rem;
   text-wrap: balance;
 }
-.setup-intro h1 em {
-  font-style: normal;
-}
-.setup-intro > p:last-of-type {
-  color: var(--color-muted);
-  line-height: 1.65;
-}
 .setup-preview-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
   max-width: 680px;
 }
 .setup-preview-note p {
   margin: 0;
   color: var(--color-muted);
-  font-size: 0.85rem;
-  line-height: 1.65;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 .setup-preview-note strong {
   color: var(--color-ink);
-}
-.setup-preview-mark {
-  display: grid;
-  place-items: center;
-  flex: 0 0 20px;
-  height: 20px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  margin-top: 3px;
 }
 .setup-experience .journey-form .setup-fieldset {
   display: block;
@@ -67,17 +38,13 @@
   font-weight: 650;
   line-height: 1.5;
 }
-.setup-step {
-  display: none;
-}
 .setup-hint {
   color: var(--color-muted);
-  font-size: 0.85rem;
-  line-height: 1.65;
-  margin-block: 0.5rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin-block: 0.25rem 0.75rem;
 }
-.setup-specialties,
-.setup-durations {
+.setup-specialties {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
@@ -87,13 +54,13 @@
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-  min-height: 56px;
-  padding: 1rem;
+  min-height: 44px;
+  padding: 0.65rem 0.75rem;
   border: 1px solid #94a3b8;
-  border-radius: 14px;
+  border-radius: 10px;
   background: white;
   cursor: pointer;
-  font-size: 0.95rem;
+  font-size: 1rem;
   line-height: 1.5;
   transition:
     background-color 160ms ease,
@@ -115,17 +82,20 @@
 .setup-availability-note {
   color: var(--color-muted);
   border-left: 2px solid var(--color-primary);
-  font-size: 0.85rem;
-  line-height: 1.65;
+  font-size: 1rem;
+  line-height: 1.5;
   padding-left: 0.75rem;
   margin-block: 1rem 0;
 }
 .setup-coming-soon {
-  margin-top: 1.5rem;
+  margin-top: 0.75rem;
 }
-.setup-coming-soon > p {
+.setup-coming-soon summary {
+  min-height: 44px;
+  padding-block: 0.65rem;
+  cursor: pointer;
   color: var(--color-muted);
-  font-size: 0.8rem;
+  font-size: 1rem;
 }
 .setup-coming-soon ul {
   list-style: none;
@@ -140,7 +110,7 @@
   color: var(--color-muted);
   min-height: 44px;
   padding-block: 0.5rem;
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 400;
   cursor: not-allowed;
 }
@@ -149,12 +119,12 @@
   flex-shrink: 0;
 }
 .setup-unavailable {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   padding-left: 1.5rem;
 }
 .setup-styles {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 .setup-choice-title {
   display: block;
@@ -163,20 +133,19 @@
 .setup-choice-description {
   display: block;
   color: var(--color-muted);
-  font-size: 0.8rem;
-  line-height: 1.65;
+  font-size: 0.875rem;
+  line-height: 1.5;
   margin-top: 0.25rem;
 }
-.setup-duration strong {
-  font-size: 1.6rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.setup-experience .journey-form .setup-durations label {
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
 }
 .setup-confidence-scale {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
+  margin-top: 0.5rem;
 }
 .setup-experience .journey-form label.setup-confidence-choice {
   flex: 1 1 60px;
@@ -189,7 +158,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   color: var(--color-muted);
-  font-size: 0.8rem;
+  font-size: 1rem;
   margin-block: 0.75rem;
 }
 .setup-clear {
@@ -197,7 +166,7 @@
   background: transparent;
   border: 0;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 1rem;
   text-decoration: underline;
   text-underline-offset: 4px;
   min-height: 44px;
@@ -212,7 +181,7 @@
 .setup-error,
 .setup-success {
   padding: 0.85rem;
-  font-size: 0.85rem;
+  font-size: 1rem;
   line-height: 1.6;
   border-left: 3px solid var(--color-primary);
   margin-top: 1rem;
@@ -231,12 +200,16 @@
   gap: 1rem;
   color: #dbeafe;
   min-height: 44px;
-  font-size: 0.85rem;
+  font-size: 1rem;
 }
-@media (max-width: 480px) {
-  .setup-specialties,
-  .setup-durations {
+@media (max-width: 640px) {
+  .setup-specialties {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-preview-note p,
+  .setup-hint,
+  .setup-choice-description {
+    font-size: 1rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

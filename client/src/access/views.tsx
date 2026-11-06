@@ -83,15 +83,10 @@ export function LandingView({
               before interview day.
             </span>
           </Heading>
-          <p className="landing-lead">
-            Your experience matters.
-            <br />
-            Practise how you tell it.
-          </p>
           <p className="landing-description">
-            {appName} brings structured interview practice, personalisation and
-            reflection into one focused space. Explore the experience with{" "}
-            {personaName}, an AI interviewer.
+            Audio-first practice, personalisation and reflection.
+            <br />
+            Explore {appName} with {personaName}, an AI interviewer.
           </p>
           <div className="landing-actions">
             <a className="button landing-primary" href="#interview-sample">
@@ -105,7 +100,7 @@ export function LandingView({
             </Link>
           </div>
           <p className="landing-preview-note">
-            A fictional preview. No microphone, uploads or sign-in needed.
+            Fictional preview. No microphone, uploads or sign-in needed.
           </p>
           {demo && (
             <Link
@@ -115,55 +110,19 @@ export function LandingView({
               Start synthetic demo <span aria-hidden="true">→</span>
             </Link>
           )}
-          <div className="landing-format-note">
-            <span className="landing-format-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none">
-                <path
-                  d="M4 14v4m6-10v16m6-21v26m6-21v16m6-10v4"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-            <p>
-              Audio-first practice.
-              <br />
-              <strong>A conversation, at your pace.</strong>
-            </p>
-          </div>
         </div>
         <LandingStudio personaName={personaName} />
       </div>
 
-      <section className="landing-story" aria-labelledby="landing-story-title">
-        <header className="landing-section-heading">
-          <p className="landing-kicker">A clearer way to prepare</p>
-          <h2 id="landing-story-title">
-            From your first answer
-            <br />
-            to your next step.
-          </h2>
-          <p>
-            See the intended journey, from choosing your focus to reflecting on
-            the conversation.
-          </p>
-        </header>
-        <ol className="landing-story-steps">
+      <section className="landing-journey" aria-label="Your practice journey">
+        <ol className="landing-journey-steps">
           <li>
             <span className="landing-step-number" aria-hidden="true">
               01
             </span>
             <div>
-              <h3>Prepare</h3>
-              <p>
-                Choose your interview style and focus. Optional background can
-                help personalise the conversation, and you review what you
-                share.
-              </p>
-              <span className="landing-step-detail">
-                Your experience. Your choices.
-              </span>
+              <h2>Prepare</h2>
+              <p>Choose your focus. Review what you share.</p>
             </div>
           </li>
           <li>
@@ -171,14 +130,8 @@ export function LandingView({
               02
             </span>
             <div>
-              <h3>Practise</h3>
-              <p>
-                Make room for a spoken conversation with an AI interviewer. Work
-                through your thinking and practise the follow-ups.
-              </p>
-              <span className="landing-step-detail">
-                Traditional · Behavioral · Situational/Ethics
-              </span>
+              <h2>Practise</h2>
+              <p>Speak, think and follow up at your pace.</p>
             </div>
           </li>
           <li>
@@ -186,57 +139,32 @@ export function LandingView({
               03
             </span>
             <div>
-              <h3>Reflect</h3>
-              <p>
-                Explore how specific, evidence-based feedback can help you
-                notice what was clear and what to develop next.
-              </p>
-              <span className="landing-step-detail">
-                Reflection preview · reports are still in development
-              </span>
+              <h2>Reflect</h2>
+              <p>Find your next step. Reports are still in development.</p>
             </div>
           </li>
         </ol>
       </section>
 
-      <section
-        className="landing-perspective"
-        aria-labelledby="landing-perspective-title"
+      <footer
+        className="landing-pilot-note"
+        aria-label="Pilot status and AI limits"
       >
+        <p>
+          <strong>Invited pilot, in preparation.</strong> Pilot access is by
+          invitation. The final privacy notice and acknowledgement await
+          approval; interview access remains on hold.
+        </p>
         <div>
-          <p className="landing-kicker">Practice with perspective</p>
-          <h2 id="landing-perspective-title">
-            More prepared.
-            <br />
-            Still entirely yourself.
-          </h2>
-        </div>
-        <div className="landing-perspective-copy">
           <p>
-            The goal is a clearer account of your own experience, not a
-            memorised script. Your questions, decisions and reflections make the
-            practice yours.
-          </p>
-          <p className="landing-ai-note">
             AI-generated feedback supports reflection and can be imperfect. It
             does not predict a residency match.
           </p>
+          <Link className="access-text-link" to={destination("/privacy")}>
+            Read the pilot status <span aria-hidden="true">→</span>
+          </Link>
         </div>
-      </section>
-
-      <div className="landing-pilot-note">
-        <div>
-          <span className="landing-status-dot" aria-hidden="true" />
-          <p>
-            <strong>Invited pilot, in preparation.</strong> Pilot access is by
-            invitation. The final privacy notice and acknowledgement process are
-            awaiting approval. Interview access remains on hold.
-          </p>
-        </div>
-        <Link className="access-text-link" to={destination("/privacy")}>
-          Read the pilot status <span aria-hidden="true">→</span>
-        </Link>
-      </div>
+      </footer>
     </section>
   );
 }

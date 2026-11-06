@@ -87,7 +87,7 @@ const routes = [
   ["/", "Find your voice before interview day."],
   ["/sign-in", "Pilot sign-in."],
   ["/privacy", "Pilot privacy status."],
-  ["/setup", "Make practice your own."],
+  ["/setup", "Set up your interview"],
   ["/setup/documents", "Pilot privacy status."],
   ["/setup/cv-review", "Your experience, in your words."],
   ["/setup/device-check", "Check your audio."],
@@ -276,7 +276,7 @@ describe("application routes", () => {
   it("shows an honest preview and identifies the AI interviewer", async () => {
     mount();
     await screen.findByRole("heading", { level: 1, name: routes[0][1] });
-    expect(screen.getByText(/Interview access remains on hold/)).toBeTruthy();
+    expect(screen.getByText(/interview access remains on hold/i)).toBeTruthy();
     expect(screen.getByText(/Dr. Morgan, an AI interviewer/)).toBeTruthy();
     expect(screen.queryByText("Development preview")).toBeNull();
   });
@@ -333,7 +333,7 @@ describe("application routes", () => {
       "Your setup preview is ready.",
     );
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Make practice your own.",
+      "Set up your interview",
     );
     expect(load).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
@@ -346,7 +346,7 @@ describe("application routes", () => {
       await screen.findByRole("link", { name: "Practice setup" }),
     );
     const setup = await screen.findByRole("heading", {
-      name: "Make practice your own.",
+      name: "Set up your interview",
     });
     expect(document.activeElement).toBe(setup);
     expect(document.title).toBe("Practice setup · Matchwise");
@@ -388,7 +388,7 @@ describe("application routes", () => {
       if (!href.startsWith("#")) expect(href).toMatch(/\?mock=1$/);
     }
     fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
-    await screen.findByRole("heading", { name: "Make practice your own." });
+    await screen.findByRole("heading", { name: "Set up your interview" });
     expect(
       screen
         .getByRole("link", { name: /Preview CV review/ })
@@ -569,7 +569,7 @@ describe("pilot API composition", () => {
     );
     expect(prior.snapshot().caption).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
-    await screen.findByRole("heading", { name: "Make practice your own." });
+    await screen.findByRole("heading", { name: "Set up your interview" });
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "15 minutes" })

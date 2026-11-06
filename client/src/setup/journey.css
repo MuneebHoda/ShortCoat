@@ -205,19 +205,20 @@
   }
 }
 
-/* The setup stays light; the session card introduces the interview's navy stage. */
+/* Compact setup controls lead into the interview's navy stage. */
 .practice-journey {
   max-width: 1160px;
 }
 .journey-progress {
   gap: 0.6rem;
-  padding-block: 1.25rem;
-  margin-bottom: 1.5rem;
+  padding-block: 0.65rem;
+  margin-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
 }
 .journey-progress li {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: max-content;
+  white-space: nowrap;
 }
 .journey-progress li span {
   flex-shrink: 0;
@@ -239,43 +240,68 @@
   background: transparent;
   border: 0;
   box-shadow: none;
-  padding-inline: 0;
+  padding: 0;
+}
+.journey-preferences h1 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  margin: 0 0 1rem;
 }
 .preference-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.48fr);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.42fr);
+  gap: 1.25rem;
   align-items: start;
-  margin-top: 2rem;
+  margin-top: 0;
 }
 .preference-form {
   margin: 0;
+  gap: 1rem;
   background: white;
   border: 1px solid #dbe4f0;
-  border-radius: 24px;
-  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 18px;
+  padding: 1.25rem;
   box-shadow: 0 12px 45px #173b680a;
 }
 .preference-tabs {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
+  gap: 0.5rem;
   padding: 0;
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   color: #475569;
 }
 .preference-tabs li {
+  min-width: max-content;
+  flex: 1 1 auto;
+  border-bottom: 2px solid transparent;
+}
+.preference-tabs button,
+.preference-tab-label {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  padding-bottom: 0.6rem;
-  border-bottom: 2px solid transparent;
+  min-height: 44px;
+  padding: 0.25rem;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
 }
-.preference-tabs span {
+.preference-tabs button {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.preference-tabs button > span,
+.preference-tab-label > span {
   font-variant-numeric: tabular-nums;
-  font-size: 0.75rem;
+  flex-shrink: 0;
 }
 .preference-tabs [aria-current] {
   color: #1d4ed8;
@@ -283,34 +309,72 @@
   font-weight: 700;
 }
 .preference-heading h2 {
-  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-size: 1.25rem;
   line-height: 1.25;
   letter-spacing: -0.035em;
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.25rem;
   text-wrap: balance;
 }
 .preference-heading p {
   color: #475569;
-  line-height: 1.6;
+  line-height: 1.5;
   margin: 0;
 }
 .preference-fields {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem;
   min-width: 0;
 }
 .preference-actions {
-  padding-top: 1rem;
+  margin-top: 0;
+  padding-top: 0.75rem;
   border-top: 1px solid #e2e8f0;
   justify-content: space-between;
 }
-.journey-form .journey-choices {
+.preference-form fieldset {
+  gap: 0.5rem;
+}
+.preference-form select,
+.preference-form input:not([type="checkbox"]):not([type="radio"]) {
+  padding-block: 0.5rem;
+}
+.preference-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.journey-form .preference-segments label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  flex: 1 1 80px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  cursor: pointer;
+}
+.preference-segments input {
+  margin: 0;
+  flex-shrink: 0;
+}
+.journey-form .preference-segments label:has(input:checked) {
+  border-color: var(--color-primary);
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.preference-segments label:has(input:focus-visible) {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.journey-form .journey-choices,
+.journey-form .preference-style-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
 .journey-choices label {
-  border-radius: 14px;
-  padding: 1rem;
+  border-radius: 10px;
+  padding: 0.75rem;
   align-items: flex-start;
   flex-wrap: nowrap;
   cursor: pointer;
@@ -333,10 +397,10 @@
   display: block;
 }
 .journey-choices small {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: #475569;
   line-height: 1.55;
-  margin-top: 0.4rem;
+  margin-top: 0.25rem;
   font-weight: 400;
 }
 .journey-choices label:has(input:focus-visible) {
@@ -349,82 +413,55 @@
     radial-gradient(ellipse at 100% 0, #164687 0, transparent 55%), #0b1930;
   border: 1px solid #1e3c62;
   color: #f8fafc;
-  padding: 1.75rem;
-  border-radius: 24px;
-  position: sticky;
-  top: 1.5rem;
-  overflow: hidden;
-}
-.session-summary .eyebrow {
-  color: #bfdbfe;
-  margin-bottom: 0.75rem;
+  padding: 1.25rem;
+  border-radius: 18px;
 }
 .session-summary h2 {
-  font-size: 1.5rem;
+  font-size: 1.1rem;
   line-height: 1.25;
   letter-spacing: -0.035em;
-  margin: 0 0 1.5rem;
+  margin: 0 0 0.4rem;
 }
-.summary-duration {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.55rem;
-  color: #cbd5e1;
-  font-size: 0.85rem;
-  margin-bottom: 1.5rem;
+.summary-brief {
+  color: #dbeafe;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
 }
-.summary-duration strong {
-  color: #fff;
-  font-size: 3rem;
-  letter-spacing: -0.06em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+.summary-toggle {
+  display: none;
+  min-height: 44px;
+  border: 1px solid #8ca5c6;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  background: transparent;
+  color: #f8fafc;
+  cursor: pointer;
 }
 .session-summary dl {
   margin: 0;
 }
 .session-summary dl > div {
   border-top: 1px solid #365071;
-  padding-block: 0.9rem;
+  padding-block: 0.65rem;
 }
 .session-summary dt {
   color: #b9cbe3;
-  font-size: 0.75rem;
-  margin-bottom: 0.35rem;
+  font-size: 0.875rem;
+  margin-bottom: 0.2rem;
 }
 .session-summary dd {
   margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .summary-footnote {
   color: #b9cbe3;
-  font-size: 0.8rem;
-  line-height: 1.65;
-  margin: 1rem 0 0;
-}
-.summary-orbit {
-  height: 48px;
-  width: 76px;
-  margin: 0 0 1.5rem;
-  position: relative;
-}
-.summary-orbit span {
-  position: absolute;
-  inset: 0;
-  border: 1px solid #7dd3fc;
-  border-radius: 50%;
-  transform: rotate(-28deg);
-}
-.summary-orbit span:nth-child(2) {
-  transform: rotate(28deg);
-}
-.summary-orbit span:nth-child(3) {
-  inset: 8px 20px;
-  background: #93c5fd;
-  box-shadow: 0 0 24px #38bdf866;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin: 0.75rem 0 0;
 }
 .document-cards {
   display: grid;
@@ -532,7 +569,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .session-summary {
-    position: static;
+    padding: 1rem;
+  }
+  .summary-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+  .session-summary:not(.session-summary-expanded) .session-summary-details {
+    display: none;
+  }
+  .session-summary-details {
+    margin-top: 0.75rem;
   }
 }
 @media (max-width: 640px) {
@@ -545,11 +592,35 @@
     border-radius: 18px;
   }
   .journey-progress {
-    gap: 0.8rem;
-    font-size: 0.8rem;
+    gap: 0.35rem;
+    padding-block: 0.5rem;
+    margin-bottom: 0.75rem;
   }
   .journey-progress li {
-    flex: 0 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+  .preference-form {
+    padding: 1rem;
+  }
+  .journey-hint,
+  .journey-choices small,
+  .summary-footnote {
+    font-size: 1rem;
+  }
+  .journey-form .preference-style-choices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .preference-tabs {
+    gap: 0.5rem;
+  }
+  .preference-tabs button,
+  .preference-tab-label {
+    gap: 0.25rem;
+    padding-inline: 0;
   }
   .preference-actions {
     flex-direction: column-reverse;

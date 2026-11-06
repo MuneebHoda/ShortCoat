@@ -88,9 +88,11 @@ describe("public illustrative interview studio", () => {
     expect(screen.getByText("AI Interviewer")).toBeTruthy();
     expect(
       screen.getByText(
-        /Fictional examples, not faculty questions or generated feedback/,
+        /Fictional sample, not faculty questions or an assessment/,
       ),
     ).toBeTruthy();
+    expect(screen.getByText(/Synthetic · 12-second sample/)).toBeTruthy();
+    expect(screen.getByText(/No sound, recording or live AI/)).toBeTruthy();
     expect(
       document.querySelector("#interview-sample")?.getAttribute("tabindex"),
     ).toBe("-1");

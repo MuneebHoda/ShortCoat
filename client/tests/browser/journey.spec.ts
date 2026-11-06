@@ -141,9 +141,7 @@ test("actual App completes synthetic setup, removal, start and interview control
   const verify = await privacyBoundary(page);
   await open(page);
   await screenshot(page, info, "journey-preferences-desktop");
-  await page
-    .getByRole("combobox", { name: "Applicant type", exact: true })
-    .selectOption("img");
+  await page.getByRole("radio", { name: "IMG", exact: true }).check();
   await page
     .getByRole("combobox", { name: "Program type", exact: true })
     .selectOption("community");
@@ -220,9 +218,7 @@ test("mobile keyboard journey supports skipping documents and typed synthetic an
   await page.setViewportSize({ width: 375, height: 812 });
   const verify = await privacyBoundary(page);
   await open(page);
-  await page
-    .getByRole("combobox", { name: "Applicant type", exact: true })
-    .selectOption("us_do");
+  await page.getByRole("radio", { name: "US DO", exact: true }).check();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).focus();
@@ -423,12 +419,10 @@ test("guided panels retain choices and exit cancellation restores its trigger wi
 }) => {
   const verify = await privacyBoundary(page);
   await open(page);
-  await page
-    .getByRole("combobox", { name: "Applicant type", exact: true })
-    .selectOption("img");
+  await page.getByRole("radio", { name: "IMG", exact: true }).check();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await expect(
-    page.getByRole("heading", { name: "Find your focus. Set your pace." }),
+    page.getByRole("heading", { name: "Format", exact: true }),
   ).toBeFocused();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
   await page
@@ -436,8 +430,8 @@ test("guided panels retain choices and exit cancellation restores its trigger wi
     .uncheck();
   await page.getByRole("button", { name: "Back to background" }).click();
   await expect(
-    page.getByRole("combobox", { name: "Applicant type", exact: true }),
-  ).toHaveValue("img");
+    page.getByRole("radio", { name: "IMG", exact: true }),
+  ).toBeChecked();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await expect(
     page.getByRole("radio", { name: "30 minutes", exact: true }),
@@ -600,7 +594,7 @@ test("light setup and navy typing controls retain readable text and boundaries",
   const verify = await privacyBoundary(page);
   await open(page);
   await contrast(
-    page.getByRole("combobox", { name: "Applicant type", exact: true }),
+    page.getByRole("combobox", { name: "Program type", exact: true }),
     true,
   );
   await contrast(page.getByRole("button", { name: "Continue to format" }));

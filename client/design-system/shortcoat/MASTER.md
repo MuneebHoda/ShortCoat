@@ -8,6 +8,8 @@ including the public ShortCoat name and presentation-only interview studio.
 
 Issue #72 adds the approved [guided setup and cinematic studio](pages/practice-studio.md),
 with a shared abstract voice identity and a focused practice shell.
+The subsequent approved [compact refinement](pages/compact.md) reduces repeated
+landing/setup content and adds measured page-length and action-position checks.
 
 ## Direction and tokens
 

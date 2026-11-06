@@ -193,7 +193,7 @@ test("public landing modes and manual sample stay local and show illustrative fe
     page.getByRole("link", { name: "Pilot sign-in", exact: true }),
   ).toHaveAttribute("href", "/sign-in");
   await expect(
-    page.getByText("Interview access remains on hold.", { exact: false }),
+    page.getByText(/interview access remains on hold/i),
   ).toBeVisible();
   await verify();
 });
@@ -269,9 +269,13 @@ test("hidden and offscreen samples pause without automatically restarting", asyn
     page.getByRole("button", { name: "Play preview", exact: true }),
   ).toBeEnabled();
   await page.getByRole("button", { name: "Play preview", exact: true }).click();
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight),
-  );
+  await page.evaluate(() => {
+    // The compact landing needs test-only space to move the entire studio offscreen.
+    const spacer = document.createElement("div");
+    spacer.style.height = "120vh";
+    document.body.append(spacer);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
   await expect(page.locator(".studio")).not.toHaveClass(/is-playing/);
   await page.getByRole("link", { name: "Explore the sample" }).click();
   await expect(

@@ -9,9 +9,9 @@ merged #33/PR #69; it does not reopen the interview or privacy contracts.
 
 **Find your voice before interview day.** The page presents residency interview
 practice, personalisation and useful reflection. An asymmetric hero pairs a large
-ink/blue headline with a white studio and contrasting ink persona strip. A short
-Prepare → Practise → Reflect story follows, alongside honest AI-feedback and
-pilot-status copy. Pilot sign-in remains a secondary route.
+ink/blue headline with a compact navy studio and shared abstract voice identity.
+One short Prepare → Practise → Reflect strip follows, with honest AI limits and
+pilot-status copy in the compact footer. Pilot sign-in remains a secondary route.
 
 Use system typography, existing semantic blue/slate tokens, native controls and
 inline SVG. Scoped `access/landing.css` owns this page's presentation; access,
@@ -62,7 +62,7 @@ Current synthetic screenshots and exact observed check/CI results are linked in
 the issue's draft PR. Public previews do not establish live voice readiness or
 the unfinished report pipeline.
 
-Observed local checks on 2026-11-06: **459 client unit tests and 63 Chrome browser
+Historical issue #70 local checks on 2026-11-06: **459 client unit tests and 63 Chrome browser
 tests passed** (90.73% statements, 93.46% lines); **2,046 Python tests passed**
 (88% coverage). Types, lint, formatting, production fixture exclusion, governance,
 locked dependency audits and offline Zizmor passed. The existing large-bundle
@@ -74,3 +74,7 @@ warning remains. Remote CI evidence is reported separately for the pushed commit
 | Desktop reflection   | [Image](../landing/landing-reflection-desktop.png) |
 | Mobile               | [Image](../landing/landing-mobile.png)             |
 | Enlarged mobile text | [Image](../landing/landing-enlarged-mobile.png)    |
+
+The owner-approved [compact refinement](compact.md) under #72/PR #73 supersedes
+the earlier spacing and long story sections. Its measured budgets and current
+evidence are separate from the historical images and results above.

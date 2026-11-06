@@ -46,6 +46,28 @@ body {
 .in-interview .journey-progress {
   display: none;
 }
+.in-preferences .site-header {
+  min-height: 64px;
+}
+.landing-shell .site-footer {
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding-block: 12px;
+}
+.landing-shell .site-footer p {
+  display: none;
+}
+.landing-shell .site-header a,
+.in-preferences .site-header a,
+.landing-shell .site-footer a {
+  min-width: 44px;
+  min-height: 44px;
+}
+.landing-shell .footer-brand {
+  display: inline-flex;
+  align-items: center;
+}
 .practice-shell-label {
   align-self: center;
   margin-right: auto;
@@ -525,6 +547,12 @@ p {
     gap: 8px 24px;
   }
   .site-footer .footer-note {
+    display: none;
+  }
+  .in-preferences .site-header {
+    padding-block: 8px;
+  }
+  .in-preferences .practice-shell-label {
     display: none;
   }
 }

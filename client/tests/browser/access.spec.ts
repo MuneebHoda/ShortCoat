@@ -433,7 +433,7 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
   });
   await page.goto("/setup");
   await expect(
-    page.getByRole("heading", { name: "Make practice your own." }),
+    page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("button", { name: "Continue to personalise" }).click();

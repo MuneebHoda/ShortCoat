@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -9,18 +10,15 @@ import {
 const panels = [
   {
     name: "Background",
-    title: "A practice room for your path.",
-    hint: "Start with the context for your interview.",
+    hint: "Choose your interview context.",
   },
   {
     name: "Format",
-    title: "Find your focus. Set your pace.",
-    hint: "Mix interview styles and choose the time you have.",
+    hint: "Choose your styles and session length.",
   },
   {
     name: "Personalise",
-    title: "Make the conversation your own.",
-    hint: "Add optional context, or keep things simple.",
+    hint: "Add optional context, or continue as you are.",
   },
 ];
 
@@ -84,16 +82,27 @@ export function PreferenceFlow({
               key={item.name}
               aria-current={panel === index ? "step" : undefined}
             >
-              <span aria-hidden="true">
-                {index < panel ? "✓" : `0${index + 1}`}
-              </span>
-              {item.name}
+              {index < panel ? (
+                <button
+                  type="button"
+                  onClick={() => setPanel(index)}
+                  aria-label={`Edit ${item.name.toLowerCase()}`}
+                >
+                  <span aria-hidden="true">✓</span>
+                  {item.name}
+                </button>
+              ) : (
+                <span className="preference-tab-label">
+                  <span aria-hidden="true">{index + 1}</span>
+                  {item.name}
+                </span>
+              )}
             </li>
           ))}
         </ol>
         <div className="preference-heading">
           <h2 ref={heading} tabIndex={-1}>
-            {panels[panel]!.title}
+            {panels[panel]!.name}
           </h2>
           <p>{panels[panel]!.hint}</p>
         </div>
@@ -137,54 +146,54 @@ export function SessionSummary({
   tailored?: boolean;
   children?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   return (
     <aside
-      className="session-summary setup-summary"
+      className={`session-summary setup-summary${expanded ? " session-summary-expanded" : ""}`}
       aria-label="Your session summary"
     >
-      <div className="summary-orbit" aria-hidden="true">
-        <span />
-        <span />
-        <span />
+      <div className="summary-heading">
+        <h2>Session summary</h2>
+        <p className="summary-brief">
+          {minutes} min · {specialty}
+        </p>
       </div>
-      <p className="eyebrow">Your practice room</p>
-      <h2>
-        A little preparation.
-        <br />A clearer voice.
-      </h2>
-      <p className="summary-duration">
-        <strong>{minutes}</strong> minutes of practice
-      </p>
-      <dl>
-        <div>
-          <dt>Specialty</dt>
-          <dd>{specialty}</dd>
-        </div>
-        <div>
-          <dt>Interview styles</dt>
-          <dd>
-            {styles.length ? styles.join(" · ") : "Choose at least one style"}
-          </dd>
-        </div>
-        <div>
-          <dt>Program context</dt>
-          <dd>
-            {tailored
-              ? "Your supplied program facts"
-              : "Specialty-level practice"}
-          </dd>
-        </div>
-        {confidence !== undefined && (
+      <button
+        type="button"
+        className="summary-toggle"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? "Hide session details" : "Show session details"}
+      </button>
+      <div id={detailsId} className="session-summary-details">
+        <dl>
           <div>
-            <dt>Confidence</dt>
-            <dd>{confidence || "Not answered"}</dd>
+            <dt>Interview styles</dt>
+            <dd>
+              {styles.length ? styles.join(" · ") : "Choose at least one style"}
+            </dd>
           </div>
-        )}
-      </dl>
-      <p className="summary-footnote">
-        Your camera stays off. You stay in control.
-      </p>
-      {children}
+          <div>
+            <dt>Program context</dt>
+            <dd>
+              {tailored
+                ? "Your supplied program facts"
+                : "Specialty-level practice"}
+            </dd>
+          </div>
+          {confidence !== undefined && (
+            <div>
+              <dt>Confidence</dt>
+              <dd>{confidence || "Not answered"}</dd>
+            </div>
+          )}
+        </dl>
+        <p className="summary-footnote">Your camera stays off.</p>
+      </div>
+      {children && <div className="session-summary-extra">{children}</div>}
     </aside>
   );
 }

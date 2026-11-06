@@ -132,12 +132,10 @@ describe("integrated setup journey", () => {
   it("guides preferences with retained choices, a live summary and focus on the next panel", () => {
     const { fetcher } = mount();
     expect(screen.queryByRole("checkbox", { name: "Traditional" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Applicant type"), {
-      target: { value: "img" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     format();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Find your focus. Set your pace." }),
+      screen.getByRole("heading", { name: "Format" }),
     );
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Behavioral" }));
@@ -151,15 +149,36 @@ describe("integrated setup journey", () => {
       target: { value: "4" },
     });
     expect(summary.textContent).toContain("4 of 5");
-    fireEvent.click(screen.getByRole("button", { name: "Back to format" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Background" }),
+    );
+    const applicants = within(
+      screen.getByRole("group", { name: "Applicant type" }),
+    );
+    expect(
+      applicants
+        .getAllByRole<HTMLInputElement>("radio")
+        .filter((item) => item.checked),
+    ).toEqual([applicants.getByRole("radio", { name: "IMG" })]);
+    expect(screen.queryByRole("button", { name: "Edit format" })).toBeNull();
+    format();
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "30 minutes" })
         .checked,
     ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back to background" }));
     expect(
-      (screen.getByLabelText("Applicant type") as HTMLSelectElement).value,
-    ).toBe("img");
+      screen.getByRole<HTMLInputElement>("radio", { name: "IMG" }).checked,
+    ).toBe(true);
+    personalise();
+    expect(
+      (
+        screen.getByLabelText(
+          "Interview confidence (optional)",
+        ) as HTMLSelectElement
+      ).value,
+    ).toBe("4");
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -269,9 +288,7 @@ describe("integrated setup journey", () => {
         }) as HTMLOptionElement
       ).disabled,
     ).toBe(true);
-    fireEvent.change(screen.getByLabelText("Applicant type"), {
-      target: { value: "img" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     fireEvent.change(screen.getByLabelText("Program type"), {
       target: { value: "community" },
     });
@@ -632,9 +649,7 @@ describe("integrated setup journey", () => {
       parse: async () =>
         reply({ code: "unauthorized", message: "private" }, 401),
     });
-    fireEvent.change(screen.getByLabelText("Applicant type"), {
-      target: { value: "img" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     personalise();
     fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
       target: { value: "5" },
@@ -660,8 +675,10 @@ describe("integrated setup journey", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Set up your interview" });
     expect(
-      (screen.getByLabelText("Applicant type") as HTMLSelectElement).value,
-    ).toBe("us_md");
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: "US MD",
+      }).checked,
+    ).toBe(true);
     personalise();
     expect(
       (

@@ -57,20 +57,13 @@ export function SetupForm({
   return (
     <section className="setup-experience" aria-labelledby="page-title">
       <header className="setup-intro">
-        <p className="setup-eyebrow">The practice room / Setup</p>
         <h1 id="page-title" tabIndex={-1}>
-          Make practice <em>your own.</em>
+          Set up your interview
         </h1>
-        <p>
-          Choose a focus, find your pace, and make a little room to prepare.
-        </p>
         <div className="setup-preview-note">
-          <span aria-hidden="true" className="setup-preview-mark">
-            i
-          </span>
           <p>
-            <strong>Synthetic setup preview.</strong> Explore the choices below.
-            Nothing is saved and no interview will start.
+            <strong>Synthetic setup preview.</strong> Nothing is saved and no
+            interview will start.
           </p>
         </div>
       </header>
@@ -92,12 +85,7 @@ export function SetupForm({
               className="setup-fieldset"
               aria-describedby="specialty-hint"
             >
-              <legend>
-                <span className="setup-step" aria-hidden="true">
-                  01
-                </span>
-                Your specialty
-              </legend>
+              <legend>Your specialty</legend>
               <p id="specialty-hint" className="setup-hint">
                 Where would you like to focus?
               </p>
@@ -124,8 +112,8 @@ export function SetupForm({
                   interview content is coming soon.
                 </p>
               )}
-              <div className="setup-coming-soon">
-                <p>More specialties, on the way</p>
+              <details className="setup-coming-soon">
+                <summary>More specialties (coming soon)</summary>
                 <ul>
                   {comingSoonSpecialties.map((name) => (
                     <li key={name}>
@@ -142,7 +130,7 @@ export function SetupForm({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </details>
             </fieldset>
           </>
         }
@@ -155,16 +143,11 @@ export function SetupForm({
               }
               aria-invalid={styleError || undefined}
             >
-              <legend>
-                <span className="setup-step" aria-hidden="true">
-                  02
-                </span>
-                Interview style
-              </legend>
+              <legend>Interview style</legend>
               <p id="style-hint" className="setup-hint">
                 Mix your styles. Choose at least one.
               </p>
-              <div className="setup-styles">
+              <div className="setup-styles preference-style-choices">
                 {setupStyles.map((style, index) => (
                   <label className="setup-choice setup-style" key={style.id}>
                     <input
@@ -201,20 +184,9 @@ export function SetupForm({
                 </p>
               )}
             </fieldset>
-            <fieldset
-              className="setup-fieldset"
-              aria-describedby="duration-hint"
-            >
-              <legend>
-                <span className="setup-step" aria-hidden="true">
-                  03
-                </span>
-                Time to practice
-              </legend>
-              <p id="duration-hint" className="setup-hint">
-                A focused session or a little more room to settle in.
-              </p>
-              <div className="setup-durations">
+            <fieldset className="setup-fieldset">
+              <legend>Time to practice</legend>
+              <div className="setup-durations preference-segments">
                 {([15, 30] as const).map((duration) => (
                   <label className="setup-choice setup-duration" key={duration}>
                     <input
@@ -228,9 +200,7 @@ export function SetupForm({
                       }}
                       aria-label={`${duration} minutes`}
                     />
-                    <span>
-                      <strong>{duration}</strong> minutes
-                    </span>
+                    <span>{duration} minutes</span>
                   </label>
                 ))}
               </div>
@@ -244,9 +214,6 @@ export function SetupForm({
               aria-describedby="confidence-hint confidence-scale"
             >
               <legend>
-                <span className="setup-step" aria-hidden="true">
-                  04
-                </span>
                 How confident do you feel about residency interviews?
               </legend>
               <p id="confidence-hint" className="setup-hint">

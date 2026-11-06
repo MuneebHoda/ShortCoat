@@ -55,6 +55,10 @@ three preference panels, use the sample statement or skip documents, review,
 then start the simulated interview. **Type your answer** opens its optional
 composer. Exit practice asks before clearing the session. This demo records no
 speech and uses no live services. The public privacy hold remains in effect.
+The [compact refinement](design-system/shortcoat/pages/compact.md) keeps the
+landing short and preference actions near the fields. On mobile, use **Show
+session details** to expand the summary; future static-preview specialties are
+under **More specialties (coming soon)**.
 
 See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
 UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.

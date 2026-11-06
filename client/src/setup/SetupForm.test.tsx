@@ -80,6 +80,7 @@ describe("synthetic interview setup", () => {
     "Physical Medicine and Rehabilitation (PM&R)",
   ])("shows %s as unavailable and cannot select it", (name) => {
     mount();
+    fireEvent.click(screen.getByText("More specialties (coming soon)"));
     const unavailable = screen.getByRole<HTMLInputElement>("radio", {
       name: (accessibleName) => accessibleName.startsWith(name),
     });
@@ -89,6 +90,47 @@ describe("synthetic interview setup", () => {
     fireEvent.click(label!);
     expect(unavailable.checked).toBe(false);
     expect(radio(/^Internal Medicine/).checked).toBe(true);
+  });
+
+  it("discloses future specialties without hiding the selectable preview choices", () => {
+    mount();
+    const disclosure = screen.getByText("More specialties (coming soon)");
+    const details = disclosure.closest("details")!;
+    expect(details.open).toBe(false);
+    expect(radio(/^Internal Medicine/).disabled).toBe(false);
+    expect(radio(/^General Surgery/).disabled).toBe(false);
+    fireEvent.click(disclosure);
+    expect(details.open).toBe(true);
+    expect(radio(/^Physical Medicine/).disabled).toBe(true);
+    fireEvent.click(disclosure);
+    expect(details.open).toBe(false);
+  });
+
+  it("jumps to completed panels without losing choices or bypassing forward validation", () => {
+    mount();
+    expect(screen.queryByRole("button", { name: "Edit format" })).toBeNull();
+    fireEvent.click(radio(/^General Surgery/));
+    format();
+    fireEvent.click(radio("30 minutes"));
+    personalise();
+    fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Background" }),
+    );
+    expect(radio(/^General Surgery/).checked).toBe(true);
+    format();
+    expect(radio("30 minutes").checked).toBe(true);
+    for (const name of styles) fireEvent.click(style(name));
+    fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
+    format();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to personalise" }),
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(/at least one/);
+    expect(document.activeElement).toBe(style(styles[0]));
+    expect(
+      screen.queryByRole("button", { name: "Preview my setup" }),
+    ).toBeNull();
   });
 
   it("requires at least one style and connects readable validation to the controls", () => {

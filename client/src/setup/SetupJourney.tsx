@@ -223,13 +223,9 @@ export function SetupJourney({
       <SetupProgress step={step} />
       {step === 1 && (
         <section className="journey-panel journey-preferences">
-          <p className="eyebrow">Setup · Step 1 of 4</p>
           <h1 id="page-title" tabIndex={-1}>
             Set up your interview
           </h1>
-          <p className="page-intro">
-            Choose what you want to practise. Documents are optional.
-          </p>
           <PreferenceFlow
             onSubmit={preferences}
             validateFormat={() => {
@@ -275,50 +271,55 @@ export function SetupJourney({
                     ))}
                   </select>
                 </label>
-                <div className="journey-columns">
-                  <label>
-                    Applicant type
-                    <select
-                      value={draft.applicantType}
-                      onChange={(event) =>
-                        edit({
-                          applicantType: event.target
-                            .value as SetupConfiguration["applicantType"],
-                        })
-                      }
-                    >
-                      <option value="us_md">US MD</option>
-                      <option value="us_do">US DO</option>
-                      <option value="img">IMG</option>
-                    </select>
-                  </label>
-                  <label>
-                    Program type
-                    <select
-                      value={draft.programType}
-                      onChange={(event) =>
-                        edit({
-                          programType: event.target
-                            .value as SetupConfiguration["programType"],
-                        })
-                      }
-                    >
-                      <option value="university">University</option>
-                      <option value="university_affiliated_community">
-                        University-affiliated community
-                      </option>
-                      <option value="community">Community</option>
-                    </select>
-                  </label>
-                </div>
+                <fieldset>
+                  <legend>Applicant type</legend>
+                  <div className="preference-segments">
+                    {(
+                      [
+                        ["us_md", "US MD"],
+                        ["us_do", "US DO"],
+                        ["img", "IMG"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <label key={value}>
+                        <input
+                          type="radio"
+                          name="applicantType"
+                          value={value}
+                          checked={draft.applicantType === value}
+                          onChange={() => edit({ applicantType: value })}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <label>
+                  Program type
+                  <select
+                    value={draft.programType}
+                    onChange={(event) =>
+                      edit({
+                        programType: event.target
+                          .value as SetupConfiguration["programType"],
+                      })
+                    }
+                  >
+                    <option value="university">University</option>
+                    <option value="university_affiliated_community">
+                      University-affiliated community
+                    </option>
+                    <option value="community">Community</option>
+                  </select>
+                </label>
               </>
             }
             format={
               <>
                 <fieldset>
                   <legend>Interview styles</legend>
-                  <p>Choose at least one.</p>
-                  <div className="journey-choices">
+                  <p className="journey-hint">Choose at least one.</p>
+                  <div className="journey-choices preference-style-choices">
                     {config.styles.map((style, index) => (
                       <label key={style.id}>
                         <input
@@ -360,12 +361,13 @@ export function SetupJourney({
                 </fieldset>
                 <fieldset>
                   <legend>Interview length</legend>
-                  <div className="journey-choices">
+                  <div className="preference-segments">
                     {config.targetMinutesOptions.map((minutes) => (
                       <label key={minutes}>
                         <input
                           type="radio"
                           name="minutes"
+                          value={minutes}
                           checked={draft.targetMinutes === minutes}
                           onChange={() => edit({ targetMinutes: minutes })}
                         />
