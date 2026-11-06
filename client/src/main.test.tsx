@@ -21,6 +21,25 @@ vi.mock("./config/client", () => ({
   }),
 }));
 
+vi.mock("./access/api", async () => {
+  const actual =
+    await vi.importActual<typeof import("./access/api")>("./access/api");
+  return {
+    ...actual,
+    createPilotClient: () => ({
+      current: async () => null,
+      login: async () => ({ authenticated: true, isAdmin: false }),
+      logout: async () => undefined,
+      allowance: async () => ({
+        canStart: true,
+        reason: null,
+        nextFreeAt: null,
+        hasGrant: false,
+      }),
+    }),
+  };
+});
+
 beforeEach(() => {
   vi.resetModules();
   window.history.replaceState(null, "", "/");
@@ -37,9 +56,9 @@ it("boots the page into the HTML root", async () => {
   await waitFor(() => {
     expect(
       screen.getByRole("heading", {
-        name: "Your next interview starts with practice.",
+        name: "Make room for your own voice.",
       }).textContent,
-    ).toBe("Your next interview starts with practice.");
+    ).toBe("Make room for your own voice.");
   });
 });
 

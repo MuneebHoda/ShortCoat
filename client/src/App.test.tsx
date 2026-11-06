@@ -7,11 +7,13 @@ import {
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { PilotError, type Allowance, type PilotClient } from "./access/api";
 import { type ConfigClient, type PublicConfig } from "./config/client";
 import { createInterviewController } from "./interview/controller";
+import * as interviewFactory from "./interview/controller";
 import { DeviceCheckView, InterviewView } from "./interview/views";
 import {
   FakeInterviewTransport,
@@ -37,28 +39,50 @@ const config: PublicConfig = {
   },
 };
 
-function mount(path = "/", client?: ConfigClient) {
+afterEach(() => vi.restoreAllMocks());
+
+function anonymousPilotClient() {
+  return {
+    current: vi.fn<PilotClient["current"]>().mockResolvedValue(null),
+    login: vi
+      .fn<PilotClient["login"]>()
+      .mockResolvedValue({ authenticated: true, isAdmin: false }),
+    logout: vi.fn<PilotClient["logout"]>().mockResolvedValue(undefined),
+    allowance: vi.fn<PilotClient["allowance"]>().mockResolvedValue({
+      canStart: true,
+      reason: null,
+      nextFreeAt: null,
+      hasGrant: false,
+    }),
+  };
+}
+
+function mount(
+  path = "/",
+  client?: ConfigClient,
+  pilotClient: PilotClient = anonymousPilotClient(),
+) {
   const configClient = client ?? {
     kind: "http",
     load: vi.fn().mockResolvedValue(config),
   };
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <App configClient={configClient} />
+      <App configClient={configClient} pilotClient={pilotClient} />
     </MemoryRouter>,
   );
 }
 
 const routes = [
-  ["/", "Your next interview starts with practice."],
-  ["/sign-in", "A place to begin."],
-  ["/privacy", "Your preparation is personal."],
+  ["/", "Make room for your own voice."],
+  ["/sign-in", "A thoughtful place to begin."],
+  ["/privacy", "Before practice, a clear understanding."],
   ["/setup", "Make practice your own."],
   ["/setup/cv-review", "Your experience, in your words."],
   ["/setup/device-check", "Settle in. Find your voice."],
   ["/interview", "A space for the conversation."],
   ["/report", "Room to reflect and grow."],
-  ["/coming-soon", "More room to practice."],
+  ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
   ["/admin", "A place for the pilot team."],
 ];
@@ -99,6 +123,7 @@ describe("application routes", () => {
               load: vi.fn().mockResolvedValue(config),
             }}
             interviewController={controller}
+            pilotClient={anonymousPilotClient()}
           />
         </MemoryRouter>
       </StrictMode>,
@@ -115,7 +140,7 @@ describe("application routes", () => {
     expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Overview" }));
     await screen.findByRole("heading", {
-      name: "Your next interview starts with practice.",
+      name: "Make room for your own voice.",
     });
     await waitFor(() => expect(transport.disposed).toBe(true));
     expect(microphone.snapshot().status).toBe("disposed");
@@ -176,14 +201,17 @@ describe("application routes", () => {
       expect(
         screen.getByRole("navigation", { name: "Main navigation" }),
       ).toBeTruthy();
-      expect(screen.queryByRole("textbox")).toBeNull();
+      if (path === "/sign-in") {
+        expect(await screen.findByLabelText("Invited email")).toBeTruthy();
+        expect(screen.getByLabelText("Personal code")).toBeTruthy();
+      } else expect(screen.queryByRole("textbox")).toBeNull();
       if (path === "/setup/device-check") {
         expect(
           screen.getByRole<HTMLButtonElement>("button", {
             name: "Start interview",
           }).disabled,
         ).toBe(true);
-      } else {
+      } else if (path !== "/sign-in") {
         expect(
           screen.queryByRole("button", {
             name: /start|upload|download|sign in/i,
@@ -209,7 +237,8 @@ describe("application routes", () => {
             name: /^Internal Medicine/,
           }).checked,
         ).toBe(true);
-      } else expect(document.querySelector("input")).toBeNull();
+      } else if (path !== "/sign-in")
+        expect(document.querySelector("input")).toBeNull();
       expect(document.querySelector("video, audio, iframe")).toBeNull();
     },
   );
@@ -217,7 +246,7 @@ describe("application routes", () => {
   it("shows an honest preview and identifies the AI interviewer", async () => {
     mount();
     await screen.findByRole("heading", { level: 1, name: routes[0][1] });
-    expect(screen.getByText(/Interview practice is coming soon/)).toBeTruthy();
+    expect(screen.getByText(/Interview access remains on hold/)).toBeTruthy();
     expect(screen.getByText(/Dr. Morgan, an AI interviewer/)).toBeTruthy();
     expect(screen.queryByText("Development preview")).toBeNull();
   });
@@ -256,6 +285,7 @@ describe("application routes", () => {
         <App
           configClient={{ kind: "http", load }}
           interviewController={controller}
+          pilotClient={anonymousPilotClient()}
         />
       </MemoryRouter>,
     );
@@ -278,7 +308,7 @@ describe("application routes", () => {
     const load = vi.fn().mockResolvedValue(config);
     mount("/", { kind: "http", load });
     fireEvent.click(
-      await screen.findByRole("link", { name: /Explore the practice journey/ }),
+      await screen.findByRole("link", { name: /Explore setup preview/ }),
     );
     const setup = await screen.findByRole("heading", {
       name: "Make practice your own.",
@@ -326,7 +356,7 @@ describe("application routes", () => {
       if (!href.startsWith("#")) expect(href).toMatch(/\?mock=1$/);
     }
     fireEvent.click(
-      screen.getByRole("link", { name: /Explore the practice journey/ }),
+      screen.getByRole("link", { name: /Explore setup preview/ }),
     );
     await screen.findByRole("heading", { name: "Make practice your own." });
     expect(
@@ -350,7 +380,7 @@ describe("application routes", () => {
     ).toBeTruthy();
     expect(
       screen
-        .getByRole("link", { name: /Explore the practice journey/ })
+        .getByRole("link", { name: /Explore setup preview/ })
         .getAttribute("href"),
     ).toBe("/setup");
   });
@@ -407,5 +437,148 @@ describe("configuration loading", () => {
     rendered.unmount();
     expect(signal?.aborted).toBe(true);
     await waitFor(() => expect(screen.queryByRole("main")).toBeNull());
+  });
+});
+
+describe("pilot API composition", () => {
+  async function submitInvitation() {
+    fireEvent.change(await screen.findByLabelText("Invited email"), {
+      target: { value: "synthetic-applicant@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Personal code"), {
+      target: { value: "ABCD-EFGH" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  }
+
+  it.each([
+    [null, true, "Before practice, a clear understanding."],
+    ["active_interview", false, "Before practice, a clear understanding."],
+    ["capacity_unavailable", false, "Before practice, a clear understanding."],
+    ["allowance_unavailable", false, "Paid plans are coming soon."],
+  ] as const)(
+    "routes the authenticated %s server allowance without bypassing privacy",
+    async (reason, canStart, heading) => {
+      const pilot = anonymousPilotClient();
+      const allowance: Allowance = {
+        canStart,
+        reason,
+        nextFreeAt:
+          reason === "allowance_unavailable" ? "2026-12-01T12:00:00Z" : null,
+        hasGrant: false,
+      };
+      pilot.allowance.mockResolvedValue(allowance);
+      mount("/sign-in?next=https://untrusted.example.test", undefined, pilot);
+      await submitInvitation();
+      await screen.findByRole("heading", { level: 1, name: heading });
+      expect(pilot.login).toHaveBeenCalledTimes(1);
+      expect(pilot.allowance).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: /accept|continue|start interview/i,
+        }),
+      ).toBeNull();
+      if (canStart)
+        expect(
+          screen.getByText("An interview is available on your account."),
+        ).toBeTruthy();
+      if (reason === "capacity_unavailable")
+        expect(
+          screen.getByText(
+            "All interviewers are busy, please try again in a few minutes.",
+          ),
+        ).toBeTruthy();
+      for (const link of screen.getAllByRole("link")) {
+        expect(link.getAttribute("href")).not.toContain(
+          "untrusted.example.test",
+        );
+      }
+    },
+  );
+
+  it("clears setup selections and disposes the owned interview view after session expiry", async () => {
+    const original = interviewFactory.createInterviewController;
+    const owned: ReturnType<typeof createInterviewController>[] = [];
+    const disposal: ReturnType<typeof vi.fn>[] = [];
+    vi.spyOn(interviewFactory, "createInterviewController").mockImplementation(
+      (options) => {
+        const controller = original(options);
+        owned.push(controller);
+        disposal.push(vi.spyOn(controller, "dispose"));
+        return controller;
+      },
+    );
+    const pilot = anonymousPilotClient();
+    pilot.current
+      .mockResolvedValueOnce({ authenticated: true, isAdmin: false })
+      .mockResolvedValueOnce(null);
+    mount("/setup", undefined, pilot);
+    await screen.findByRole("button", { name: "Sign out" });
+    fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(screen.getByRole("radio", { name: "5" }));
+    const prior = owned.at(-1)!;
+    const priorDisposal = disposal.at(-1)!;
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "30 minutes" })
+        .checked,
+    ).toBe(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fireEvent.focus(window);
+    await screen.findByRole("heading", {
+      name: "A thoughtful place to begin.",
+    });
+    await waitFor(() => expect(priorDisposal).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status").textContent).toContain(
+      "session has expired",
+    );
+    expect(prior.snapshot().caption).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
+    await screen.findByRole("heading", { name: "Make practice your own." });
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "15 minutes" })
+        .checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "5" }).checked,
+    ).toBe(false);
+  });
+
+  it("clears private UI on failed logout and offers a retry without claiming revocation", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+    pilot.logout
+      .mockRejectedValueOnce(new PilotError("unavailable"))
+      .mockResolvedValueOnce(undefined);
+    mount("/setup", undefined, pilot);
+    await screen.findByRole("button", { name: "Sign out" });
+    fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("heading", {
+      name: "A thoughtful place to begin.",
+    });
+    expect(
+      screen
+        .getAllByRole("alert")
+        .some((alert) =>
+          alert.textContent?.includes("server sign-out could not be confirmed"),
+        ),
+    ).toBe(true);
+    expect(document.body.textContent).not.toContain("You’re signed out.");
+    expect(screen.queryByText("Your setup")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry sign-out" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "You’re signed out.",
+      ),
+    );
+    expect(pilot.logout).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText<HTMLInputElement>("Invited email").value).toBe(
+      "",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Personal code").value).toBe(
+      "",
+    );
   });
 });
