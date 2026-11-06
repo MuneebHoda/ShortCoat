@@ -9,7 +9,7 @@ import {
 import { Link } from "react-router";
 
 import type { PilotSnapshot } from "./controller";
-import { LandingStudio } from "./LandingStudio";
+import { LandingStudio, type LandingStudioHandle } from "./LandingStudio";
 import { VoicePresence } from "../ui/VoicePresence";
 import "./access.css";
 import "./landing.css";
@@ -66,6 +66,7 @@ export function LandingView({
   destination: Destination;
   demo?: boolean;
 }) {
+  const studio = useRef<LandingStudioHandle>(null);
   return (
     <section
       className="access-page access-landing landing"
@@ -84,14 +85,18 @@ export function LandingView({
             </span>
           </Heading>
           <p className="landing-description">
-            Audio-first practice, personalisation and reflection.
+            Audio-first practice, made personal.
             <br />
             Explore {appName} with {personaName}, an AI interviewer.
           </p>
           <div className="landing-actions">
-            <a className="button landing-primary" href="#interview-sample">
+            <button
+              className="button landing-primary"
+              type="button"
+              onClick={() => studio.current?.startPreview()}
+            >
               Explore the sample <span aria-hidden="true">↗</span>
-            </a>
+            </button>
             <Link
               className="access-text-link landing-sign-in"
               to={destination("/sign-in")}
@@ -100,7 +105,7 @@ export function LandingView({
             </Link>
           </div>
           <p className="landing-preview-note">
-            Fictional preview. No microphone, uploads or sign-in needed.
+            No microphone, uploads or sign-in needed.
           </p>
           {demo && (
             <Link
@@ -111,7 +116,7 @@ export function LandingView({
             </Link>
           )}
         </div>
-        <LandingStudio personaName={personaName} />
+        <LandingStudio personaName={personaName} ref={studio} />
       </div>
 
       <section className="landing-journey" aria-label="Your practice journey">
@@ -151,9 +156,9 @@ export function LandingView({
         aria-label="Pilot status and AI limits"
       >
         <p>
-          <strong>Invited pilot, in preparation.</strong> Pilot access is by
-          invitation. The final privacy notice and acknowledgement await
-          approval; interview access remains on hold.
+          <strong>Pilot access is by invitation.</strong> The final privacy
+          notice and acknowledgement await approval; interview access remains on
+          hold.
         </p>
         <div>
           <p>

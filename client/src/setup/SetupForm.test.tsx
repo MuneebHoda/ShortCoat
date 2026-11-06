@@ -115,7 +115,7 @@ describe("synthetic interview setup", () => {
     personalise();
     fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Background" }),
+      screen.getByRole("heading", { name: "Choose your interview context" }),
     );
     expect(radio(/^General Surgery/).checked).toBe(true);
     format();

@@ -27,10 +27,13 @@ fixed fictional Prompt → Example response → Reflection scenes. Reflection is
 labelled illustrative coaching, not an assessment. Samples are not faculty
 questions, model output or a score; they contain no applicant information.
 
-The primary anchor focuses the sample section. Scene buttons and Next/Back work
+The primary **Explore the sample** button uses the studio's typed, presentation-only
+`startPreview()` action to focus the sample and start the selected style at Prompt.
+An offscreen start waits for visibility; hiding the page, changing style or using
+manual controls cancels that pending intent. Scene buttons and Next/Back work
 without animation. Play advances through three four-second scenes and stops;
 Pause interrupts, Replay starts a fresh sequence, and selecting a style resets
-and pauses. Only the waveform animates during playback. Hidden/offscreen views
+and pauses. The abstract voice identity animates during explicit playback. Hidden/offscreen views
 pause without automatic resumption. Reduced motion retains manual navigation and
 disables timed playback. Timers and listeners are released on unmount.
 
@@ -76,5 +79,7 @@ warning remains. Remote CI evidence is reported separately for the pushed commit
 | Enlarged mobile text | [Image](../landing/landing-enlarged-mobile.png)    |
 
 The owner-approved [compact refinement](compact.md) under #72/PR #73 supersedes
-the earlier spacing and long story sections. Its measured budgets and current
-evidence are separate from the historical images and results above.
+the earlier spacing and long story sections. The subsequent
+[expressive blue refinement](expressive.md) gives the active conversation greater
+visual emphasis and connects the primary action directly to playback. Its current
+evidence is separate from the historical images and results above.

@@ -180,8 +180,15 @@ test("local changes and submit make no content request, storage write or media r
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
   await page.getByRole("button", { name: "Continue to personalise" }).click();
+  const summary = page.getByRole("complementary", {
+    name: "Your session summary",
+  });
+  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
   await page.getByRole("radio", { name: "5", exact: true }).check();
+  await expect(summary.getByText("5 of 5", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Leave unanswered" }).click();
+  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
+  await expect(summary).not.toContainText("Not answered");
   await page.getByRole("button", { name: "Preview my setup" }).click();
   await expect(page.getByRole("status")).toContainText(
     "Nothing has been saved or started.",

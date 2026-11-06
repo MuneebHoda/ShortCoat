@@ -200,7 +200,9 @@ export function SetupForm({
                       }}
                       aria-label={`${duration} minutes`}
                     />
-                    <span>{duration} minutes</span>
+                    <span className="preference-duration-label">
+                      <strong>{duration}</strong> minutes
+                    </span>
                   </label>
                 ))}
               </div>

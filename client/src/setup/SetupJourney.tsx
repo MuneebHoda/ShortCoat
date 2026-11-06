@@ -289,7 +289,7 @@ export function SetupJourney({
                           checked={draft.applicantType === value}
                           onChange={() => edit({ applicantType: value })}
                         />
-                        {label}
+                        <span>{label}</span>
                       </label>
                     ))}
                   </div>
@@ -371,7 +371,9 @@ export function SetupJourney({
                           checked={draft.targetMinutes === minutes}
                           onChange={() => edit({ targetMinutes: minutes })}
                         />
-                        {minutes} minutes
+                        <span className="preference-duration-label">
+                          <strong>{minutes}</strong> minutes
+                        </span>
                       </label>
                     ))}
                   </div>

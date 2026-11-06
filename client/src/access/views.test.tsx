@@ -298,10 +298,8 @@ describe("truthful pilot and allowance views", () => {
       screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
     ).toBe("/sign-in");
     expect(
-      screen
-        .getByRole("link", { name: /Explore the sample/ })
-        .getAttribute("href"),
-    ).toBe("#interview-sample");
+      screen.getByRole("button", { name: /Explore the sample/ }),
+    ).toBeTruthy();
     expect(document.body.textContent).toContain(
       "AI-generated feedback supports reflection and can be imperfect",
     );
@@ -311,6 +309,31 @@ describe("truthful pilot and allowance views", () => {
     expect(document.body.textContent).not.toMatch(
       /anonymous|zero.retention|zero data retention|endorse|success rate/i,
     );
+  });
+
+  it("wires the primary sample action to the same studio and preserves the selected style", () => {
+    render(
+      <MemoryRouter>
+        <LandingView
+          appName="ShortCoat"
+          personaName="Dr. Morgan"
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    const sample = screen.getByRole("region", { name: "Your practice room" });
+    const scroll = vi.fn();
+    sample.scrollIntoView = scroll;
+    fireEvent.click(screen.getByRole("button", { name: "Behavioral" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reflection" }));
+    fireEvent.click(screen.getByRole("button", { name: /Explore the sample/ }));
+    expect(document.activeElement).toBe(sample);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Prompt",
+    );
+    expect(screen.getByRole("status").textContent).toContain("Behavioral");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Pause preview" })).toBeTruthy();
   });
 
   it("keeps the concise journey and pilot readiness limits available together", () => {

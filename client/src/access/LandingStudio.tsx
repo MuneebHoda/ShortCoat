@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { VoicePresence } from "../ui/VoicePresence";
 
 const styles = [
@@ -43,6 +49,7 @@ type Preview = {
   scene: Scene;
   playing: boolean;
   complete: boolean;
+  pendingStart: boolean;
   run: number;
 };
 const initial: Preview = {
@@ -50,6 +57,7 @@ const initial: Preview = {
   scene: 0,
   playing: false,
   complete: false,
+  pendingStart: false,
   run: 0,
 };
 const motionQuery = "(prefers-reduced-motion: reduce)";
@@ -62,17 +70,55 @@ function reducedMotion(): boolean {
   );
 }
 
-export function LandingStudio({ personaName }: { personaName: string }) {
+export type LandingStudioHandle = {
+  startPreview: () => void;
+};
+
+export function LandingStudio({
+  personaName,
+  ref,
+}: {
+  personaName: string;
+  ref?: Ref<LandingStudioHandle>;
+}) {
   const [preview, setPreview] = useState(initial);
   const [reduced, setReduced] = useState(reducedMotion);
-  const [inView, setInView] = useState(true);
+  const [inView, setInView] = useState(
+    () => typeof IntersectionObserver !== "function",
+  );
   const [pageVisible, setPageVisible] = useState(
     () =>
       typeof document === "undefined" || document.visibilityState !== "hidden",
   );
   const studio = useRef<HTMLElement>(null);
+  const availability = useRef({
+    active: false,
+    inView,
+    visible: pageVisible,
+    reduced,
+  });
   const sample = styles[preview.style];
   const canPlay = !reduced && inView && pageVisible;
+
+  useImperativeHandle(ref, () => ({
+    startPreview() {
+      const current = availability.current;
+      if (!current.active) return;
+      setPreview((previous) => ({
+        ...previous,
+        scene: 0,
+        playing: current.visible && current.inView && !current.reduced,
+        pendingStart: current.visible && !current.inView && !current.reduced,
+        complete: false,
+        run: previous.run + 1,
+      }));
+      studio.current?.focus({ preventScroll: true });
+      studio.current?.scrollIntoView?.({
+        behavior: current.reduced ? "auto" : "smooth",
+        block: "center",
+      });
+    },
+  }));
 
   useEffect(() => {
     if (!preview.playing) return;
@@ -101,13 +147,22 @@ export function LandingStudio({ personaName }: { personaName: string }) {
 
   useEffect(() => {
     let active = true;
-    const pause = () =>
+    const currentAvailability = availability.current;
+    currentAvailability.active = true;
+    const pause = (clearPending = true) =>
       setPreview((current) =>
-        current.playing ? { ...current, playing: false } : current,
+        current.playing || (clearPending && current.pendingStart)
+          ? {
+              ...current,
+              playing: false,
+              pendingStart: clearPending ? false : current.pendingStart,
+            }
+          : current,
       );
     const visibility = () => {
       if (!active) return;
       const visible = document.visibilityState !== "hidden";
+      currentAvailability.visible = visible;
       setPageVisible(visible);
       if (!visible) pause();
     };
@@ -118,6 +173,7 @@ export function LandingStudio({ personaName }: { personaName: string }) {
         : undefined;
     const motion = (event: MediaQueryListEvent) => {
       if (!active) return;
+      currentAvailability.reduced = event.matches;
       setReduced(event.matches);
       if (event.matches) pause();
     };
@@ -131,8 +187,19 @@ export function LandingStudio({ personaName }: { personaName: string }) {
                 (item) => item.target === studio.current,
               );
               if (!entry) return;
+              currentAvailability.inView = entry.isIntersecting;
               setInView(entry.isIntersecting);
-              if (!entry.isIntersecting) pause();
+              if (!entry.isIntersecting) pause(false);
+              else {
+                const available = currentAvailability;
+                setPreview((current) =>
+                  current.pendingStart &&
+                  available.visible &&
+                  !available.reduced
+                    ? { ...current, playing: true, pendingStart: false }
+                    : current,
+                );
+              }
             },
             { threshold: 0 },
           )
@@ -140,6 +207,7 @@ export function LandingStudio({ personaName }: { personaName: string }) {
     if (studio.current) observer?.observe(studio.current);
     return () => {
       active = false;
+      currentAvailability.active = false;
       document.removeEventListener("visibilitychange", visibility);
       media?.removeEventListener("change", motion);
       observer?.disconnect();
@@ -151,6 +219,7 @@ export function LandingStudio({ personaName }: { personaName: string }) {
       ...current,
       scene: next,
       playing: false,
+      pendingStart: false,
       complete: false,
       run: current.run + 1,
     }));
@@ -164,6 +233,7 @@ export function LandingStudio({ personaName }: { personaName: string }) {
       ...current,
       scene: replay || current.complete ? 0 : current.scene,
       playing: true,
+      pendingStart: false,
       complete: false,
       run: current.run + 1,
     }));
@@ -198,6 +268,35 @@ export function LandingStudio({ personaName }: { personaName: string }) {
           </p>
         </div>
       </header>
+      <div className="landing-conversation-stack">
+        <div
+          key={`${preview.style}-${preview.scene}-${preview.run}`}
+          className="studio-scene"
+          data-scene={
+            preview.scene === 0
+              ? "prompt"
+              : preview.scene === 1
+                ? "response"
+                : "reflection"
+          }
+        >
+          <h3>{scenes[preview.scene]}</h3>
+          {preview.scene === 0 ? (
+            <p className="studio-copy">“{sample.prompt}”</p>
+          ) : preview.scene === 1 ? (
+            <p className="studio-copy">“{sample.response}”</p>
+          ) : (
+            <div className="landing-studio-feedback">
+              <p>Illustrative coaching · not an assessment</p>
+              <ul>
+                {sample.reflection.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
       <div
         className="studio-styles"
         role="group"
@@ -231,23 +330,6 @@ export function LandingStudio({ personaName }: { personaName: string }) {
             {label}
           </button>
         ))}
-      </div>
-      <div className="studio-scene">
-        <h3>{scenes[preview.scene]}</h3>
-        {preview.scene === 0 ? (
-          <p className="studio-copy">“{sample.prompt}”</p>
-        ) : preview.scene === 1 ? (
-          <p className="studio-copy">“{sample.response}”</p>
-        ) : (
-          <div className="landing-studio-feedback">
-            <p>Illustrative coaching · not an assessment</p>
-            <ul>
-              {sample.reflection.map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
       <div className="studio-controls">
         <button
@@ -303,7 +385,9 @@ export function LandingStudio({ personaName }: { personaName: string }) {
           ? "Preview playing."
           : preview.complete
             ? "Preview complete."
-            : "Paused."}
+            : preview.pendingStart
+              ? "Ready to play when the sample is visible."
+              : "Paused."}
       </p>
       <p className="studio-footnote">
         {reduced ? "Reduced motion is on. Use Next and Back to explore. " : ""}

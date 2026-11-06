@@ -59,6 +59,10 @@ The [compact refinement](design-system/shortcoat/pages/compact.md) keeps the
 landing short and preference actions near the fields. On mobile, use **Show
 session details** to expand the summary; future static-preview specialties are
 under **More specialties (coming soon)**.
+The [expressive blue refinement](design-system/shortcoat/pages/expressive.md)
+makes **Explore the sample** start the fictional preview directly and presents
+preferences as guided choice cards with a responsive **Your practice session**
+summary. Reduced-motion visitors retain manual sample controls.
 
 See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
 UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.

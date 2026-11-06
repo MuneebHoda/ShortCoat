@@ -211,9 +211,10 @@
 }
 .journey-progress {
   gap: 0.6rem;
-  padding-block: 0.65rem;
-  margin-bottom: 1rem;
+  padding-block: 0.5rem;
+  margin-bottom: 0.85rem;
   border-bottom: 1px solid var(--color-border);
+  font-size: 0.8125rem;
 }
 .journey-progress li {
   flex: 1 1 auto;
@@ -222,6 +223,13 @@
 }
 .journey-progress li span {
   flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.journey-progress [aria-current] span {
+  color: var(--color-primary-hover);
+  background: #e0ebff;
+  border-color: #c5d8ff;
 }
 .journey-progress li:last-child {
   flex: 0 1 auto;
@@ -243,7 +251,9 @@
   padding: 0;
 }
 .journey-preferences h1 {
-  font-size: 1.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-muted);
   line-height: 1.3;
   letter-spacing: -0.025em;
   margin: 0 0 1rem;
@@ -258,11 +268,11 @@
 .preference-form {
   margin: 0;
   gap: 1rem;
-  background: white;
-  border: 1px solid #dbe4f0;
-  border-radius: 18px;
+  background: linear-gradient(145deg, #f3f7ff, white 35%);
+  border: 1px solid #c8d8f2;
+  border-radius: 22px;
   padding: 1.25rem;
-  box-shadow: 0 12px 45px #173b680a;
+  box-shadow: 0 18px 48px -32px #2457ab70;
 }
 .preference-tabs {
   list-style: none;
@@ -277,15 +287,15 @@
 .preference-tabs li {
   min-width: max-content;
   flex: 1 1 auto;
-  border-bottom: 2px solid transparent;
+  border-radius: 8px;
 }
 .preference-tabs button,
 .preference-tab-label {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.375rem;
   min-height: 44px;
-  padding: 0.25rem;
+  padding: 0.25rem 0.5rem;
   width: 100%;
   font: inherit;
   color: inherit;
@@ -295,35 +305,46 @@
 }
 .preference-tabs button {
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-radius: inherit;
+  transition: background-color 200ms ease;
 }
 .preference-tabs button > span,
 .preference-tab-label > span {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
   font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
   flex-shrink: 0;
 }
 .preference-tabs [aria-current] {
   color: #1d4ed8;
-  border-color: #2563eb;
+  background: #e4edff;
   font-weight: 700;
 }
-.preference-heading h2 {
-  font-size: 1.25rem;
-  line-height: 1.25;
-  letter-spacing: -0.035em;
-  margin: 0 0 0.25rem;
-  text-wrap: balance;
+.preference-tabs [aria-current] .preference-tab-label > span {
+  color: white;
+  background: var(--color-primary);
 }
-.preference-heading p {
-  color: #475569;
-  line-height: 1.5;
+.preference-tabs button:hover {
+  background: #e4edff;
+}
+.preference-heading h2 {
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 2.4vw, 1.9rem);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
   margin: 0;
+  text-wrap: balance;
 }
 .preference-fields {
   display: grid;
   gap: 1rem;
   min-width: 0;
+  animation: preference-panel-in 200ms ease-out;
 }
 .preference-actions {
   margin-top: 0;
@@ -331,12 +352,27 @@
   border-top: 1px solid #e2e8f0;
   justify-content: space-between;
 }
+.preference-actions .button {
+  gap: 0.75rem;
+  border-radius: 10px;
+}
+.preference-actions .button[type="submit"] {
+  box-shadow: 0 8px 20px -12px #1d4ed8b3;
+}
 .preference-form fieldset {
   gap: 0.5rem;
 }
 .preference-form select,
 .preference-form input:not([type="checkbox"]):not([type="radio"]) {
   padding-block: 0.5rem;
+  background: #f8faff;
+  border-color: var(--color-control-border);
+  border-radius: 10px;
+}
+.preference-form input[type="checkbox"],
+.preference-form input[type="radio"] {
+  width: 1.2rem;
+  height: 1.2rem;
 }
 .preference-segments {
   display: flex;
@@ -349,19 +385,39 @@
   gap: 0.5rem;
   min-height: 44px;
   flex: 1 1 80px;
-  border: 1px solid var(--color-control-border);
-  border-radius: 8px;
-  padding: 0.5rem 0.65rem;
+  border: 1px solid #829ac0;
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  color: var(--color-ink);
+  font-weight: 650;
   cursor: pointer;
+  background: white;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms ease;
 }
 .preference-segments input {
   margin: 0;
   flex-shrink: 0;
+  order: 1;
+  margin-left: auto;
 }
 .journey-form .preference-segments label:has(input:checked) {
-  border-color: var(--color-primary);
-  background: #eff6ff;
-  box-shadow: inset 0 0 0 1px var(--color-primary);
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 8px 18px -12px #1d4ed8b3;
+}
+.preference-segments label:has(input:checked) input {
+  accent-color: white;
+}
+.preference-duration-label strong {
+  font-size: 1.25rem;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
 }
 .preference-segments label:has(input:focus-visible) {
   outline: 3px solid var(--color-primary);
@@ -373,35 +429,69 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
 .journey-choices label {
-  border-radius: 10px;
-  padding: 0.75rem;
+  border-color: #829ac0;
+  border-radius: 14px;
+  padding: 0.85rem;
   align-items: flex-start;
   flex-wrap: nowrap;
   cursor: pointer;
   background: white;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease;
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms ease;
 }
 .journey-choices label:has(input:checked) {
-  border-color: #2563eb;
-  background: #eff6ff;
-  box-shadow: inset 0 0 0 1px #2563eb;
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 10px 22px -16px #1d4ed8b3;
+}
+.journey-choices label:has(input:checked) input {
+  accent-color: white;
+}
+.journey-choices label > span {
+  min-width: 0;
+  flex: 1;
 }
 .journey-choices input {
   flex-shrink: 0;
   margin-top: 0.2rem;
+  order: 1;
 }
 .journey-choices strong,
 .journey-choices small {
   display: block;
 }
 .journey-choices small {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   color: #475569;
   line-height: 1.55;
   margin-top: 0.25rem;
   font-weight: 400;
+}
+.journey-choices label:has(input:checked) small {
+  color: #e8f1ff;
+}
+.preference-form .journey-toggle {
+  cursor: pointer;
+  border-color: #829ac0;
+  border-radius: 12px;
+  background: #f8faff;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease;
+}
+.preference-form .journey-toggle:has(input:checked) {
+  color: white;
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+}
+.preference-form .journey-toggle:has(input:checked) input {
+  accent-color: white;
 }
 .journey-choices label:has(input:focus-visible) {
   outline: 3px solid #2563eb;
@@ -410,23 +500,64 @@
 .session-summary {
   min-width: 0;
   background:
-    radial-gradient(ellipse at 100% 0, #164687 0, transparent 55%), #0b1930;
-  border: 1px solid #1e3c62;
+    radial-gradient(ellipse at 100% 0, #245ca6 0, transparent 65%), #0b1930;
+  border: 1px solid #2b5288;
   color: #f8fafc;
   padding: 1.25rem;
-  border-radius: 18px;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px -28px #173b6899;
+}
+.summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+.summary-emblem {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid #6ba4ed;
+  border-radius: 12px;
+  color: #b9e8ff;
+  background: #2563eb33;
+}
+.summary-emblem svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }
 .session-summary h2 {
-  font-size: 1.1rem;
+  font-size: 1.125rem;
   line-height: 1.25;
   letter-spacing: -0.035em;
-  margin: 0 0 0.4rem;
+  margin: 0;
 }
 .summary-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   color: #dbeafe;
   line-height: 1.5;
   margin: 0 0 0.75rem;
   overflow-wrap: anywhere;
+}
+.summary-brief strong {
+  color: white;
+  font-size: 2rem;
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.summary-brief strong span {
+  color: #dbeafe;
+  font-size: 1rem;
+  letter-spacing: normal;
+  font-weight: 500;
 }
 .summary-toggle {
   display: none;
@@ -451,6 +582,26 @@
   font-size: 0.875rem;
   margin-bottom: 0.2rem;
 }
+.summary-style-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.summary-style-list li {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #6487b4;
+  border-radius: 6px;
+  color: #eff6ff;
+  background: #2563eb26;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.summary-style-list li > span {
+  color: #9ddeff;
+}
 .session-summary dd {
   margin: 0;
   font-size: 1rem;
@@ -462,6 +613,24 @@
   font-size: 0.875rem;
   line-height: 1.5;
   margin: 0.75rem 0 0;
+}
+@keyframes preference-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (hover: hover) {
+  .preference-segments label:hover,
+  .journey-choices label:hover {
+    border-color: var(--color-primary);
+    box-shadow: 0 10px 20px -14px #2457ab80;
+    transform: translateY(-2px);
+  }
 }
 .document-cards {
   display: grid;
@@ -607,6 +776,7 @@
   }
   .journey-hint,
   .journey-choices small,
+  .summary-style-list li,
   .summary-footnote {
     font-size: 1rem;
   }
@@ -615,11 +785,11 @@
     gap: 0.5rem;
   }
   .preference-tabs {
-    gap: 0.5rem;
+    gap: 0.375rem;
   }
   .preference-tabs button,
   .preference-tab-label {
-    gap: 0.25rem;
+    gap: 0.375rem;
     padding-inline: 0;
   }
   .preference-actions {
@@ -632,6 +802,10 @@
   .document-card {
     animation: none;
     transition: none;
+  }
+  .preference-segments label:hover,
+  .journey-choices label:hover {
+    transform: none;
   }
 }
 @media (forced-colors: active) {
@@ -648,7 +822,30 @@
   .document-card-icon {
     color: CanvasText;
   }
-  .journey-choices label:has(input:checked) {
+  .journey-choices label:has(input:checked),
+  .journey-form .preference-segments label:has(input:checked),
+  .preference-form .journey-toggle:has(input:checked) {
     border: 2px solid Highlight;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  .journey-choices label:has(input:checked) small,
+  .summary-style-list li,
+  .summary-emblem {
+    color: CanvasText;
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .preference-tabs [aria-current] {
+    color: Highlight;
+    outline: 1px solid Highlight;
+    background: Canvas;
+  }
+  .preference-tabs [aria-current] .preference-tab-label > span,
+  .journey-progress [aria-current] span {
+    color: Highlight;
+    border-color: Highlight;
+    background: Canvas;
   }
 }

@@ -10,6 +10,11 @@ import type { PublicConfig } from "../../src/config/client";
 
 const styles = ["Traditional", "Behavioral", "Situational/Ethics"];
 const scenes = ["Prompt", "Example response", "Reflection"];
+const panelTitles = {
+  Background: "Choose your interview context",
+  Format: "Choose your practice mix",
+  Personalise: "Add optional context",
+};
 const configuration: PublicConfig = {
   appName: "ShortCoat",
   personaName: "Dr. Morgan",
@@ -195,30 +200,48 @@ async function unclipped(content: Locator) {
 }
 
 for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 375, height: 812 },
+  { width: 1440, height: 900, path: "/", name: "1440px" },
+  { width: 375, height: 812, path: "/", name: "375px" },
+  {
+    width: 375,
+    height: 812,
+    path: "/?mock=1",
+    name: "375px with development banner",
+  },
 ]) {
-  test(`compact public landing keeps every sample scene readable at ${viewport.width}px`, async ({
+  test(`compact public landing keeps every sample scene readable at ${viewport.name}`, async ({
     page,
   }, info) => {
-    await page.setViewportSize(viewport);
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
     const verify = await open(
       page,
-      "/",
+      viewport.path,
       "Find your voice before interview day.",
     );
     const sample = page.getByRole("region", {
       name: "Your practice room",
     });
+    const artifactSuffix = viewport.path.includes("mock=1")
+      ? `${viewport.width}-development-preview`
+      : String(viewport.width);
     const controls = sample.getByRole("button");
-    await screenshot(page, info, `compact-landing-initial-${viewport.width}`);
+    await screenshot(page, info, `compact-landing-initial-${artifactSuffix}`);
+    if (viewport.path.includes("mock=1"))
+      await expect(
+        page.getByText("Development preview", { exact: true }),
+      ).toBeVisible();
     const heights: { style: string; scene: string; pageHeight: number }[] = [];
     if (viewport.width === 1440) {
       await page.evaluate(() => scrollTo(0, 0));
-      for (const link of ["Explore the sample", "Pilot sign-in"])
-        await expect(
-          page.getByRole("link", { name: link, exact: true }),
-        ).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: "Explore the sample", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("link", { name: "Pilot sign-in", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
     }
     for (const style of styles) {
       await sample.getByRole("button", { name: style, exact: true }).focus();
@@ -249,7 +272,7 @@ for (const viewport of [
           await screenshot(
             page,
             info,
-            `over-budget-landing-${viewport.width}-${heights.length}`,
+            `over-budget-landing-${artifactSuffix}-${heights.length}`,
           );
         if (viewport.width === 1440) {
           await page.evaluate(() => scrollTo(0, 0));
@@ -260,6 +283,9 @@ for (const viewport of [
     }
     await measurements(info, "landing-scene-heights", heights);
     await targets(controls);
+    await targets(
+      page.getByRole("button", { name: "Explore the sample", exact: true }),
+    );
     await targets(page.locator(".site-header, .site-footer").getByRole("link"));
     if (viewport.width === 375) {
       for (const body of await page
@@ -273,7 +299,7 @@ for (const viewport of [
           ),
         ).toBeGreaterThanOrEqual(16);
     }
-    await screenshot(page, info, `compact-landing-${viewport.width}`);
+    await screenshot(page, info, `compact-landing-${artifactSuffix}`);
     await verify();
     expect(
       Math.max(...heights.map((item) => item.pageHeight)),
@@ -290,7 +316,7 @@ test("landing uses keyboard controls with reduced motion and allows natural grow
   const sample = page.getByRole("region", {
     name: "Your practice room",
   });
-  await page.getByRole("link", { name: "Explore the sample" }).focus();
+  await page.getByRole("button", { name: "Explore the sample" }).focus();
   await page.keyboard.press("Enter");
   await expect(sample).toBeFocused();
   await expect(
@@ -340,9 +366,12 @@ for (const viewport of [
       page.getByText("Synthetic interview demo", { exact: true }),
     ).toBeVisible();
     const form = page.locator(".preference-form");
-    const recordPanel = async (panel: string, action: string) => {
+    const recordPanel = async (
+      panel: keyof typeof panelTitles,
+      action: string,
+    ) => {
       await expect(
-        form.getByRole("heading", { name: panel, exact: true }),
+        form.getByRole("heading", { name: panelTitles[panel], exact: true }),
       ).toBeVisible();
       const primary = form.getByRole("button", { name: action, exact: true });
       const position = await primary.evaluate((element) => {
@@ -455,7 +484,7 @@ for (const viewport of [
       "Choose at least one interview style.",
     );
     await expect(
-      form.getByRole("heading", { name: "Format", exact: true }),
+      form.getByRole("heading", { name: panelTitles.Format, exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("checkbox", { name: "Traditional", exact: true }),
@@ -466,6 +495,75 @@ for (const viewport of [
     await verify();
   });
 }
+
+test("the session preview follows selections immediately and omits unanswered confidence", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const verify = await open(page, "/setup?demo=1", "Set up your interview");
+  const summary = page.getByRole("complementary", {
+    name: "Your session summary",
+  });
+  await expect(
+    summary.getByRole("heading", {
+      name: "Your practice session",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(summary.locator(".summary-brief")).toContainText("15");
+  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
+  await expect(summary).not.toContainText("Not answered");
+  const selectedStyles = summary.getByRole("list").getByRole("listitem");
+  await expect(selectedStyles).toHaveText([
+    "✓ Traditional",
+    "✓ Behavioral",
+    "✓ Situational/Ethics",
+  ]);
+  for (const chip of await selectedStyles.all())
+    await expect(chip).toBeVisible();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
+  await expect(summary.locator(".summary-brief")).toContainText("30");
+  await page
+    .getByRole("checkbox", { name: "Behavioral", exact: true })
+    .uncheck();
+  await expect(selectedStyles).toHaveText([
+    "✓ Traditional",
+    "✓ Situational/Ethics",
+  ]);
+  await expect(summary).not.toContainText("Behavioral");
+  for (const chip of await selectedStyles.all())
+    await expect(chip).toBeVisible();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await expect(
+    summary.getByText("Specialty-level practice", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("checkbox", { name: "Tailor to a specific program" })
+    .check();
+  await expect(
+    summary.getByText("Your supplied program facts", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("checkbox", { name: "Tailor to a specific program" })
+    .uncheck();
+  await expect(
+    summary.getByText("Specialty-level practice", { exact: true }),
+  ).toBeVisible();
+  const confidence = page.getByRole("combobox", {
+    name: "Interview confidence (optional)",
+    exact: true,
+  });
+  await confidence.selectOption("4");
+  await expect(summary.getByText("Confidence", { exact: true })).toBeVisible();
+  await expect(summary.getByText("4 of 5", { exact: true })).toBeVisible();
+  await screenshot(page, info, "compact-session-preview-selected");
+  await confidence.selectOption("");
+  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
+  await expect(summary.getByText("4 of 5", { exact: true })).toHaveCount(0);
+  await expect(summary).not.toContainText("Not answered");
+  await verify();
+});
 
 test("setup at 200% text grows naturally and keeps optional program fields readable", async ({
   page,

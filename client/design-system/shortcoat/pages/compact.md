@@ -1,9 +1,14 @@
 # Compact landing and setup
 
-This owner-approved refinement stays under issue #72 and draft PR #73. It keeps
+This owner-approved baseline at commit `9c6b2ec` stays under issue #72 and draft PR #73. It keeps
 the blue/white brand and navy studio while reducing repeated messaging and the
 amount of scrolling. Existing API, ownership, privacy and interview contracts
 remain unchanged; no dependencies or external assets are added.
+
+The subsequent [expressive blue refinement](expressive.md) retains these budgets
+and contracts while changing the visual emphasis, primary preview action and
+preference presentation. Measurements and screenshots below describe the compact
+baseline, not the later refinement.
 
 ## Composition
 

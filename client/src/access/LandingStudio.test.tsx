@@ -6,8 +6,9 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LandingStudio } from "./LandingStudio";
+import { LandingStudio, type LandingStudioHandle } from "./LandingStudio";
 
 let reduced = false;
 let motionChange: ((event: MediaQueryListEvent) => void) | undefined;
@@ -60,8 +61,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function studio() {
-  return render(<LandingStudio personaName="Dr. Morgan" />);
+function studio({ visible = true }: { visible?: boolean } = {}) {
+  const control = createRef<LandingStudioHandle>();
+  const view = render(<LandingStudio personaName="Dr. Morgan" ref={control} />);
+  if (visible) inView(true);
+  return { ...view, control };
+}
+function start(view: ReturnType<typeof studio>) {
+  act(() => view.control.current?.startPreview());
+  // JSDOM queues a zero-delay selection task when focus moves.
+  act(() => vi.advanceTimersByTime(0));
 }
 function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
@@ -154,6 +163,135 @@ describe("public illustrative interview studio", () => {
         .getAttribute("aria-current"),
     ).toBe("step");
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts the selected style at Prompt through the explicit hero handle and focuses the sample", () => {
+    const view = studio();
+    const sample = screen.getByRole("region", { name: "Your practice room" });
+    const scroll = vi.fn();
+    sample.scrollIntoView = scroll;
+    click("Behavioral");
+    click("Reflection");
+    start(view);
+    scene("Prompt");
+    expect(document.activeElement).toBe(sample);
+    expect(scroll).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "center",
+    });
+    expect(screen.getByRole("status").textContent).toContain("Behavioral");
+    expect(screen.getByRole("button", { name: "Pause preview" })).toBeTruthy();
+    expect(vi.getTimerCount()).toBe(1);
+    frame();
+    scene("Example response");
+  });
+
+  it("waits for visibility after an explicit offscreen start and never starts merely on arrival", () => {
+    const view = studio({ visible: false });
+    expect(vi.getTimerCount()).toBe(0);
+    inView(true);
+    expect(vi.getTimerCount()).toBe(0);
+    inView(false);
+    start(view);
+    expect(screen.getByRole("status").textContent).toContain(
+      "when the sample is visible",
+    );
+    act(() => vi.advanceTimersByTime(12000));
+    scene("Prompt");
+    expect(vi.getTimerCount()).toBe(0);
+    inView(true);
+    expect(vi.getTimerCount()).toBe(1);
+    frame();
+    scene("Example response");
+    inView(false);
+    inView(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["style", "manual scene", "page hidden", "reduced motion"])(
+    "cancels an offscreen start on %s without later autoplay",
+    (action) => {
+      const view = studio({ visible: false });
+      start(view);
+      if (action === "style") click("Behavioral");
+      else if (action === "manual scene") click("Reflection");
+      else if (action === "page hidden") {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        act(() => document.dispatchEvent(new Event("visibilitychange")));
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+        act(() => document.dispatchEvent(new Event("visibilitychange")));
+      } else {
+        act(() => motionChange?.({ matches: true } as MediaQueryListEvent));
+        act(() => motionChange?.({ matches: false } as MediaQueryListEvent));
+      }
+      inView(true);
+      act(() => vi.advanceTimersByTime(12000));
+      scene(action === "manual scene" ? "Reflection" : "Prompt");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(
+        screen.queryByRole("button", { name: "Pause preview" }),
+      ).toBeNull();
+    },
+  );
+
+  it("repeated explicit starts replace running and pending sequences with one fresh timer", () => {
+    const view = studio();
+    start(view);
+    act(() => vi.advanceTimersByTime(3999));
+    start(view);
+    act(() => vi.advanceTimersByTime(1));
+    scene("Prompt");
+    expect(vi.getTimerCount()).toBe(1);
+    inView(false);
+    start(view);
+    start(view);
+    expect(vi.getTimerCount()).toBe(0);
+    inView(true);
+    act(() => vi.advanceTimersByTime(3999));
+    scene("Prompt");
+    act(() => vi.advanceTimersByTime(1));
+    scene("Example response");
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("uses the hero handle as focus and manual navigation only with reduced motion", () => {
+    reduced = true;
+    const view = studio({ visible: false });
+    const sample = screen.getByRole("region", { name: "Your practice room" });
+    const scroll = vi.fn();
+    sample.scrollIntoView = scroll;
+    click("Reflection");
+    start(view);
+    scene("Prompt");
+    expect(document.activeElement).toBe(sample);
+    expect(scroll).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+    act(() => motionChange?.({ matches: false } as MediaQueryListEvent));
+    inView(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("cannot revive a pending start through stale handles or observer callbacks after unmount", () => {
+    const view = studio({ visible: false });
+    start(view);
+    const handle = view.control.current;
+    const observed = intersection;
+    const element = target;
+    view.unmount();
+    act(() => vi.advanceTimersByTime(0));
+    act(() => {
+      handle?.startPreview();
+      observed?.(
+        [
+          {
+            target: element,
+            isIntersecting: true,
+          } as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(view.control.current).toBeNull();
   });
 
   it("plays exactly three four-second scenes and stops without looping", () => {
@@ -355,12 +493,14 @@ describe("public illustrative interview studio", () => {
       mediaDevices: { getUserMedia: capture },
       sendBeacon: beacon,
     });
-    studio();
+    const view = studio();
     click("Behavioral");
     click("Play preview");
     frame();
     click("Next");
     click("Replay preview");
+    frame();
+    start(view);
     frame();
     expect(fetcher).not.toHaveBeenCalled();
     expect(storage).not.toHaveBeenCalled();

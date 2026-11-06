@@ -422,7 +422,10 @@ test("guided panels retain choices and exit cancellation restores its trigger wi
   await page.getByRole("radio", { name: "IMG", exact: true }).check();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await expect(
-    page.getByRole("heading", { name: "Format", exact: true }),
+    page.getByRole("heading", {
+      name: "Choose your practice mix",
+      exact: true,
+    }),
   ).toBeFocused();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
   await page

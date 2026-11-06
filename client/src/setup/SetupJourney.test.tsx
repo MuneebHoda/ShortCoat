@@ -135,7 +135,7 @@ describe("integrated setup journey", () => {
     fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     format();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Format" }),
+      screen.getByRole("heading", { name: "Choose your practice mix" }),
     );
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Behavioral" }));
@@ -145,13 +145,16 @@ describe("integrated setup journey", () => {
     expect(summary.textContent).toContain("30");
     expect(summary.textContent).not.toContain("Behavioral");
     personalise();
+    expect(
+      screen.getByRole("heading", { name: "Add optional context" }),
+    ).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
       target: { value: "4" },
     });
     expect(summary.textContent).toContain("4 of 5");
     fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Background" }),
+      screen.getByRole("heading", { name: "Choose your interview context" }),
     );
     const applicants = within(
       screen.getByRole("group", { name: "Applicant type" }),

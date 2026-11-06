@@ -10,15 +10,15 @@ import {
 const panels = [
   {
     name: "Background",
-    hint: "Choose your interview context.",
+    title: "Choose your interview context",
   },
   {
     name: "Format",
-    hint: "Choose your styles and session length.",
+    title: "Choose your practice mix",
   },
   {
     name: "Personalise",
-    hint: "Add optional context, or continue as you are.",
+    title: "Add optional context",
   },
 ];
 
@@ -102,9 +102,8 @@ export function PreferenceFlow({
         </ol>
         <div className="preference-heading">
           <h2 ref={heading} tabIndex={-1}>
-            {panels[panel]!.name}
+            {panels[panel]!.title}
           </h2>
-          <p>{panels[panel]!.hint}</p>
         </div>
         <div className="preference-fields" key={panel}>
           {[background, format, personalise][panel]}
@@ -123,6 +122,7 @@ export function PreferenceFlow({
             {panel === 2
               ? completionLabel
               : `Continue to ${panels[panel + 1]!.name.toLowerCase()}`}
+            <span aria-hidden="true">→</span>
           </button>
         </div>
       </form>
@@ -154,11 +154,20 @@ export function SessionSummary({
       aria-label="Your session summary"
     >
       <div className="summary-heading">
-        <h2>Session summary</h2>
-        <p className="summary-brief">
-          {minutes} min · {specialty}
-        </p>
+        <span className="summary-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M4 10v4m4-7v10m4-14v18m4-14v10m4-7v4" />
+          </svg>
+        </span>
+        <h2>Your practice session</h2>
       </div>
+      <p className="summary-brief">
+        <strong>
+          {minutes}
+          <span> min</span>
+        </strong>
+        <span> · {specialty}</span>
+      </p>
       <button
         type="button"
         className="summary-toggle"
@@ -173,7 +182,17 @@ export function SessionSummary({
           <div>
             <dt>Interview styles</dt>
             <dd>
-              {styles.length ? styles.join(" · ") : "Choose at least one style"}
+              {styles.length ? (
+                <ul className="summary-style-list">
+                  {styles.map((style) => (
+                    <li key={style}>
+                      <span aria-hidden="true">✓</span> {style}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                "Choose at least one style"
+              )}
             </dd>
           </div>
           <div>
@@ -184,10 +203,10 @@ export function SessionSummary({
                 : "Specialty-level practice"}
             </dd>
           </div>
-          {confidence !== undefined && (
+          {confidence && (
             <div>
               <dt>Confidence</dt>
-              <dd>{confidence || "Not answered"}</dd>
+              <dd>{confidence}</dd>
             </div>
           )}
         </dl>

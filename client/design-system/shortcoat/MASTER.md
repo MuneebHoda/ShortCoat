@@ -10,6 +10,8 @@ Issue #72 adds the approved [guided setup and cinematic studio](pages/practice-s
 with a shared abstract voice identity and a focused practice shell.
 The subsequent approved [compact refinement](pages/compact.md) reduces repeated
 landing/setup content and adds measured page-length and action-position checks.
+The approved [expressive blue refinement](pages/expressive.md) strengthens the
+conversation preview and guided choices while retaining those size limits.
 
 ## Direction and tokens
 
