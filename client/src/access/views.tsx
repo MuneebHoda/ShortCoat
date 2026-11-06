@@ -55,10 +55,12 @@ export function LandingView({
   appName,
   personaName,
   destination,
+  demo = false,
 }: {
   appName: string;
   personaName: string;
   destination: Destination;
+  demo?: boolean;
 }) {
   return (
     <section
@@ -67,81 +69,72 @@ export function LandingView({
     >
       <div className="access-landing-lead">
         <p className="access-eyebrow">Residency interview preparation</p>
-        <Heading>
-          Make room for <em>your own voice.</em>
-        </Heading>
+        <Heading>Practice your next residency interview.</Heading>
         <p className="access-intro">
-          Practice speaking about your experience, thinking through a question,
-          and finding the words that feel like you.
+          Prepare with {personaName}, an AI interviewer. Choose your format,
+          review what you share, and practice answering aloud.
         </p>
         <p className="access-description">
-          {appName} is a residency interview practice tool with {personaName},
-          an AI interviewer. Choose a specialty and interview styles, practice a
-          spoken conversation, then reflect with AI-generated feedback.
+          {appName} brings your setup, profile review and interview into one
+          focused workspace.
         </p>
         <div className="access-actions">
-          <Link className="button access-primary" to={destination("/sign-in")}>
-            Pilot sign-in <span aria-hidden="true">→</span>
+          <Link
+            className="button access-primary"
+            to={destination(demo ? "/setup" : "/sign-in")}
+          >
+            {demo ? "Start synthetic demo" : "Pilot sign-in"}{" "}
+            <span aria-hidden="true">→</span>
           </Link>
-          <Link className="access-text-link" to={destination("/setup")}>
-            Explore setup preview <span aria-hidden="true">↗</span>
-          </Link>
+          {!demo && (
+            <Link className="access-text-link" to={destination("/setup")}>
+              Explore setup preview <span aria-hidden="true">↗</span>
+            </Link>
+          )}
         </div>
         <p className="access-invitation-note">
-          Pilot access is by invitation, using your invited email and personal
-          code. The setup preview can be explored without an account.
+          Pilot access is by invitation. Use your invited email and personal
+          code to sign in.
         </p>
       </div>
 
       <aside className="access-folio" aria-labelledby="practice-format-title">
         <div className="access-folio-masthead">
-          <span>The practice format</span>
-          <span aria-hidden="true">01—03</span>
+          <span>Your practice session</span>
+          <span>15 or 30 minutes</span>
         </div>
-        <h2 id="practice-format-title">
-          A considered
-          <br />
-          <em>conversation.</em>
-        </h2>
+        <h2 id="practice-format-title">Practice the questions that matter.</h2>
         <ol className="access-format-list">
           <li>
             <span aria-hidden="true">01</span>
             <div>
-              <h3>Prepare with intention</h3>
-              <p>
-                Choose what you want to practice and a 15- or 30-minute format.
-              </p>
+              <h3>Traditional</h3>
+              <p>Talk about your experience, interests and goals.</p>
             </div>
           </li>
           <li>
             <span aria-hidden="true">02</span>
             <div>
-              <h3>Speak in your own words</h3>
-              <p>
-                Build familiarity with traditional, behavioral and situational
-                questions.
-              </p>
+              <h3>Behavioral</h3>
+              <p>Explain how you approached challenging situations.</p>
             </div>
           </li>
           <li>
             <span aria-hidden="true">03</span>
             <div>
-              <h3>Take time to reflect</h3>
-              <p>
-                Use AI-generated observations as practice feedback, with your
-                own judgment.
-              </p>
+              <h3>Situational &amp; ethics</h3>
+              <p>Work through decisions and explain your reasoning.</p>
             </div>
           </li>
         </ol>
         <p className="access-folio-footer">
-          Practice, not a prediction of your residency match.
+          Audio-only. Your camera stays off.
         </p>
       </aside>
 
       <div className="access-landing-footer">
         <p>
-          <strong>Preparation with perspective.</strong> AI-generated feedback
+          <strong>Practice with perspective.</strong> AI-generated feedback
           supports reflection and can be imperfect. It does not predict a
           residency match.
         </p>
@@ -234,12 +227,10 @@ export function SignInView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
-        <p className="access-eyebrow">Invited pilot / Sign in</p>
-        <Heading>
-          A thoughtful <em>place to begin.</em>
-        </Heading>
+        <p className="access-eyebrow">Your account</p>
+        <Heading>Pilot sign-in.</Heading>
         <p className="access-intro">
-          A little practice starts with a place to feel prepared.
+          Use the invitation sent by your pilot team.
         </p>
         <p className="access-description">
           Use the email address on your pilot invitation and the personal code
@@ -566,13 +557,11 @@ export function PrivacyHoldView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
-        <p className="access-eyebrow">Before practice / Pilot status</p>
-        <Heading>
-          Before practice, <em>a clear understanding.</em>
-        </Heading>
+        <p className="access-eyebrow">Before your interview</p>
+        <Heading>Pilot privacy status.</Heading>
         <p className="access-intro">
-          Your preparation is personal. The pilot notice needs to be clear
-          before you continue.
+          Interview access is on hold while the privacy notice and
+          acknowledgement process await approval.
         </p>
         <Link className="access-text-link" to={destination("/")}>
           Return to the overview <span aria-hidden="true">↗</span>
@@ -585,10 +574,6 @@ export function PrivacyHoldView({
           <p>
             The final pilot privacy notice and acknowledgement process are
             awaiting owner approval. Interview access remains on hold.
-          </p>
-          <p>
-            This page does not ask you to accept a provisional notice. There is
-            no acknowledgement to save or interview setup to continue into here.
           </p>
         </div>
         <AllowancePanel
@@ -623,7 +608,7 @@ export function ComingSoonView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
-        <p className="access-eyebrow">Pilot / Your next session</p>
+        <p className="access-eyebrow">Your allowance</p>
         <Heading>
           {exhausted ? (
             <>
@@ -636,7 +621,7 @@ export function ComingSoonView({
           )}
         </Heading>
         <p className="access-intro">
-          A little preparation, whenever there’s room for the next conversation.
+          Check when your next interview is available or contact the pilot team.
         </p>
         <Link className="access-text-link" to={destination("/privacy")}>
           Read the pilot status <span aria-hidden="true">→</span>

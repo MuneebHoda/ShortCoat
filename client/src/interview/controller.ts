@@ -183,7 +183,7 @@ export function createInterviewController(options: {
       status,
       stage,
       error: null,
-      ...(typedDone || ended ? { typedPending: false } : {}),
+      ...(typedDone || ended ? { typedPending: false, notice: null } : {}),
       ...(ended
         ? {
             pending: null,

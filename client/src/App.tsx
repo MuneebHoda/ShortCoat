@@ -26,6 +26,8 @@ import {
 } from "./interview/controller";
 import { DeviceCheckView, InterviewView } from "./interview/views";
 import { SetupForm } from "./setup/SetupForm";
+import { SetupJourney, type InterviewFactory } from "./setup/SetupJourney";
+import type { SetupClient } from "./setup/api";
 import { createPilotClient, type PilotClient } from "./access/api";
 import {
   createPilotController,
@@ -45,6 +47,7 @@ const pageTitles: Record<string, string> = {
   "/sign-in": "Sign in",
   "/privacy": "Your privacy",
   "/setup": "Practice setup",
+  "/setup/documents": "Optional documents",
   "/setup/cv-review": "CV review",
   "/setup/device-check": "Device check",
   "/interview": "Interview room",
@@ -106,12 +109,14 @@ function ApplicationShell({
   interviewController,
   pilot,
   snapshot,
+  developmentJourney,
 }: {
   config: PublicConfig;
   clientKind: ConfigClient["kind"];
   interviewController?: InterviewController;
   pilot: PilotController;
   snapshot: PilotSnapshot;
+  developmentJourney?: DevelopmentJourney;
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -130,9 +135,18 @@ function ApplicationShell({
   }, [interview]);
   const destination = useCallback(
     (path: string) =>
-      clientKind === "development-mock" ? `${path}?mock=1` : path,
-    [clientKind],
+      clientKind === "development-mock"
+        ? `${path}?mock=1${developmentJourney ? "&demo=1" : ""}`
+        : path,
+    [clientKind, developmentJourney],
   );
+  const integrated =
+    import.meta.env.DEV &&
+    clientKind === "development-mock" &&
+    developmentJourney;
+  const reauthenticate = useCallback(() => {
+    void pilot.restore();
+  }, [pilot]);
 
   useEffect(() => {
     if (
@@ -163,11 +177,15 @@ function ApplicationShell({
       </a>
       {(clientKind === "development-mock" || config.features.mockMode) && (
         <div className="development-banner" role="status">
-          <strong>Development preview</strong>
+          <strong>
+            {integrated ? "Synthetic interview demo" : "Development preview"}
+          </strong>
           <span>
-            {clientKind === "development-mock"
-              ? "Synthetic configuration. No interview is started."
-              : "Mock mode is on. No interview is started."}
+            {integrated
+              ? "Fictional data and simulated interview events. No speech is recorded and no live services are called."
+              : clientKind === "development-mock"
+                ? "Synthetic configuration. No interview is started."
+                : "Mock mode is on. No interview is started."}
           </span>
         </div>
       )}
@@ -178,7 +196,7 @@ function ApplicationShell({
           aria-label={`${config.appName} home`}
         >
           <span className="brand-symbol" aria-hidden="true">
-            m
+            S
           </span>
           <span className="brand-name">{config.appName}</span>
         </Link>
@@ -217,145 +235,168 @@ function ApplicationShell({
         )}
       </header>
       <main id="main-content" className="main-content" tabIndex={-1}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <LandingView
-                appName={config.appName}
-                personaName={config.personaName}
-                destination={destination}
-              />
-            }
+        {integrated &&
+        (pathname.startsWith("/setup") || pathname === "/interview") ? (
+          <SetupJourney
+            config={config}
+            client={integrated.client}
+            interviewFactory={integrated.interviewFactory}
+            sampleStatement={integrated.sampleStatement}
+            onUnauthorized={reauthenticate}
           />
-          <Route
-            path="/sign-in"
-            element={
-              <SignInView
-                snapshot={snapshot}
-                onLogin={pilot.login}
-                onRetry={() => void pilot.restore()}
-                destination={destination}
-              />
-            }
-          />
-          <Route
-            path="/privacy"
-            element={
-              <PrivacyHoldView
-                snapshot={snapshot}
-                onRetryAllowance={() => void pilot.refreshAllowance()}
-                destination={destination}
-              />
-            }
-          />
-          <Route
-            path="/setup"
-            element={
-              <SetupForm previewHref={destination("/setup/cv-review")} />
-            }
-          />
-          <Route
-            path="/setup/cv-review"
-            element={
-              <PreviewPage
-                step="Your practice journey · CV review"
-                title="Your experience, in your words."
-                description="CV upload and profile review are being prepared. No documents or personal information can be submitted in this preview."
-              >
-                <Link
-                  className="button"
-                  to={destination("/setup/device-check")}
+        ) : (
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <LandingView
+                  appName={config.appName}
+                  personaName={config.personaName}
+                  demo={!!integrated}
+                  destination={destination}
+                />
+              }
+            />
+            <Route
+              path="/sign-in"
+              element={
+                <SignInView
+                  snapshot={snapshot}
+                  onLogin={pilot.login}
+                  onRetry={() => void pilot.restore()}
+                  destination={destination}
+                />
+              }
+            />
+            <Route
+              path="/privacy"
+              element={
+                <PrivacyHoldView
+                  snapshot={snapshot}
+                  onRetryAllowance={() => void pilot.refreshAllowance()}
+                  destination={destination}
+                />
+              }
+            />
+            <Route
+              path="/setup"
+              element={
+                <SetupForm previewHref={destination("/setup/cv-review")} />
+              }
+            />
+            <Route
+              path="/setup/documents"
+              element={
+                <PrivacyHoldView
+                  snapshot={snapshot}
+                  onRetryAllowance={() => void pilot.refreshAllowance()}
+                  destination={destination}
+                />
+              }
+            />
+            <Route
+              path="/setup/cv-review"
+              element={
+                <PreviewPage
+                  step="Your practice journey · CV review"
+                  title="Your experience, in your words."
+                  description="CV upload and profile review are being prepared. No documents or personal information can be submitted in this preview."
                 >
-                  Preview device check <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
-            }
-          />
-          <Route
-            path="/setup/device-check"
-            element={
-              <DeviceCheckView
-                controller={interview}
-                onStarted={() => navigate(destination("/interview"))}
-                onPreview={() => navigate(destination("/interview"))}
-              />
-            }
-          />
-          <Route
-            path="/interview"
-            element={
-              <InterviewView
-                controller={interview}
-                onBack={() => navigate(destination("/setup/device-check"))}
-              />
-            }
-          />
-          <Route
-            path="/report"
-            element={
-              <PreviewPage
-                step="Your practice journey · Reflection"
-                title="Room to reflect and grow."
-                description="Your practice feedback will appear here when reporting is available. There is no report or score to view or download in this preview."
-              >
-                <Link className="text-link" to={destination("/setup")}>
-                  Back to practice setup <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
-            }
-          />
-          <Route
-            path="/coming-soon"
-            element={
-              <ComingSoonView
-                snapshot={snapshot}
-                onRetryAllowance={() => void pilot.refreshAllowance()}
-                destination={destination}
-              />
-            }
-          />
-          <Route
-            path="/error"
-            element={
-              <section className="content-page">
-                <p className="eyebrow">Let’s try again</p>
-                <PageHeading>Something went wrong.</PageHeading>
-                <p className="page-intro">
-                  You can return to the overview and explore the preview again.
-                </p>
-                <Link className="button" to={destination("/")}>
-                  Return to the overview <span aria-hidden="true">→</span>
-                </Link>
-              </section>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <PreviewPage
-                step="Staff area"
-                title="A place for the pilot team."
-                description="Administrative tools are being prepared. No account information, usage data, or administrative actions are available on this page."
-              />
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <section className="content-page">
-                <p className="eyebrow">A small detour</p>
-                <PageHeading>Page not found.</PageHeading>
-                <p className="page-intro">
-                  This page is not part of the practice preview.
-                </p>
-                <Link className="button" to={destination("/")}>
-                  Return to the overview <span aria-hidden="true">→</span>
-                </Link>
-              </section>
-            }
-          />
-        </Routes>
+                  <Link
+                    className="button"
+                    to={destination("/setup/device-check")}
+                  >
+                    Preview device check <span aria-hidden="true">→</span>
+                  </Link>
+                </PreviewPage>
+              }
+            />
+            <Route
+              path="/setup/device-check"
+              element={
+                <DeviceCheckView
+                  controller={interview}
+                  onStarted={() => navigate(destination("/interview"))}
+                  onPreview={() => navigate(destination("/interview"))}
+                />
+              }
+            />
+            <Route
+              path="/interview"
+              element={
+                <InterviewView
+                  controller={interview}
+                  onBack={() => navigate(destination("/setup/device-check"))}
+                />
+              }
+            />
+            <Route
+              path="/report"
+              element={
+                <PreviewPage
+                  step="Your practice journey · Reflection"
+                  title="Room to reflect and grow."
+                  description="Your practice feedback will appear here when reporting is available. There is no report or score to view or download in this preview."
+                >
+                  <Link className="text-link" to={destination("/setup")}>
+                    Back to practice setup <span aria-hidden="true">→</span>
+                  </Link>
+                </PreviewPage>
+              }
+            />
+            <Route
+              path="/coming-soon"
+              element={
+                <ComingSoonView
+                  snapshot={snapshot}
+                  onRetryAllowance={() => void pilot.refreshAllowance()}
+                  destination={destination}
+                />
+              }
+            />
+            <Route
+              path="/error"
+              element={
+                <section className="content-page">
+                  <p className="eyebrow">Let’s try again</p>
+                  <PageHeading>Something went wrong.</PageHeading>
+                  <p className="page-intro">
+                    You can return to the overview and explore the preview
+                    again.
+                  </p>
+                  <Link className="button" to={destination("/")}>
+                    Return to the overview <span aria-hidden="true">→</span>
+                  </Link>
+                </section>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <PreviewPage
+                  step="Staff area"
+                  title="A place for the pilot team."
+                  description="Administrative tools are being prepared. No account information, usage data, or administrative actions are available on this page."
+                />
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <section className="content-page">
+                  <p className="eyebrow">A small detour</p>
+                  <PageHeading>Page not found.</PageHeading>
+                  <p className="page-intro">
+                    This page is not part of the practice preview.
+                  </p>
+                  <Link className="button" to={destination("/")}>
+                    Return to the overview <span aria-hidden="true">→</span>
+                  </Link>
+                </section>
+              }
+            />
+          </Routes>
+        )}
       </main>
       <footer className="site-footer">
         <div>
@@ -379,10 +420,12 @@ export default function App({
   configClient,
   interviewController,
   pilotClient,
+  developmentJourney,
 }: {
   configClient?: ConfigClient;
   interviewController?: InterviewController;
   pilotClient?: PilotClient;
+  developmentJourney?: DevelopmentJourney;
 }) {
   const [client] = useState(() => configClient ?? createConfigClient());
   const [pilot] = useState(() =>
@@ -465,6 +508,14 @@ export default function App({
       }
       pilot={pilot}
       snapshot={snapshot}
+      developmentJourney={developmentJourney}
     />
   );
 }
+
+// Supplied only by the isolated development entry; production has no readiness override.
+export type DevelopmentJourney = Readonly<{
+  client: SetupClient;
+  interviewFactory?: InterviewFactory;
+  sampleStatement?: string;
+}>;

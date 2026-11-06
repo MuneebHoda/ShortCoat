@@ -20,13 +20,18 @@ export function DeviceCheckView({
   controller,
   onStarted,
   onPreview,
+  onRestart,
+  simulated = false,
 }: {
   controller: InterviewController;
   onStarted: () => void;
   onPreview: () => void;
+  onRestart?: () => void;
+  simulated?: boolean;
 }) {
   const state = useInterview(controller);
-  const unavailable = state.stage === "unavailable";
+  const terminal = state.stage === "ended" || state.stage === "error";
+  const unavailable = state.stage === "unavailable" || terminal;
   const starting = state.stage === "starting";
   const mounted = useRef(false);
   const pendingStart = useRef(false);
@@ -39,47 +44,49 @@ export function DeviceCheckView({
   }, [controller]);
   return (
     <section className="content-page device-check-page">
-      <p className="eyebrow">Before your conversation</p>
+      <p className="eyebrow">Device check</p>
       <h1 id="page-title" tabIndex={-1}>
-        Settle in. Find your voice.
+        Check your audio.
       </h1>
       <p className="page-intro">
-        A quiet space, a little time, and a conversation with Dr. Morgan.
+        Find a quiet space. Use headphones and a reliable connection if you can.
       </p>
       <div className="device-check-grid">
         <div className="device-check-card">
           <span className="device-number" aria-hidden="true">
             01
           </span>
-          <h2>Listen and speak</h2>
+          <h2>Microphone and sound</h2>
           <p>
-            Use headphones if you have them. Your browser will ask for your
-            microphone after you start. You can type an answer whenever you need
-            to.
+            {simulated
+              ? "This demo simulates microphone and speaker readiness. No device permission is requested and no speech is captured."
+              : "Your browser asks for microphone access when you start. You can type an answer if your microphone is unavailable."}
           </p>
         </div>
         <div className="device-check-card">
           <span className="device-number" aria-hidden="true">
             02
           </span>
-          <h2>Audio comes first</h2>
+          <h2>Audio-only interview</h2>
           <p>
-            Your camera stays off. Dr. Morgan’s captions are on to help you
-            follow the conversation. A reliable Wi-Fi connection is helpful.
+            Your camera stays off. Dr. Morgan’s captions are on so you can
+            follow the conversation.
           </p>
         </div>
       </div>
       {unavailable ? (
         <div className="notice" role="status">
           <p>
-            Interview start is not available yet. Approved setup and signed-in
-            access must be ready before you begin.
+            {terminal
+              ? "This interview connection has closed. Start a new setup to continue."
+              : "Interview start is not available yet. Approved setup and signed-in access must be ready before you begin."}
           </p>
         </div>
       ) : (
         <p className="device-consent">
-          Start enables interview sound. You choose whether to enable your
-          microphone; typing remains available.
+          {simulated
+            ? "Start opens the simulated interview. Captions and responses are fixed demonstration events."
+            : "Start enables interview sound. You choose whether to enable your microphone; typing remains available."}
         </p>
       )}
       {state.error && (
@@ -101,7 +108,12 @@ export function DeviceCheckView({
         >
           {starting ? "Preparing your interview…" : "Start interview"}
         </button>
-        {unavailable && (
+        {terminal && onRestart && (
+          <button className="button button-outline" onClick={onRestart}>
+            Return to setup
+          </button>
+        )}
+        {unavailable && !terminal && (
           <button className="button button-outline" onClick={onPreview}>
             View the interview room
           </button>
@@ -118,9 +130,11 @@ export function DeviceCheckView({
 export function InterviewView({
   controller,
   onBack,
+  simulated = false,
 }: {
   controller: InterviewController;
   onBack: () => void;
+  simulated?: boolean;
 }) {
   const state = useInterview(controller);
   const [interviewerCaptions, setInterviewerCaptions] = useState(true);
@@ -202,9 +216,9 @@ export function InterviewView({
     <section className="interview-page" aria-label="Interview with Dr. Morgan">
       <div className="interview-heading">
         <div>
-          <p className="eyebrow">Your practice conversation</p>
+          <p className="eyebrow">Practice session</p>
           <h1 id="page-title" tabIndex={-1}>
-            A space for the conversation.
+            Interview with Dr. Morgan
           </h1>
         </div>
         <div className="interview-clock">
@@ -229,10 +243,12 @@ export function InterviewView({
           <p className="ai-label">AI interviewer</p>
           <p className="interview-activity" role="status">
             <span className="activity-dot" aria-hidden="true" />
-            {activity}
+            {simulated && active ? "Simulated interview activity" : activity}
           </p>
           <p className="audio-only-note">
-            Audio-only conversation
+            {simulated
+              ? "Demonstration · no recording"
+              : "Audio-only conversation"}
             <br />
             Your camera is off
           </p>
@@ -279,7 +295,9 @@ export function InterviewView({
                   ? "Your conversation is complete."
                   : !interviewerCaptions
                     ? "Dr. Morgan’s captions are hidden."
-                    : "Dr. Morgan’s spoken words will appear here."}
+                    : simulated
+                      ? "Simulated captions will appear here."
+                      : "Dr. Morgan’s spoken words will appear here."}
               </p>
             )}
             {studentCaptions && state.ownCaption && (
@@ -298,8 +316,9 @@ export function InterviewView({
             >
               <label htmlFor="typed-answer">Type your answer</label>
               <p id="typed-help">
-                Use this if your microphone is unavailable. Dr. Morgan will
-                still speak.
+                {simulated
+                  ? "Type a fictional answer to explore the controls. Responses are simulated captions; there is no spoken AI response."
+                  : "Use this if your microphone is unavailable. Dr. Morgan will still speak."}
               </p>
               <textarea
                 id="typed-answer"

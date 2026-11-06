@@ -77,6 +77,76 @@ def test_exact_absolute_thirty_minute_expiry_is_not_extended_by_read_or_update()
     assert observed() is None
 
 
+def test_id_scoped_discard_drops_only_matching_owned_reference_and_not_claimed_lease() -> None:
+    store: SetupStore[PrivateValue] = SetupStore()
+    owner = binding()
+    pending = store.begin(owner)
+    value = PrivateValue()
+    observed = weakref.ref(value)
+    store.commit(pending, value, 1)
+    store.finish(pending)
+    del value
+    store.discard_setup(binding(owner.owner_id), pending.id)
+    assert observed() is not None
+    with store.claim(owner, pending.id) as lease:
+        store.discard_setup(owner, pending.id)
+        assert lease.value is observed() and not lease.closed
+    gc.collect()
+    assert observed() is None
+    replacement = store.begin(owner)
+    value = PrivateValue()
+    observed = weakref.ref(value)
+    store.commit(replacement, value, 1)
+    store.finish(replacement)
+    del value
+    store.discard_setup(owner, replacement.id)
+    store.discard_setup(owner, replacement.id)
+    gc.collect()
+    assert observed() is None
+    with pytest.raises(CvError, match="not_found"):
+        store.read(owner, replacement.id)
+
+
+def test_stale_discard_racing_with_new_upload_cannot_delete_new_reservation() -> None:
+    store: SetupStore[PrivateValue] = SetupStore()
+    owner = binding()
+    first = store.begin(owner)
+    store.commit(first, PrivateValue(), 1)
+    store.finish(first)
+    barrier = Barrier(2)
+
+    def replace() -> object:
+        barrier.wait(timeout=5)
+        pending = store.begin(owner)
+        store.commit(pending, PrivateValue(), 1)
+        store.finish(pending)
+        return pending.id
+
+    def discard() -> None:
+        barrier.wait(timeout=5)
+        store.discard_setup(owner, first.id)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        replacement = executor.submit(replace)
+        discarded = executor.submit(discard)
+        identifier = replacement.result(timeout=5)
+        discarded.result(timeout=5)
+    assert store._current[owner].id == identifier
+    assert first.id not in store._entries
+
+
+def test_discard_pending_generation_blocks_late_commit_and_preserves_active_accounting() -> None:
+    store: SetupStore[PrivateValue] = SetupStore()
+    owner = binding()
+    pending = store.begin(owner)
+    store.discard_setup(owner, pending.id)
+    assert pending.id in store._active
+    with pytest.raises(CvError, match="expired"):
+        store.commit(pending, PrivateValue(), 1)
+    store.finish(pending)
+    assert not store._active and not store._current and not store._entries
+
+
 def test_owner_and_originating_session_both_bound_access() -> None:
     store: SetupStore[PrivateValue] = SetupStore()
     owner = binding()

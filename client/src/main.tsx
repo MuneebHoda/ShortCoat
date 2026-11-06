@@ -8,10 +8,16 @@ import "./style.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 
-createRoot(root).render(
-  <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
-);
+if (
+  import.meta.env.DEV &&
+  new URLSearchParams(window.location.search).get("demo") === "1"
+) {
+  void import("../tests/browser/setup-demo");
+} else
+  createRoot(root).render(
+    <StrictMode>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </StrictMode>,
+  );

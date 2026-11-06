@@ -24,8 +24,10 @@ without disabling the API. Source files, maps, hidden files, instruction packs
 and arbitrary repository paths are not frontend assets. No deployment or hosting
 configuration is included here.
 
-The interview journey remains a preview. Upload/review integration, live device
-verification, interviews, reports and admin operations retain their separate gates. Internal
+The normal pilot journey remains at its privacy hold. The approved #33
+[setup integration and synthetic localhost demo](SETUP.md) provide upload/review
+contracts and the existing start handoff; live services, reports and admin
+operations retain their separate gates. Internal
 Medicine is the only available development specialty; General Surgery remains
 unavailable for runtime interviews.
 

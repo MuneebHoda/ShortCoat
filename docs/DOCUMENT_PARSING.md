@@ -21,10 +21,16 @@ The input is either:
 - `multipart/form-data`: optional `cv` file (PDF/DOCX), optional
   `personalStatement` file (PDF/DOCX), or `personalStatementText` UTF-8 text. A
   statement file and pasted statement cannot be supplied together. Each field may
-  occur once; unknown fields fail. File extension, declared PDF/OpenXML media type,
+  occur once; an optional `configuration` JSON text part carries the approved setup
+  choices, never a file. Unknown fields fail. File extension, declared PDF/OpenXML media type,
   magic bytes and parser structure must agree. Filenames are validated and discarded.
-- `application/json`: `{}` for neither optional document, or the single
-  `personalStatementText` property. This does not accept encoded file uploads.
+- `application/json`: optional `personalStatementText` and `configuration`
+  properties. `{}` retains the legacy no-document behavior; the browser's configured
+  no-document journey sends `{configuration: ...}`. Encoded file uploads are rejected.
+
+Configured setup uses Internal Medicine, applicant/program type, selected styles
+and duration, plus optional supplied program name/notes. Interview start must match
+the owned setup's choices; it does not receive another copy of the uploads or notes.
 
 Each file is limited to **5 MiB (5,242,880 bytes)** while receiving its data. The
 handler counts all raw ASGI frames, including empty frames, and checks lengths
@@ -62,6 +68,33 @@ no planner is called. With documents, an absent planner yields unavailable after
 safe validation/extraction and discards the request's content. Empty/scanned/low-text
 PDFs have an explicit insufficient-text outcome; no OCR or model fallback occurs.
 An explicitly injected mock planner is used only in tests.
+
+## Browser review operations
+
+Issue #33 adds fixed-path operations over the same verified session and setup store:
+
+| Operation | JSON request | Response |
+| --- | --- | --- |
+| `POST /api/cv/review` | `{setupId}` | Current review envelope described above |
+| `POST /api/cv/remove` | `{setupId, factIds}` | Updated review envelope |
+| `POST /api/cv/discard` | `{setupId}` | `204`, empty body |
+
+Authentication and same-origin validation precede body reads. JSON bodies are at
+most 64 KiB, with the existing bounded frame count and 15-second receive deadline.
+Duplicate keys, extra fields, noncanonical UUIDs and incorrectly typed fact IDs
+fail with fixed errors. Removal accepts at most 512 IDs, each following the core
+`FactId` contract; duplicates or unsupported source IDs are rejected without mutation.
+All responses carry the existing no-store headers; response-owned profile bytes are
+released after delivery, including failed delivery.
+
+Review/removal return indistinguishable `404 not_found` errors for absent, expired
+or foreign setups. Removal unions with previously confirmed removals and does not
+extend the absolute setup deadline. Discard is idempotent and acknowledges absent
+or foreign IDs without revealing ownership. It atomically removes only the caller's
+matching current setup/reservation, so stale cleanup cannot erase a newer upload.
+It never closes a claimed interview lease. A browser abort or closed tab alone is
+not a guaranteed delivery of discard; the existing bounded server expiry remains
+the cleanup safety boundary.
 
 ## Bounded document extraction
 
@@ -147,8 +180,8 @@ remove expired entries. Logout eagerly clears its session's setup/lease referenc
 even if durable revocation then fails; subsequent requests independently revalidate
 durable session expiry/revocation and invitation status.
 
-`CvService.review/remove/claim` are typed server interfaces for #29/#33, not extra
-public routes. `claim` authenticates again, removes the entry atomically and yields
+The browser operations reuse `CvService.review/remove/discard`; the typed `claim`
+interface remains server-only. `claim` authenticates again, removes the entry atomically and yields
 one bounded `SetupLease`. Repeated/concurrent claims fail. Its context manager closes
 on success, error, timeout or cancellation; expiry/logout/shutdown also close held
 leases. Consumers must not retain independent aliases beyond their assigned phase.
@@ -169,7 +202,7 @@ Run the documented locked installation and standard Python suite. The focused
 commands are:
 
 ```sh
-uv run --all-packages --locked pytest -q core/tests/test_cv_schemas.py web/tests/test_cv_ingestion.py web/tests/test_cv_parser.py web/tests/test_cv_store.py web/tests/test_cv_service.py web/tests/test_cv_http.py
+uv run --all-packages --locked pytest -q core/tests/test_cv_schemas.py web/tests/test_cv_ingestion.py web/tests/test_cv_parser.py web/tests/test_cv_store.py web/tests/test_cv_service.py web/tests/test_cv_http.py web/tests/test_cv_review_http.py
 uv run --all-packages --locked pytest --cov --cov-report=term-missing --cov-report=xml
 ```
 

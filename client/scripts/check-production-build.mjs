@@ -19,6 +19,7 @@ for (const name of scripts) {
   }
   if (
     content.includes("SHORTCOAT_INTERVIEW_BROWSER_FIXTURE") ||
+    content.includes("SHORTCOAT_SETUP_DEVELOPMENT_DEMO") ||
     content.includes("synthetic-unusable-token")
   ) {
     throw new Error(

@@ -276,8 +276,12 @@ describe("interview controller boundaries", () => {
     expect(transport.typed).toHaveLength(1);
     expect(transport.typed[0].typed).toBe(true);
     expect(controller.snapshot().typedPending).toBe(true);
+    expect(controller.snapshot().notice).toBe(
+      "Answer sent. Waiting for Dr. Morgan to respond.",
+    );
     transport.status({ revision: 1, activity: "thinking" });
     expect(controller.snapshot().typedPending).toBe(false);
+    expect(controller.snapshot().notice).toBeNull();
     expect(await controller.sendAnswer("x".repeat(4001))).toBe(false);
     expect(transport.typed).toHaveLength(1);
   });
