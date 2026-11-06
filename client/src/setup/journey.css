@@ -4,6 +4,7 @@
 }
 .journey-progress {
   display: flex;
+  flex-wrap: wrap;
   list-style: none;
   padding: 0;
   margin: 0 0 2rem;
@@ -66,7 +67,7 @@
   min-height: 44px;
   padding: 0.75rem;
   font: inherit;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-control-border);
   border-radius: 6px;
   background: var(--color-surface);
   color: var(--color-ink);
@@ -201,5 +202,382 @@
   }
   .journey-actions .button {
     flex: 1 1 auto;
+  }
+}
+
+/* The setup stays light; the session card introduces the interview's navy stage. */
+.practice-journey {
+  max-width: 1160px;
+}
+.journey-progress {
+  gap: 0.6rem;
+  padding-block: 1.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.journey-progress li {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.journey-progress li span {
+  flex-shrink: 0;
+}
+.journey-progress li:last-child {
+  flex: 0 1 auto;
+}
+.journey-panel {
+  border-radius: 24px;
+  border-color: #dbe4f0;
+  box-shadow: 0 12px 45px #173b6810;
+}
+.journey-panel h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.journey-preferences {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.preference-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.48fr);
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 2rem;
+}
+.preference-form {
+  margin: 0;
+  background: white;
+  border: 1px solid #dbe4f0;
+  border-radius: 24px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: 0 12px 45px #173b680a;
+}
+.preference-tabs {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0;
+  margin: 0;
+  font-size: 0.82rem;
+  color: #475569;
+}
+.preference-tabs li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid transparent;
+}
+.preference-tabs span {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+}
+.preference-tabs [aria-current] {
+  color: #1d4ed8;
+  border-color: #2563eb;
+  font-weight: 700;
+}
+.preference-heading h2 {
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  margin: 0 0 0.6rem;
+  text-wrap: balance;
+}
+.preference-heading p {
+  color: #475569;
+  line-height: 1.6;
+  margin: 0;
+}
+.preference-fields {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.preference-actions {
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+  justify-content: space-between;
+}
+.journey-form .journey-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.journey-choices label {
+  border-radius: 14px;
+  padding: 1rem;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  cursor: pointer;
+  background: white;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.journey-choices label:has(input:checked) {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #2563eb;
+}
+.journey-choices input {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+}
+.journey-choices strong,
+.journey-choices small {
+  display: block;
+}
+.journey-choices small {
+  font-size: 0.8rem;
+  color: #475569;
+  line-height: 1.55;
+  margin-top: 0.4rem;
+  font-weight: 400;
+}
+.journey-choices label:has(input:focus-visible) {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+.session-summary {
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 100% 0, #164687 0, transparent 55%), #0b1930;
+  border: 1px solid #1e3c62;
+  color: #f8fafc;
+  padding: 1.75rem;
+  border-radius: 24px;
+  position: sticky;
+  top: 1.5rem;
+  overflow: hidden;
+}
+.session-summary .eyebrow {
+  color: #bfdbfe;
+  margin-bottom: 0.75rem;
+}
+.session-summary h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  margin: 0 0 1.5rem;
+}
+.summary-duration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.55rem;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  margin-bottom: 1.5rem;
+}
+.summary-duration strong {
+  color: #fff;
+  font-size: 3rem;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.session-summary dl {
+  margin: 0;
+}
+.session-summary dl > div {
+  border-top: 1px solid #365071;
+  padding-block: 0.9rem;
+}
+.session-summary dt {
+  color: #b9cbe3;
+  font-size: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+.session-summary dd {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.summary-footnote {
+  color: #b9cbe3;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  margin: 1rem 0 0;
+}
+.summary-orbit {
+  height: 48px;
+  width: 76px;
+  margin: 0 0 1.5rem;
+  position: relative;
+}
+.summary-orbit span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #7dd3fc;
+  border-radius: 50%;
+  transform: rotate(-28deg);
+}
+.summary-orbit span:nth-child(2) {
+  transform: rotate(28deg);
+}
+.summary-orbit span:nth-child(3) {
+  inset: 8px 20px;
+  background: #93c5fd;
+  box-shadow: 0 0 24px #38bdf866;
+}
+.document-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.document-card {
+  min-width: 0;
+  border: 1px dashed #8ca5c6;
+  border-radius: 18px;
+  background: #f8fbff;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.document-card-dragging {
+  border-color: #2563eb;
+  border-style: solid;
+  background: #eff6ff;
+}
+.document-card h2 {
+  font-size: 1.2rem;
+  margin: 0.75rem 0 0.4rem;
+}
+.document-card-icon {
+  background: #e2edff;
+  border-radius: 12px;
+  padding: 0.65rem;
+  width: 44px;
+  height: 44px;
+  color: #1d4ed8;
+}
+.document-card-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.journey-form .document-browse-label {
+  font-size: 0.8rem;
+  margin-block: 1rem 0.5rem;
+}
+.document-card input::file-selector-button {
+  font: inherit;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #8ca5c6;
+  padding: 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-right: 0.5rem;
+}
+.document-drop-hint {
+  margin-top: 0.6rem !important;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.document-selection {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  min-width: 0;
+}
+.document-selection p {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.document-selection .button {
+  justify-self: start;
+}
+.profile-overview {
+  font-size: 0.9rem;
+  color: #475569;
+  line-height: 1.65;
+  margin-block: 1.5rem;
+}
+.profile-group {
+  border: 1px solid #dbe4f0;
+  border-radius: 18px;
+  margin-block: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.profile-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 1rem;
+  margin: 0;
+}
+.profile-group h2 span {
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.profile-group .profile-facts {
+  margin: 0.25rem 0 0;
+}
+.profile-group .profile-facts li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+@media (max-width: 900px) {
+  .preference-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session-summary {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  .document-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preference-form,
+  .session-summary,
+  .journey-panel {
+    border-radius: 18px;
+  }
+  .journey-progress {
+    gap: 0.8rem;
+    font-size: 0.8rem;
+  }
+  .journey-progress li {
+    flex: 0 1 auto;
+  }
+  .preference-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preference-workspace *,
+  .document-card {
+    animation: none;
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .session-summary,
+  .document-card,
+  .profile-group,
+  .preference-form {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .session-summary *,
+  .document-card-icon {
+    color: CanvasText;
+  }
+  .journey-choices label:has(input:checked) {
+    border: 2px solid Highlight;
   }
 }

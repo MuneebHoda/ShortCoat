@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { PilotError, type Allowance, type PilotClient } from "./access/api";
@@ -40,6 +40,16 @@ const config: PublicConfig = {
 };
 
 afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  // jsdom has no native dialog implementation; browser tests verify modality.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+});
 
 function anonymousPilotClient() {
   return {
@@ -144,7 +154,17 @@ describe("application routes", () => {
     expect(transport.disposed).toBe(false);
     act(() => transport.caption("Synthetic private answer."));
     expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Overview" }));
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Overview" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Exit practice" }));
+    expect(
+      screen.getByRole("dialog", { name: "Leave practice?" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stay in practice" }));
+    expect(microphone.snapshot().status).toBe("active");
+    expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Exit practice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave practice" }));
     await screen.findByRole("heading", {
       name: "Find your voice before interview day.",
     });
@@ -237,12 +257,16 @@ describe("application routes", () => {
           }).checked,
         ).toBe(false);
       } else if (path === "/setup") {
-        expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+        expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
         expect(
           screen.getByRole<HTMLInputElement>("radio", {
             name: /^Internal Medicine/,
           }).checked,
         ).toBe(true);
+        fireEvent.click(
+          screen.getByRole("button", { name: "Continue to format" }),
+        );
+        expect(screen.getAllByRole("checkbox")).toHaveLength(3);
       } else if (path !== "/sign-in")
         expect(document.querySelector("input")).toBeNull();
       expect(document.querySelector("video, audio, iframe")).toBeNull();
@@ -266,6 +290,7 @@ describe("application routes", () => {
     fireEvent.click(surgery);
     expect(surgery.checked).toBe(true);
     expect(config.specialties[1].status).toBe("coming_soon");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     expect(
       screen.getByRole<HTMLInputElement>("checkbox", { name: /^Behavioral/ })
         .checked,
@@ -298,7 +323,11 @@ describe("application routes", () => {
     fireEvent.click(
       await screen.findByRole("radio", { name: /^General Surgery/ }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to personalise" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
     expect(screen.getByRole("status").textContent).toContain(
       "Your setup preview is ready.",
@@ -321,11 +350,8 @@ describe("application routes", () => {
     });
     expect(document.activeElement).toBe(setup);
     expect(document.title).toBe("Practice setup · Matchwise");
-    expect(
-      screen
-        .getByRole("link", { name: "Practice setup" })
-        .getAttribute("aria-current"),
-    ).toBe("page");
+    expect(screen.getByRole("button", { name: "Exit practice" })).toBeTruthy();
+    expect(screen.queryByRole("contentinfo")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /Preview CV review/ }));
     await screen.findByRole("heading", {
       name: "Your experience, in your words.",
@@ -516,16 +542,22 @@ describe("pilot API composition", () => {
     pilot.current
       .mockResolvedValueOnce({ authenticated: true, isAdmin: false })
       .mockResolvedValueOnce(null);
-    mount("/setup", undefined, pilot);
+    await act(async () => {
+      mount("/setup", undefined, pilot);
+    });
     await screen.findByRole("button", { name: "Sign out" });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to personalise" }),
+    );
     fireEvent.click(screen.getByRole("radio", { name: "5" }));
     const prior = owned.at(-1)!;
     const priorDisposal = disposal.at(-1)!;
     expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: "30 minutes" })
-        .checked,
-    ).toBe(true);
+      screen.getByRole("complementary", { name: "Your session summary" })
+        .textContent,
+    ).toContain("30");
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     fireEvent.focus(window);
     await screen.findByRole("heading", {
@@ -538,10 +570,14 @@ describe("pilot API composition", () => {
     expect(prior.snapshot().caption).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
     await screen.findByRole("heading", { name: "Make practice your own." });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "15 minutes" })
         .checked,
     ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to personalise" }),
+    );
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "5" }).checked,
     ).toBe(false);
@@ -555,6 +591,7 @@ describe("pilot API composition", () => {
       .mockResolvedValueOnce(undefined);
     mount("/setup", undefined, pilot);
     await screen.findByRole("button", { name: "Sign out" });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", {

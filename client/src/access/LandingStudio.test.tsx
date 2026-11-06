@@ -312,7 +312,8 @@ describe("public illustrative interview studio", () => {
     const oldMotion = motionChange;
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
-    expect(disconnect).toHaveBeenCalledOnce();
+    // Both the playback region and decorative voice presence own an observer.
+    expect(disconnect).toHaveBeenCalledTimes(2);
     expect(removeMotion).toHaveBeenCalledWith("change", expect.any(Function));
     expect(removeVisibility).toHaveBeenCalledWith(
       "visibilitychange",

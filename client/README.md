@@ -47,6 +47,15 @@ choices without calling an API, starting an interview or persisting anything.
 Leaving the route clears the form. The existing CV-review preview link is
 independent navigation and transfers no choices.
 
+The [guided practice studio](design-system/shortcoat/pages/practice-studio.md)
+adds Background → Format → Personalise preferences, a session summary, grouped
+review and an immersive audio-only interview presentation. For the complete
+fixed-fictional demo open `http://127.0.0.1:5173/setup?demo=1`: continue through the
+three preference panels, use the sample statement or skip documents, review,
+then start the simulated interview. **Type your answer** opens its optional
+composer. Exit practice asks before clearing the session. This demo records no
+speech and uses no live services. The public privacy hold remains in effect.
+
 See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
 UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VoicePresence } from "../ui/VoicePresence";
 
 const styles = [
   {
@@ -207,31 +208,23 @@ export function LandingStudio({ personaName }: { personaName: string }) {
         ))}
       </div>
       <div className="studio-persona">
-        <div className="studio-avatar" aria-hidden="true">
-          <svg viewBox="0 0 56 56" fill="none">
-            <circle cx="28" cy="28" r="27" />
-            <circle cx="28" cy="20" r="7" />
-            <path d="M15 43c0-8 5-13 13-13s13 5 13 13M23 32l5 6 5-6" />
-          </svg>
-        </div>
-        <div>
+        <VoicePresence
+          className="landing-studio-presence"
+          activity={
+            !preview.playing
+              ? "idle"
+              : preview.scene === 0
+                ? "speaking"
+                : preview.scene === 1
+                  ? "listening"
+                  : "thinking"
+          }
+        />
+        <div className="studio-persona-copy">
           <strong>{personaName}</strong>
           <span>AI Interviewer</span>
+          <p>A little space to find your words.</p>
         </div>
-        <svg className="studio-wave" viewBox="0 0 120 40" aria-hidden="true">
-          {[10, 18, 30, 20, 36, 24, 14, 28, 38, 20, 12, 24].map(
-            (height, index) => (
-              <rect
-                key={index}
-                x={index * 10 + 2}
-                y={(40 - height) / 2}
-                width="4"
-                height={height}
-                rx="2"
-              />
-            ),
-          )}
-        </svg>
       </div>
       <div className="studio-progress" role="group" aria-label="Sample scenes">
         {scenes.map((label, index) => (
@@ -254,7 +247,7 @@ export function LandingStudio({ personaName }: { personaName: string }) {
         ) : preview.scene === 1 ? (
           <p className="studio-copy">“{sample.response}”</p>
         ) : (
-          <div className="studio-feedback">
+          <div className="landing-studio-feedback">
             <p>Illustrative coaching · not an assessment</p>
             <ul>
               {sample.reflection.map((text) => (

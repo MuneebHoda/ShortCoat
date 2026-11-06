@@ -16,6 +16,12 @@ import type { StartRequest } from "../interview/protocol";
 import { DeviceCheckView, InterviewView } from "../interview/views";
 import { createSetupController } from "./controller";
 import type { SetupClient, SetupConfiguration } from "./api";
+import {
+  PreferenceFlow,
+  SessionSummary,
+  SetupProgress,
+} from "./PreferenceFlow";
+import { DocumentCard } from "./DocumentCard";
 import "./journey.css";
 
 export type InterviewFactory = (request: StartRequest) => InterviewController;
@@ -86,11 +92,13 @@ export function SetupJourney({
   const [tailored, setTailored] = useState(false);
   const [cv, setCv] = useState<File>();
   const [statement, setStatement] = useState<File>();
+  const firstStyle = useRef<HTMLInputElement>(null);
   const cvInput = useRef<HTMLInputElement>(null);
   const statementInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [styleError, setStyleError] = useState(false);
   const [confidence, setConfidence] = useState("");
+  const [removingFact, setRemovingFact] = useState<string>();
   const [interview, setInterview] = useState<InterviewController>();
   const [hasStarted, setHasStarted] = useState(false);
   const activeInterview = useRef<InterviewController | undefined>(undefined);
@@ -212,210 +220,242 @@ export function SetupJourney({
   }
   return (
     <div className="practice-journey">
-      <ol className="journey-progress" aria-label="Interview setup progress">
-        {[
-          "Preferences",
-          "Documents",
-          "Review",
-          "Device check",
-          "Interview",
-        ].map((label, index) => (
-          <li
-            key={label}
-            aria-current={step === index + 1 ? "step" : undefined}
-          >
-            <span aria-hidden="true">{index + 1}</span>
-            {label}
-          </li>
-        ))}
-      </ol>
+      <SetupProgress step={step} />
       {step === 1 && (
-        <section className="journey-panel">
-          <p className="eyebrow">Step 1 of 4</p>
+        <section className="journey-panel journey-preferences">
+          <p className="eyebrow">Setup · Step 1 of 4</p>
           <h1 id="page-title" tabIndex={-1}>
             Set up your interview
           </h1>
           <p className="page-intro">
             Choose what you want to practise. Documents are optional.
           </p>
-          <form onSubmit={preferences} className="journey-form">
-            <label>
-              Specialty
-              <select value={draft.specialty} onChange={() => undefined}>
-                {config.specialties.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                    disabled={
-                      item.id !== "internal-medicine" ||
-                      item.status !== "active"
-                    }
-                  >
-                    {item.name}
-                    {item.status !== "active" ? " — Coming soon" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="journey-columns">
-              <label>
-                Applicant type
-                <select
-                  value={draft.applicantType}
-                  onChange={(event) =>
-                    edit({
-                      applicantType: event.target
-                        .value as SetupConfiguration["applicantType"],
-                    })
-                  }
-                >
-                  <option value="us_md">US MD</option>
-                  <option value="us_do">US DO</option>
-                  <option value="img">IMG</option>
-                </select>
-              </label>
-              <label>
-                Program type
-                <select
-                  value={draft.programType}
-                  onChange={(event) =>
-                    edit({
-                      programType: event.target
-                        .value as SetupConfiguration["programType"],
-                    })
-                  }
-                >
-                  <option value="university">University</option>
-                  <option value="university_affiliated_community">
-                    University-affiliated community
-                  </option>
-                  <option value="community">Community</option>
-                </select>
-              </label>
-            </div>
-            <fieldset>
-              <legend>Interview styles</legend>
-              <p>Choose at least one.</p>
-              <div className="journey-choices">
-                {config.styles.map((style) => (
-                  <label key={style.id}>
-                    <input
-                      type="checkbox"
-                      checked={draft.styles.includes(style.id)}
-                      onChange={() => {
-                        edit({
-                          styles: draft.styles.includes(style.id)
-                            ? draft.styles.filter((id) => id !== style.id)
-                            : [...draft.styles, style.id],
-                        });
-                        setStyleError(false);
-                      }}
-                    />
-                    {style.name}
-                  </label>
-                ))}
-              </div>
-              {styleError && (
-                <p role="alert">Choose at least one interview style.</p>
-              )}
-            </fieldset>
-            <fieldset>
-              <legend>Interview length</legend>
-              <div className="journey-choices">
-                {config.targetMinutesOptions.map((minutes) => (
-                  <label key={minutes}>
-                    <input
-                      type="radio"
-                      name="minutes"
-                      checked={draft.targetMinutes === minutes}
-                      onChange={() => edit({ targetMinutes: minutes })}
-                    />
-                    {minutes} minutes
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label>
-              Interview confidence (optional)
-              <select
-                value={confidence}
-                onChange={(event) => setConfidence(event.target.value)}
-              >
-                <option value="">Leave unanswered</option>
-                {[1, 2, 3, 4, 5].map((level) => (
-                  <option key={level} value={level}>
-                    {level} of 5
-                    {level === 1
-                      ? " — Less confident"
-                      : level === 5
-                        ? " — More confident"
-                        : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="journey-toggle">
-              <input
-                type="checkbox"
-                checked={tailored}
-                onChange={(event) => {
-                  setTailored(event.target.checked);
-                  if (!event.target.checked) {
-                    const {
-                      programName: _name,
-                      programNotes: _notes,
-                      ...rest
-                    } = draft;
-                    void _name;
-                    void _notes;
-                    setDraft(rest);
-                    invalidate();
-                  }
-                }}
+          <PreferenceFlow
+            onSubmit={preferences}
+            validateFormat={() => {
+              if (!draft.styles.length) {
+                setStyleError(true);
+                firstStyle.current?.focus();
+                return false;
+              }
+              return true;
+            }}
+            completionLabel="Continue to documents"
+            summary={
+              <SessionSummary
+                specialty={
+                  config.specialties.find((item) => item.id === draft.specialty)
+                    ?.name ?? "Internal Medicine"
+                }
+                styles={config.styles
+                  .filter((item) => draft.styles.includes(item.id))
+                  .map((item) => item.name)}
+                minutes={draft.targetMinutes}
+                confidence={confidence ? `${confidence} of 5` : ""}
+                tailored={tailored}
               />
-              Tailor to a specific program
-            </label>
-            {tailored && (
+            }
+            background={
               <>
                 <label>
-                  Program name
-                  <input
-                    required
-                    maxLength={256}
-                    value={draft.programName ?? ""}
-                    onChange={(event) =>
-                      edit({ programName: event.target.value })
-                    }
-                  />
+                  Specialty
+                  <select value={draft.specialty} onChange={() => undefined}>
+                    {config.specialties.map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.id}
+                        disabled={
+                          item.id !== "internal-medicine" ||
+                          item.status !== "active"
+                        }
+                      >
+                        {item.name}
+                        {item.status !== "active" ? " — Coming soon" : ""}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <label>
-                  Program notes (optional)
-                  <textarea
-                    maxLength={16000}
-                    rows={4}
-                    value={draft.programNotes ?? ""}
-                    onChange={(event) =>
-                      edit({ programNotes: event.target.value })
-                    }
-                  />
-                </label>
-                <p className="journey-hint">
-                  Only facts you provide are used. Do not include patient
-                  information.
-                </p>
+                <div className="journey-columns">
+                  <label>
+                    Applicant type
+                    <select
+                      value={draft.applicantType}
+                      onChange={(event) =>
+                        edit({
+                          applicantType: event.target
+                            .value as SetupConfiguration["applicantType"],
+                        })
+                      }
+                    >
+                      <option value="us_md">US MD</option>
+                      <option value="us_do">US DO</option>
+                      <option value="img">IMG</option>
+                    </select>
+                  </label>
+                  <label>
+                    Program type
+                    <select
+                      value={draft.programType}
+                      onChange={(event) =>
+                        edit({
+                          programType: event.target
+                            .value as SetupConfiguration["programType"],
+                        })
+                      }
+                    >
+                      <option value="university">University</option>
+                      <option value="university_affiliated_community">
+                        University-affiliated community
+                      </option>
+                      <option value="community">Community</option>
+                    </select>
+                  </label>
+                </div>
               </>
-            )}
-            <div className="journey-actions">
-              <button className="button" type="submit">
-                Continue to documents
-              </button>
-            </div>
-          </form>
+            }
+            format={
+              <>
+                <fieldset>
+                  <legend>Interview styles</legend>
+                  <p>Choose at least one.</p>
+                  <div className="journey-choices">
+                    {config.styles.map((style, index) => (
+                      <label key={style.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={style.name}
+                          ref={index === 0 ? firstStyle : undefined}
+                          aria-invalid={styleError || undefined}
+                          aria-describedby={
+                            styleError ? "journey-style-error" : undefined
+                          }
+                          checked={draft.styles.includes(style.id)}
+                          onChange={() => {
+                            edit({
+                              styles: draft.styles.includes(style.id)
+                                ? draft.styles.filter((id) => id !== style.id)
+                                : [...draft.styles, style.id],
+                            });
+                            setStyleError(false);
+                          }}
+                        />
+                        <span>
+                          <strong>{style.name}</strong>
+                          <small>
+                            {style.id === "traditional"
+                              ? "Your story, motivation and goals"
+                              : style.id === "behavioral"
+                                ? "Experiences and how you respond"
+                                : "Judgement in challenging situations"}
+                          </small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {styleError && (
+                    <p role="alert" id="journey-style-error">
+                      Choose at least one interview style.
+                    </p>
+                  )}
+                </fieldset>
+                <fieldset>
+                  <legend>Interview length</legend>
+                  <div className="journey-choices">
+                    {config.targetMinutesOptions.map((minutes) => (
+                      <label key={minutes}>
+                        <input
+                          type="radio"
+                          name="minutes"
+                          checked={draft.targetMinutes === minutes}
+                          onChange={() => edit({ targetMinutes: minutes })}
+                        />
+                        {minutes} minutes
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            }
+            personalise={
+              <>
+                <label>
+                  Interview confidence (optional)
+                  <select
+                    value={confidence}
+                    onChange={(event) => setConfidence(event.target.value)}
+                  >
+                    <option value="">Leave unanswered</option>
+                    {[1, 2, 3, 4, 5].map((level) => (
+                      <option key={level} value={level}>
+                        {level} of 5
+                        {level === 1
+                          ? " — Less confident"
+                          : level === 5
+                            ? " — More confident"
+                            : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="journey-toggle">
+                  <input
+                    type="checkbox"
+                    checked={tailored}
+                    onChange={(event) => {
+                      setTailored(event.target.checked);
+                      if (!event.target.checked) {
+                        const {
+                          programName: _name,
+                          programNotes: _notes,
+                          ...rest
+                        } = draft;
+                        void _name;
+                        void _notes;
+                        setDraft(rest);
+                        invalidate();
+                      }
+                    }}
+                  />
+                  Tailor to a specific program
+                </label>
+                {tailored && (
+                  <>
+                    <label>
+                      Program name
+                      <input
+                        required
+                        maxLength={256}
+                        value={draft.programName ?? ""}
+                        onChange={(event) =>
+                          edit({ programName: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Program notes (optional)
+                      <textarea
+                        maxLength={16000}
+                        rows={4}
+                        value={draft.programNotes ?? ""}
+                        onChange={(event) =>
+                          edit({ programNotes: event.target.value })
+                        }
+                      />
+                    </label>
+                    <p className="journey-hint">
+                      Only facts you provide are used. Do not include patient
+                      information.
+                    </p>
+                  </>
+                )}
+              </>
+            }
+          />
         </section>
       )}
       {step === 2 && (
         <section className="journey-panel">
-          <p className="eyebrow">Step 2 of 4 · Optional</p>
+          <p className="eyebrow">Setup · Step 2 of 4 · Optional</p>
           <h1 id="page-title" tabIndex={-1}>
             Add your experience
           </h1>
@@ -452,54 +492,33 @@ export function SetupJourney({
                 personalise questions and feedback. They are processed in memory
                 and not stored after use.
               </p>
-              <label>
-                CV (PDF or DOCX, up to 5 MiB)
-                <input
-                  ref={cvInput}
-                  type="file"
-                  accept=".pdf,.docx"
-                  disabled={!!sampleStatement}
-                  onChange={(event) => {
+              <div className="document-cards">
+                <DocumentCard
+                  title="Your CV"
+                  label="CV (PDF or DOCX, up to 5 MiB)"
+                  inputRef={cvInput}
+                  file={cv}
+                  disabled={working || !!sampleStatement}
+                  removeLabel="Remove CV file"
+                  onSelect={(file) => {
                     invalidate();
-                    setCv(event.target.files?.[0]);
+                    setCv(file);
                   }}
                 />
-              </label>
-              {cv && (
-                <div className="journey-actions">
-                  <p className="journey-hint">Selected CV: {cv.name}</p>
-                  <button
-                    className="button button-outline"
-                    type="button"
-                    onClick={() => {
-                      invalidate();
-                      setCv(undefined);
-                      if (cvInput.current) cvInput.current.value = "";
-                    }}
-                  >
-                    Remove CV file
-                  </button>
-                </div>
-              )}
-              <label>
-                Personal statement (PDF or DOCX, up to 5 MiB)
-                <input
-                  ref={statementInput}
-                  type="file"
-                  accept=".pdf,.docx"
-                  disabled={!!sampleStatement}
-                  onChange={(event) => {
+                <DocumentCard
+                  title="Personal statement"
+                  label="Personal statement (PDF or DOCX, up to 5 MiB)"
+                  inputRef={statementInput}
+                  file={statement}
+                  disabled={working || !!sampleStatement}
+                  removeLabel="Remove statement file"
+                  onSelect={(file) => {
                     invalidate();
-                    setStatement(event.target.files?.[0]);
-                    setText("");
+                    setStatement(file);
+                    if (file) setText("");
                   }}
                 />
-              </label>
-              {statement && (
-                <p className="journey-hint">
-                  Selected statement: {statement.name}
-                </p>
-              )}
+              </div>
               <label>
                 Or paste your personal statement
                 <textarea
@@ -513,20 +532,6 @@ export function SetupJourney({
                   }}
                 />
               </label>
-              {statement && (
-                <button
-                  className="button button-outline"
-                  type="button"
-                  onClick={() => {
-                    invalidate();
-                    setStatement(undefined);
-                    if (statementInput.current)
-                      statementInput.current.value = "";
-                  }}
-                >
-                  Remove statement file
-                </button>
-              )}
             </fieldset>
             {state.error && (
               <p role="alert" className="interview-error">
@@ -568,7 +573,7 @@ export function SetupJourney({
       )}
       {step === 3 && (
         <section className="journey-panel">
-          <p className="eyebrow">Step 3 of 4</p>
+          <p className="eyebrow">Setup · Step 3 of 4</p>
           <h1 id="page-title" tabIndex={-1}>
             Review your profile
           </h1>
@@ -590,28 +595,84 @@ export function SetupJourney({
                   </p>
                 </div>
               ) : (
-                <ul className="profile-facts">
-                  {state.review.facts.map((fact) => (
-                    <li key={fact.id}>
-                      <div>
-                        <span className="profile-category">
-                          {labels[String(fact.path[0])] ?? "Profile item"}
-                        </span>
-                        <p>
-                          {describe(atPath(state.review?.cvProfile, fact.path))}
-                        </p>
-                      </div>
-                      <button
-                        className="button button-outline"
-                        disabled={working}
-                        aria-label={`Remove ${describe(atPath(state.review?.cvProfile, fact.path))}`}
-                        onClick={() => void controller.remove([fact.id])}
+                <div className="profile-groups" aria-busy={working}>
+                  <p className="profile-overview">
+                    {state.review.facts.length} profile items available for your
+                    live interview. Review each section and remove anything you
+                    prefer to leave out.
+                  </p>
+                  {Object.entries(labels)
+                    .filter(([category]) =>
+                      state.review?.facts.some(
+                        (fact) => fact.path[0] === category,
+                      ),
+                    )
+                    .map(([category, title]) => (
+                      <section
+                        className="profile-group"
+                        key={category}
+                        aria-label={title}
                       >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                        <h2>
+                          {title}
+                          <span>
+                            {
+                              state.review!.facts.filter(
+                                (fact) => fact.path[0] === category,
+                              ).length
+                            }{" "}
+                            items
+                          </span>
+                        </h2>
+                        <ul className="profile-facts">
+                          {state
+                            .review!.facts.filter(
+                              (fact) => fact.path[0] === category,
+                            )
+                            .map((fact) => (
+                              <li key={fact.id}>
+                                <div>
+                                  <p>
+                                    {describe(
+                                      atPath(
+                                        state.review?.cvProfile,
+                                        fact.path,
+                                      ),
+                                    )}
+                                  </p>
+                                </div>
+                                <button
+                                  className="button button-outline"
+                                  disabled={working}
+                                  aria-label={`Remove ${describe(atPath(state.review?.cvProfile, fact.path))}`}
+                                  onClick={() => {
+                                    setRemovingFact(fact.id);
+                                    void controller
+                                      .remove([fact.id])
+                                      .finally(() =>
+                                        setRemovingFact(undefined),
+                                      );
+                                  }}
+                                >
+                                  {state.phase === "removing" &&
+                                  removingFact === fact.id
+                                    ? "Removing…"
+                                    : "Remove"}
+                                </button>
+                              </li>
+                            ))}
+                        </ul>
+                      </section>
+                    ))}
+                  {state.phase === "removing" && (
+                    <p role="status">
+                      Applying your removal and dependent updates…
+                    </p>
+                  )}
+                  {state.phase === "refreshing" && (
+                    <p role="status">Refreshing your confirmed profile…</p>
+                  )}
+                </div>
               )}
               {state.review.removedFactIds.length > 0 && (
                 <p role="status">
@@ -667,6 +728,21 @@ export function SetupJourney({
           <>
             <DeviceCheckView
               controller={interview}
+              summary={
+                <SessionSummary
+                  specialty={
+                    config.specialties.find(
+                      (item) => item.id === draft.specialty,
+                    )?.name ?? "Internal Medicine"
+                  }
+                  styles={config.styles
+                    .filter((item) => draft.styles.includes(item.id))
+                    .map((item) => item.name)}
+                  minutes={draft.targetMinutes}
+                  confidence={confidence ? `${confidence} of 5` : ""}
+                  tailored={tailored}
+                />
+              }
               onRestart={abandon}
               simulated={!!sampleStatement}
               onStarted={() => {

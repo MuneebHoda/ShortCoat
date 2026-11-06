@@ -9,7 +9,9 @@ import {
   type SetupSpecialty,
   type SetupStyle,
 } from "./options";
+import { PreferenceFlow, SessionSummary } from "./PreferenceFlow";
 import "./setup.css";
+import "./journey.css";
 
 export function SetupForm({
   previewHref = "/setup/cv-review",
@@ -73,269 +75,257 @@ export function SetupForm({
         </div>
       </header>
 
-      <div className="setup-workspace">
-        <form className="setup-form" onSubmit={preview} noValidate>
-          <fieldset
-            className="setup-fieldset"
-            aria-describedby="specialty-hint"
-          >
-            <legend>
-              <span className="setup-step" aria-hidden="true">
-                01
-              </span>
-              Your specialty
-            </legend>
-            <p id="specialty-hint" className="setup-hint">
-              Where would you like to focus?
-            </p>
-            <div className="setup-specialties">
-              {setupSpecialties.map((item) => (
-                <label className="setup-choice setup-specialty" key={item.id}>
-                  <input
-                    type="radio"
-                    name="specialty"
-                    value={item.id}
-                    checked={specialty === item.id}
-                    onChange={() => {
-                      setSpecialty(item.id);
-                      setPreviewed(false);
-                    }}
-                  />
-                  <span>{item.name}</span>
-                </label>
-              ))}
-            </div>
-            {specialty === "general-surgery" && (
-              <p className="setup-availability-note">
-                General Surgery is selectable for this preview only. Its
-                interview content is coming soon.
-              </p>
-            )}
-            <div className="setup-coming-soon">
-              <p>More specialties, on the way</p>
-              <ul>
-                {comingSoonSpecialties.map((name) => (
-                  <li key={name}>
-                    <label>
-                      <input
-                        type="radio"
-                        name="specialty"
-                        aria-label={name}
-                        disabled
-                      />
-                      <span>{name}</span>
-                      <span className="setup-unavailable">Coming soon</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </fieldset>
-
-          <fieldset
-            className="setup-fieldset"
-            aria-describedby={
-              styleError ? "style-hint style-error" : "style-hint"
-            }
-            aria-invalid={styleError || undefined}
-          >
-            <legend>
-              <span className="setup-step" aria-hidden="true">
-                02
-              </span>
-              Interview style
-            </legend>
-            <p id="style-hint" className="setup-hint">
-              Mix your styles. Choose at least one.
-            </p>
-            <div className="setup-styles">
-              {setupStyles.map((style, index) => (
-                <label className="setup-choice setup-style" key={style.id}>
-                  <input
-                    ref={index === 0 ? firstStyle : undefined}
-                    type="checkbox"
-                    name="styles"
-                    value={style.id}
-                    checked={styles.includes(style.id)}
-                    onChange={() => toggleStyle(style.id)}
-                    aria-describedby={`${style.id}-hint${styleError ? " style-error" : ""}`}
-                    aria-labelledby={`${style.id}-title`}
-                    aria-invalid={styleError || undefined}
-                  />
-                  <span>
-                    <span
-                      className="setup-choice-title"
-                      id={`${style.id}-title`}
-                    >
-                      {style.name}
-                    </span>
-                    <span
-                      className="setup-choice-description"
-                      id={`${style.id}-hint`}
-                    >
-                      {style.description}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {styleError && (
-              <p id="style-error" role="alert" className="setup-error">
-                Choose at least one interview style.
-              </p>
-            )}
-          </fieldset>
-
-          <fieldset className="setup-fieldset" aria-describedby="duration-hint">
-            <legend>
-              <span className="setup-step" aria-hidden="true">
-                03
-              </span>
-              Time to practice
-            </legend>
-            <p id="duration-hint" className="setup-hint">
-              A focused session or a little more room to settle in.
-            </p>
-            <div className="setup-durations">
-              {([15, 30] as const).map((duration) => (
-                <label className="setup-choice setup-duration" key={duration}>
-                  <input
-                    type="radio"
-                    name="duration"
-                    value={duration}
-                    checked={minutes === duration}
-                    onChange={() => {
-                      setMinutes(duration);
-                      setPreviewed(false);
-                    }}
-                    aria-label={`${duration} minutes`}
-                  />
-                  <span>
-                    <strong>{duration}</strong> minutes
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset
-            className="setup-fieldset setup-confidence"
-            aria-describedby="confidence-hint confidence-scale"
-          >
-            <legend>
-              <span className="setup-step" aria-hidden="true">
-                04
-              </span>
-              How confident do you feel about residency interviews?
-            </legend>
-            <p id="confidence-hint" className="setup-hint">
-              Optional. A moment to check in with yourself.
-            </p>
-            <div className="setup-confidence-scale">
-              {([1, 2, 3, 4, 5] as const).map((level) => (
-                <label
-                  className="setup-choice setup-confidence-choice"
-                  key={level}
-                >
-                  <input
-                    type="radio"
-                    name="confidence"
-                    value={level}
-                    checked={confidence === level}
-                    onChange={() => {
-                      setConfidence(level);
-                      setPreviewed(false);
-                    }}
-                  />
-                  <span>{level}</span>
-                </label>
-              ))}
-            </div>
-            <p id="confidence-scale" className="setup-scale-labels">
-              <span>Less confident</span>
-              <span>More confident</span>
-            </p>
-            <button
-              className="setup-clear"
-              type="button"
-              disabled={confidence === null}
-              onClick={() => {
-                setConfidence(null);
-                setPreviewed(false);
-              }}
+      <PreferenceFlow
+        onSubmit={preview}
+        validateFormat={() => {
+          if (!styles.length) {
+            setStyleError(true);
+            firstStyle.current?.focus();
+            return false;
+          }
+          return true;
+        }}
+        completionLabel="Preview my setup"
+        background={
+          <>
+            <fieldset
+              className="setup-fieldset"
+              aria-describedby="specialty-hint"
             >
-              Leave unanswered
-            </button>
-          </fieldset>
+              <legend>
+                <span className="setup-step" aria-hidden="true">
+                  01
+                </span>
+                Your specialty
+              </legend>
+              <p id="specialty-hint" className="setup-hint">
+                Where would you like to focus?
+              </p>
+              <div className="setup-specialties">
+                {setupSpecialties.map((item) => (
+                  <label className="setup-choice setup-specialty" key={item.id}>
+                    <input
+                      type="radio"
+                      name="specialty"
+                      value={item.id}
+                      checked={specialty === item.id}
+                      onChange={() => {
+                        setSpecialty(item.id);
+                        setPreviewed(false);
+                      }}
+                    />
+                    <span>{item.name}</span>
+                  </label>
+                ))}
+              </div>
+              {specialty === "general-surgery" && (
+                <p className="setup-availability-note">
+                  General Surgery is selectable for this preview only. Its
+                  interview content is coming soon.
+                </p>
+              )}
+              <div className="setup-coming-soon">
+                <p>More specialties, on the way</p>
+                <ul>
+                  {comingSoonSpecialties.map((name) => (
+                    <li key={name}>
+                      <label>
+                        <input
+                          type="radio"
+                          name="specialty"
+                          aria-label={name}
+                          disabled
+                        />
+                        <span>{name}</span>
+                        <span className="setup-unavailable">Coming soon</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </fieldset>
+          </>
+        }
+        format={
+          <>
+            <fieldset
+              className="setup-fieldset"
+              aria-describedby={
+                styleError ? "style-hint style-error" : "style-hint"
+              }
+              aria-invalid={styleError || undefined}
+            >
+              <legend>
+                <span className="setup-step" aria-hidden="true">
+                  02
+                </span>
+                Interview style
+              </legend>
+              <p id="style-hint" className="setup-hint">
+                Mix your styles. Choose at least one.
+              </p>
+              <div className="setup-styles">
+                {setupStyles.map((style, index) => (
+                  <label className="setup-choice setup-style" key={style.id}>
+                    <input
+                      ref={index === 0 ? firstStyle : undefined}
+                      type="checkbox"
+                      name="styles"
+                      value={style.id}
+                      checked={styles.includes(style.id)}
+                      onChange={() => toggleStyle(style.id)}
+                      aria-describedby={`${style.id}-hint${styleError ? " style-error" : ""}`}
+                      aria-labelledby={`${style.id}-title`}
+                      aria-invalid={styleError || undefined}
+                    />
+                    <span>
+                      <span
+                        className="setup-choice-title"
+                        id={`${style.id}-title`}
+                      >
+                        {style.name}
+                      </span>
+                      <span
+                        className="setup-choice-description"
+                        id={`${style.id}-hint`}
+                      >
+                        {style.description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {styleError && (
+                <p id="style-error" role="alert" className="setup-error">
+                  Choose at least one interview style.
+                </p>
+              )}
+            </fieldset>
+            <fieldset
+              className="setup-fieldset"
+              aria-describedby="duration-hint"
+            >
+              <legend>
+                <span className="setup-step" aria-hidden="true">
+                  03
+                </span>
+                Time to practice
+              </legend>
+              <p id="duration-hint" className="setup-hint">
+                A focused session or a little more room to settle in.
+              </p>
+              <div className="setup-durations">
+                {([15, 30] as const).map((duration) => (
+                  <label className="setup-choice setup-duration" key={duration}>
+                    <input
+                      type="radio"
+                      name="duration"
+                      value={duration}
+                      checked={minutes === duration}
+                      onChange={() => {
+                        setMinutes(duration);
+                        setPreviewed(false);
+                      }}
+                      aria-label={`${duration} minutes`}
+                    />
+                    <span>
+                      <strong>{duration}</strong> minutes
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        }
+        personalise={
+          <>
+            <fieldset
+              className="setup-fieldset setup-confidence"
+              aria-describedby="confidence-hint confidence-scale"
+            >
+              <legend>
+                <span className="setup-step" aria-hidden="true">
+                  04
+                </span>
+                How confident do you feel about residency interviews?
+              </legend>
+              <p id="confidence-hint" className="setup-hint">
+                Optional. A moment to check in with yourself.
+              </p>
+              <div className="setup-confidence-scale">
+                {([1, 2, 3, 4, 5] as const).map((level) => (
+                  <label
+                    className="setup-choice setup-confidence-choice"
+                    key={level}
+                  >
+                    <input
+                      type="radio"
+                      name="confidence"
+                      value={level}
+                      checked={confidence === level}
+                      onChange={() => {
+                        setConfidence(level);
+                        setPreviewed(false);
+                      }}
+                    />
+                    <span>{level}</span>
+                  </label>
+                ))}
+              </div>
+              <p id="confidence-scale" className="setup-scale-labels">
+                <span>Less confident</span>
+                <span>More confident</span>
+              </p>
+              <button
+                className="setup-clear"
+                type="button"
+                disabled={confidence === null}
+                onClick={() => {
+                  setConfidence(null);
+                  setPreviewed(false);
+                }}
+              >
+                Leave unanswered
+              </button>
+            </fieldset>
 
-          <div className="setup-actions">
-            <button className="button setup-submit" type="submit">
-              Preview my setup <span aria-hidden="true">→</span>
-            </button>
-            <p>A preview of your choices. No sign-in or documents needed.</p>
-          </div>
-          {previewed && (
-            <p role="status" className="setup-success">
-              Your setup preview is ready. Nothing has been saved or started.
+            <p className="journey-hint">
+              A preview of your choices. No sign-in or documents needed.
             </p>
-          )}
-        </form>
-
-        <aside
-          className="setup-summary"
-          aria-labelledby="setup-summary-heading"
-        >
-          <p className="setup-eyebrow">At a glance</p>
-          <h2 id="setup-summary-heading" tabIndex={-1} ref={summaryHeading}>
-            Your setup
-          </h2>
-          <p className="setup-summary-duration">
-            <span className="setup-change" key={minutes}>
-              {minutes}
-            </span>
-            <span>minutes of practice</span>
-          </p>
-          <dl>
-            <div>
-              <dt>Specialty</dt>
-              <dd>
-                {setupSpecialties.find((item) => item.id === specialty)?.name}
-              </dd>
-            </div>
-            <div>
-              <dt>Interview styles</dt>
-              <dd>
-                {styles.length
-                  ? setupStyles
-                      .filter((style) => styles.includes(style.id))
-                      .map((style) => style.name)
-                      .join(" · ")
-                  : "Choose at least one style"}
-              </dd>
-            </div>
-            <div>
-              <dt>Confidence</dt>
-              <dd className="setup-change" key={confidence}>
-                {confidence === null ? "Not answered" : `${confidence} of 5`}
-              </dd>
-            </div>
-          </dl>
-          <div className="setup-summary-note">
-            <span className="setup-rule" aria-hidden="true" />
-            <p>
-              A little preparation.
-              <br />
-              <strong>A more considered conversation.</strong>
+            {previewed && (
+              <div className="setup-success">
+                <h2 tabIndex={-1} ref={summaryHeading}>
+                  Your setup
+                </h2>
+                <p role="status">
+                  Your setup preview is ready. Nothing has been saved or
+                  started.
+                </p>
+              </div>
+            )}
+          </>
+        }
+        summary={
+          <SessionSummary
+            specialty={
+              setupSpecialties.find((item) => item.id === specialty)?.name ??
+              "Internal Medicine"
+            }
+            styles={setupStyles
+              .filter((style) => styles.includes(style.id))
+              .map((style) => style.name)}
+            minutes={minutes}
+            confidence={confidence === null ? "" : `${confidence} of 5`}
+          >
+            <p className="summary-footnote">
+              Your choices stay on this page and clear when you leave.
             </p>
-          </div>
-          <p className="setup-summary-footnote">
-            Your choices stay on this page and clear when you leave.
-          </p>
-          <Link className="setup-next-preview" to={previewHref}>
-            Preview CV review <span aria-hidden="true">↗</span>
-          </Link>
-        </aside>
-      </div>
+            <Link className="setup-next-preview" to={previewHref}>
+              Preview CV review <span aria-hidden="true">↗</span>
+            </Link>
+          </SessionSummary>
+        }
+      />
     </section>
   );
 }

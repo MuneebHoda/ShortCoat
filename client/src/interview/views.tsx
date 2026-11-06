@@ -4,9 +4,12 @@ import {
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type ReactNode,
 } from "react";
 
 import type { InterviewController } from "./controller";
+import { VoicePresence } from "../ui/VoicePresence";
+import "./studio.css";
 
 function useInterview(controller: InterviewController) {
   return useSyncExternalStore(
@@ -22,8 +25,10 @@ export function DeviceCheckView({
   onPreview,
   onRestart,
   simulated = false,
+  summary,
 }: {
   controller: InterviewController;
+  summary?: ReactNode;
   onStarted: () => void;
   onPreview: () => void;
   onRestart?: () => void;
@@ -43,13 +48,25 @@ export function DeviceCheckView({
     };
   }, [controller]);
   return (
-    <section className="content-page device-check-page">
-      <p className="eyebrow">Device check</p>
-      <h1 id="page-title" tabIndex={-1}>
-        Check your audio.
-      </h1>
-      <p className="page-intro">
-        Find a quiet space. Use headphones and a reliable connection if you can.
+    <section className="content-page device-check-page device-check-studio">
+      <div className="device-studio-intro">
+        <div>
+          <p className="eyebrow">One more moment, then you’re in</p>
+          <h1 id="page-title" tabIndex={-1}>
+            Check your audio.
+          </h1>
+          <p className="page-intro">
+            Find a quiet space. Use headphones and a reliable connection if you
+            can.
+          </p>
+        </div>
+        <div className="device-presence-preview" aria-hidden="true">
+          <VoicePresence activity="idle" />
+        </div>
+      </div>
+      {summary}
+      <p className="device-before-start">
+        Before you start · device access has not been tested
       </p>
       <div className="device-check-grid">
         <div className="device-check-card">
@@ -141,6 +158,9 @@ export function InterviewView({
   const [studentCaptions, setStudentCaptions] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [characters, setCharacters] = useState(0);
+  const [showTyping, setShowTyping] = useState(false);
+  const [showCaptionSettings, setShowCaptionSettings] = useState(true);
+  const typeButton = useRef<HTMLButtonElement>(null);
   const answer = useRef<HTMLTextAreaElement>(null);
   const endButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -165,6 +185,24 @@ export function InterviewView({
   const disabled = !active || !!state.pending;
   const paused = state.status?.paused ?? false;
   const muted = state.status?.muted ?? false;
+  const typedFallback =
+    active &&
+    !simulated &&
+    (!state.microphone ||
+      ["idle", "error", "disposed"].includes(state.microphone.status));
+  const typingOpen = showTyping || typedFallback;
+  const presenceActivity =
+    ended || state.stage === "error"
+      ? "ended"
+      : unavailable
+        ? "idle"
+        : state.stage === "reconnecting"
+          ? "reconnecting"
+          : state.stage === "waiting" || state.stage === "starting"
+            ? "connecting"
+            : paused
+              ? "paused"
+              : (state.status?.activity ?? "listening");
   const elapsed = Math.floor(state.status?.elapsedSec ?? 0);
   const elapsedLabel =
     String(Math.floor(elapsed / 60)).padStart(2, "0") +
@@ -187,6 +225,13 @@ export function InterviewView({
                 : state.status?.activity === "thinking"
                   ? "Dr. Morgan is thinking"
                   : "Listening to you";
+
+  useEffect(() => {
+    if (typingOpen) {
+      answer.current?.focus({ preventScroll: true });
+      answer.current?.scrollIntoView?.({ block: "center" });
+    }
+  }, [typingOpen]);
 
   useEffect(() => {
     const current = dialog.current;
@@ -213,39 +258,43 @@ export function InterviewView({
   }
 
   return (
-    <section className="interview-page" aria-label="Interview with Dr. Morgan">
-      <div className="interview-heading">
+    <section
+      className="interview-page studio-room"
+      aria-label="Interview with Dr. Morgan"
+    >
+      <div className="studio-heading">
         <div>
-          <p className="eyebrow">Practice session</p>
+          <p className="eyebrow">Your practice room</p>
           <h1 id="page-title" tabIndex={-1}>
             Interview with Dr. Morgan
           </h1>
         </div>
-        <div className="interview-clock">
+        <div className="studio-clock">
           <span>Elapsed time</span>
           <output aria-label="Elapsed interview time">{elapsedLabel}</output>
         </div>
       </div>
       {unavailable && (
-        <div className="notice" role="status">
-          <p>
-            No interview is running. Complete approved setup and access before
-            starting.
-          </p>
+        <div className="studio-notice" role="status">
+          No interview is running. Complete approved setup and access before
+          starting.
         </div>
       )}
-      <div className="interview-workspace">
-        <aside className="interviewer-card" aria-label="AI interviewer">
-          <div className="interviewer-still" aria-hidden="true">
-            <span>DM</span>
-          </div>
+      <div className="studio-stage">
+        <aside className="studio-presence" aria-label="AI interviewer">
+          <span className="studio-session-label">
+            {simulated ? "Synthetic demonstration" : "Audio-only practice"}
+          </span>
+          <VoicePresence activity={presenceActivity} className="studio-voice" />
           <h2>Dr. Morgan</h2>
-          <p className="ai-label">AI interviewer</p>
-          <p className="interview-activity" role="status">
-            <span className="activity-dot" aria-hidden="true" />
-            {simulated && active ? "Simulated interview activity" : activity}
+          <p className="studio-ai-label">AI interviewer</p>
+          <p className="studio-activity" role="status">
+            <span aria-hidden="true" className="studio-status-dot" />
+            {simulated && active && !paused
+              ? `Simulated · ${activity}`
+              : activity}
           </p>
-          <p className="audio-only-note">
+          <p className="studio-privacy-note">
             {simulated
               ? "Demonstration · no recording"
               : "Audio-only conversation"}
@@ -253,12 +302,16 @@ export function InterviewView({
             Your camera is off
           </p>
         </aside>
-        <div className="conversation-panel">
-          <div className="caption-heading">
+        <div className="studio-conversation">
+          <div className="studio-caption-heading">
             <h2>Conversation</h2>
-            <span>Captions</span>
+            <span>One answer at a time.</span>
           </div>
-          <fieldset className="caption-toggles">
+          <fieldset
+            id="studio-caption-settings"
+            className="studio-caption-settings"
+            hidden={!showCaptionSettings}
+          >
             <legend className="visually-hidden">Caption preferences</legend>
             <label>
               <input
@@ -280,17 +333,17 @@ export function InterviewView({
             </label>
           </fieldset>
           <div
-            className="caption-area"
+            className="caption-area studio-caption-area"
             aria-live="polite"
             aria-relevant="additions text"
           >
             {interviewerCaptions && state.caption ? (
-              <div className="caption-utterance">
+              <div className="studio-utterance">
                 <span>Dr. Morgan</span>
                 <p>{state.caption.text}</p>
               </div>
             ) : (
-              <p className="caption-placeholder">
+              <p className="studio-caption-placeholder">
                 {ended
                   ? "Your conversation is complete."
                   : !interviewerCaptions
@@ -301,7 +354,7 @@ export function InterviewView({
               </p>
             )}
             {studentCaptions && state.ownCaption && (
-              <div className="caption-utterance own-caption">
+              <div className="studio-utterance studio-own-caption">
                 <span>You{state.ownCaption.typed ? " · typed" : ""}</span>
                 <p>{state.ownCaption.text}</p>
               </div>
@@ -309,12 +362,28 @@ export function InterviewView({
           </div>
           {!ended && !unavailable && (
             <form
-              className="typed-answer"
+              className="studio-composer"
+              id="studio-typed-composer"
+              hidden={!typingOpen}
               onSubmit={(event) => {
                 void submit(event);
               }}
             >
-              <label htmlFor="typed-answer">Type your answer</label>
+              <div className="studio-composer-heading">
+                <label htmlFor="typed-answer">Type your answer</label>
+                {!typedFallback && (
+                  <button
+                    type="button"
+                    className="studio-text-button"
+                    onClick={() => {
+                      setShowTyping(false);
+                      typeButton.current?.focus();
+                    }}
+                  >
+                    Hide typing
+                  </button>
+                )}
+              </div>
               <p id="typed-help">
                 {simulated
                   ? "Type a fictional answer to explore the controls. Responses are simulated captions; there is no spoken AI response."
@@ -325,7 +394,7 @@ export function InterviewView({
                 ref={answer}
                 aria-describedby="typed-help typed-count"
                 maxLength={4000}
-                rows={4}
+                rows={3}
                 autoComplete="off"
                 spellCheck={false}
                 disabled={!active || paused || state.typedPending}
@@ -333,7 +402,7 @@ export function InterviewView({
                   setCharacters(event.currentTarget.value.length)
                 }
               />
-              <div className="typed-actions">
+              <div className="studio-typed-actions">
                 <span id="typed-count">
                   {characters.toLocaleString()} / 4,000
                 </span>
@@ -351,17 +420,17 @@ export function InterviewView({
         </div>
       </div>
       {state.error && (
-        <p className="interview-error" role="alert">
+        <p className="studio-error" role="alert">
           {state.error}
         </p>
       )}
       {state.notice && (
-        <p className="interview-feedback" role="status">
+        <p className="studio-feedback" role="status">
           {state.notice}
         </p>
       )}
       {ended ? (
-        <div className="ended-panel">
+        <div className="studio-ended-panel">
           <h2
             tabIndex={-1}
             ref={(node) => {
@@ -371,45 +440,117 @@ export function InterviewView({
             Thank you for practicing.
           </h2>
           <p>Your interview has ended. Feedback is not available yet.</p>
-          <button className="button button-outline" onClick={onBack}>
+          <button className="button" onClick={onBack}>
             Return to setup
           </button>
         </div>
       ) : (
-        <div className="interview-controls" aria-label="Interview controls">
+        <div
+          className="studio-dock"
+          role="group"
+          aria-label="Interview controls"
+        >
           <button
-            className="button button-outline"
+            className="studio-control"
             disabled={disabled}
+            aria-label={
+              state.pending === "mw.pause"
+                ? "Pausing…"
+                : state.pending === "mw.resume"
+                  ? "Resuming…"
+                  : paused
+                    ? "Resume interview"
+                    : "Pause interview"
+            }
             onClick={() => {
               void controller.control(paused ? "mw.resume" : "mw.pause");
             }}
           >
-            {state.pending === "mw.pause"
-              ? "Pausing…"
-              : state.pending === "mw.resume"
-                ? "Resuming…"
-                : paused
-                  ? "Resume interview"
-                  : "Pause interview"}
+            <StudioIcon kind={paused ? "play" : "pause"} />
+            <span>
+              {state.pending === "mw.pause"
+                ? "Pausing…"
+                : state.pending === "mw.resume"
+                  ? "Resuming…"
+                  : paused
+                    ? "Resume"
+                    : "Pause"}
+            </span>
           </button>
           <button
-            className="button button-outline"
+            className="studio-control"
             disabled={disabled}
             aria-pressed={muted}
+            aria-label={
+              state.pending === "mw.mute" || state.pending === "mw.unmute"
+                ? "Updating microphone…"
+                : muted
+                  ? "Unmute microphone"
+                  : "Mute microphone"
+            }
             onClick={() => {
               void controller.control(muted ? "mw.unmute" : "mw.mute");
             }}
           >
-            {state.pending === "mw.mute" || state.pending === "mw.unmute"
-              ? "Updating microphone…"
-              : muted
-                ? "Unmute microphone"
-                : "Mute microphone"}
+            <StudioIcon kind="microphone" />
+            <span>
+              {state.pending === "mw.mute" || state.pending === "mw.unmute"
+                ? "Updating microphone…"
+                : muted
+                  ? "Unmute"
+                  : "Mute mic"}
+            </span>
           </button>
-          {!unavailable &&
-            (state.microphone?.status !== "active" || !state.audioReady) && (
+          <button
+            className="studio-control"
+            aria-expanded={showCaptionSettings}
+            aria-controls="studio-caption-settings"
+            onClick={() => setShowCaptionSettings(!showCaptionSettings)}
+          >
+            <StudioIcon kind="captions" />
+            <span>Captions</span>
+          </button>
+          {!unavailable && (
+            <button
+              ref={typeButton}
+              className="studio-control"
+              aria-label="Type your answer"
+              aria-expanded={typingOpen}
+              aria-controls="studio-typed-composer"
+              disabled={state.stage === "error"}
+              onClick={() => {
+                setShowTyping(true);
+                answer.current?.focus();
+              }}
+            >
+              <StudioIcon kind="type" />
+              <span>Type</span>
+            </button>
+          )}
+          <button
+            ref={endButton}
+            className="studio-control studio-end-control"
+            disabled={disabled}
+            aria-label="End interview"
+            onClick={() => setConfirmEnd(true)}
+          >
+            <StudioIcon kind="end" />
+            <span>End</span>
+          </button>
+        </div>
+      )}
+      {!ended &&
+        !unavailable &&
+        (state.microphone?.status !== "active" || !state.audioReady) && (
+          <div className="studio-device-recovery">
+            <p>
+              {simulated
+                ? "Devices are simulated in this demonstration."
+                : "Typing remains available while microphone or sound needs attention."}
+            </p>
+            {!simulated && (
               <button
-                className="button button-outline"
+                className="studio-text-button"
                 disabled={state.stage === "starting" || state.stage === "error"}
                 onClick={(event) => {
                   void controller.enableMicrophone(event.nativeEvent);
@@ -418,27 +559,19 @@ export function InterviewView({
                 Enable microphone / audio
               </button>
             )}
-          <button
-            ref={endButton}
-            className="button button-end"
-            disabled={disabled}
-            onClick={() => setConfirmEnd(true)}
-          >
-            End interview
-          </button>
-        </div>
-      )}
+          </div>
+        )}
       {!ended && state.microphone?.muted && (
-        <p className="interview-footnote">Your microphone is locally muted.</p>
+        <p className="studio-privacy-note">Your microphone is locally muted.</p>
       )}
       {unavailable && (
-        <button className="text-button" onClick={onBack}>
+        <button className="studio-text-button" onClick={onBack}>
           Return to device check
         </button>
       )}
       <dialog
         ref={dialog}
-        className="end-dialog"
+        className="studio-end-dialog"
         aria-labelledby="end-title"
         aria-describedby="end-description"
         onCancel={(event) => {
@@ -446,6 +579,7 @@ export function InterviewView({
           cancelEnd();
         }}
       >
+        <p className="eyebrow">Before you leave</p>
         <h2 id="end-title">End your interview?</h2>
         <p id="end-description">
           This finishes the conversation. You will not be able to resume it.
@@ -466,5 +600,37 @@ export function InterviewView({
         </div>
       </dialog>
     </section>
+  );
+}
+
+function StudioIcon({
+  kind,
+}: {
+  kind: "play" | "pause" | "microphone" | "captions" | "type" | "end";
+}) {
+  const paths = {
+    play: "m8 5 11 7-11 7Z",
+    pause: "M8 5v14M16 5v14",
+    microphone:
+      "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8",
+    captions: "M4 5h16v14H4ZM8 10h2m4 0h2m-8 4h2m4 0h2",
+    type: "M4 6h16v13H4Zm3 4h1m3 0h1m3 0h1M7 14h10",
+    end: "M7 7h10v10H7Z",
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={paths[kind]} />
+    </svg>
   );
 }

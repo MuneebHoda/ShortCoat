@@ -435,6 +435,8 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
   await expect(
     page.getByRole("heading", { name: "Make practice your own." }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("radio", { name: "5", exact: true }).check();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
@@ -453,6 +455,8 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
     scenario.calls.filter(({ path }) => path === "/api/auth/logout"),
   ).toHaveLength(2);
   await page.getByRole("link", { name: "Practice setup", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await expect(
     page.getByRole("radio", { name: "5", exact: true }),
   ).not.toBeChecked();
@@ -464,6 +468,8 @@ test("server expiry on focus clears the prior in-memory setup", async ({
 }) => {
   const scenario = await installApi(page, { authenticated: true });
   await page.goto("/setup");
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("radio", { name: "4", exact: true }).check();
   scenario.authenticated = false;
   const previous = scenario.calls.filter(
@@ -483,6 +489,8 @@ test("server expiry on focus clears the prior in-memory setup", async ({
     "",
   );
   await page.getByRole("link", { name: "Practice setup", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await expect(
     page.getByRole("radio", { name: "4", exact: true }),
   ).not.toBeChecked();

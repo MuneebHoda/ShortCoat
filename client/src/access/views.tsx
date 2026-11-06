@@ -10,8 +10,10 @@ import { Link } from "react-router";
 
 import type { PilotSnapshot } from "./controller";
 import { LandingStudio } from "./LandingStudio";
+import { VoicePresence } from "../ui/VoicePresence";
 import "./access.css";
 import "./landing.css";
+import "./access-studio.css";
 
 type Destination = (path: string) => string;
 type StateViewProps = {
@@ -313,6 +315,7 @@ export function SignInView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
+        <VoicePresence className="access-presence" />
         <p className="access-eyebrow">Your account</p>
         <Heading>Pilot sign-in.</Heading>
         <p className="access-intro">

@@ -27,6 +27,7 @@ import {
 import { DeviceCheckView, InterviewView } from "./interview/views";
 import { SetupForm } from "./setup/SetupForm";
 import { SetupJourney, type InterviewFactory } from "./setup/SetupJourney";
+import { SetupProgress } from "./setup/PreferenceFlow";
 import type { SetupClient } from "./setup/api";
 import { createPilotClient, type PilotClient } from "./access/api";
 import {
@@ -121,6 +122,11 @@ function ApplicationShell({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const handledNotice = useRef(false);
+  const exitDialog = useRef<HTMLDialogElement>(null);
+  const exitTrigger = useRef<HTMLAnchorElement | HTMLButtonElement | null>(
+    null,
+  );
+  const practicing = pathname.startsWith("/setup") || pathname === "/interview";
   const [interview] = useState(
     () =>
       interviewController ?? createInterviewController({ startClient: null }),
@@ -170,7 +176,9 @@ function ApplicationShell({
   }, [navigate, pathname, snapshot, destination]);
 
   return (
-    <>
+    <div
+      className={`app-shell${practicing ? " practice-shell" : ""}${pathname === "/interview" ? " in-interview" : ""}`}
+    >
       <PageFocus appName={config.appName} />
       <a className="skip-link" href="#main-content">
         Skip to content
@@ -194,6 +202,13 @@ function ApplicationShell({
           className="brand"
           to={destination("/")}
           aria-label={`${config.appName} home`}
+          onClick={(event) => {
+            if (practicing) {
+              event.preventDefault();
+              exitTrigger.current = event.currentTarget;
+              exitDialog.current?.showModal();
+            }
+          }}
         >
           <span className="brand-symbol" aria-hidden="true">
             S
@@ -201,11 +216,28 @@ function ApplicationShell({
           <span className="brand-name">{config.appName}</span>
         </Link>
         <nav className="primary-nav" aria-label="Main navigation">
-          <NavLink to={destination("/")} end>
-            Overview
-          </NavLink>
-          <NavLink to={destination("/setup")}>Practice setup</NavLink>
+          {practicing ? (
+            <span className="practice-shell-label">Your practice studio</span>
+          ) : (
+            <>
+              <NavLink to={destination("/")} end>
+                Overview
+              </NavLink>
+              <NavLink to={destination("/setup")}>Practice setup</NavLink>
+            </>
+          )}
           <NavLink to={destination("/privacy")}>Privacy</NavLink>
+          {practicing && (
+            <button
+              className="practice-exit"
+              onClick={(event) => {
+                exitTrigger.current = event.currentTarget;
+                exitDialog.current?.showModal();
+              }}
+            >
+              Exit practice <span aria-hidden="true">↗</span>
+            </button>
+          )}
         </nav>
         {snapshot.session ||
         snapshot.phase === "signing-in" ||
@@ -234,7 +266,53 @@ function ApplicationShell({
           </Link>
         )}
       </header>
+      {practicing && (
+        <dialog
+          ref={exitDialog}
+          className="practice-exit-dialog"
+          aria-labelledby="exit-practice-title"
+          aria-describedby="exit-practice-description"
+          onClose={() => exitTrigger.current?.focus()}
+        >
+          <h2 id="exit-practice-title">Leave practice?</h2>
+          <p id="exit-practice-description">
+            Leaving clears this setup and closes any interview connection. You
+            cannot resume this session after leaving.
+          </p>
+          <div className="practice-exit-actions">
+            <button
+              className="button"
+              autoFocus
+              onClick={() => exitDialog.current?.close()}
+            >
+              Stay in practice
+            </button>
+            <button
+              className="button button-outline"
+              onClick={() => {
+                exitDialog.current?.close();
+                navigate(destination("/"));
+              }}
+            >
+              Leave practice
+            </button>
+          </div>
+        </dialog>
+      )}
       <main id="main-content" className="main-content" tabIndex={-1}>
+        {!integrated && practicing && pathname !== "/setup/documents" && (
+          <SetupProgress
+            step={
+              pathname === "/interview"
+                ? 5
+                : pathname.endsWith("device-check")
+                  ? 4
+                  : pathname.endsWith("cv-review")
+                    ? 3
+                    : 1
+            }
+          />
+        )}
         {integrated &&
         (pathname.startsWith("/setup") || pathname === "/interview") ? (
           <SetupJourney
@@ -398,21 +476,23 @@ function ApplicationShell({
           </Routes>
         )}
       </main>
-      <footer className="site-footer">
-        <div>
-          <Link className="footer-brand" to={destination("/")}>
-            {config.appName}
-          </Link>
-          <p>A little practice. A clearer next step.</p>
-        </div>
-        <nav aria-label="More information">
-          <Link to={destination("/privacy")}>Privacy</Link>
-          <Link to={destination("/coming-soon")}>Coming soon</Link>
-          <Link to={destination("/admin")}>Staff area</Link>
-        </nav>
-        <p className="footer-note">For practice. For your next chapter.</p>
-      </footer>
-    </>
+      {!practicing && (
+        <footer className="site-footer">
+          <div>
+            <Link className="footer-brand" to={destination("/")}>
+              {config.appName}
+            </Link>
+            <p>A little practice. A clearer next step.</p>
+          </div>
+          <nav aria-label="More information">
+            <Link to={destination("/privacy")}>Privacy</Link>
+            <Link to={destination("/coming-soon")}>Coming soon</Link>
+            <Link to={destination("/admin")}>Staff area</Link>
+          </nav>
+          <p className="footer-note">For practice. For your next chapter.</p>
+        </footer>
+      )}
+    </div>
   );
 }
 

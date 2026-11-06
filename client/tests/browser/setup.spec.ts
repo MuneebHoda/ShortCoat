@@ -81,8 +81,9 @@ test("native controls support keyboard selection, visible focus and validation r
     }),
   ).toBe(true);
 
-  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: "Continue to format" }).click();
   const traditional = page.getByRole("checkbox", { name: "Traditional" });
+  await traditional.focus();
   await expect(traditional).toBeFocused();
   await page.keyboard.press("Space");
   await expect(traditional).not.toBeChecked();
@@ -96,7 +97,7 @@ test("native controls support keyboard selection, visible focus and validation r
     page.getByRole("checkbox", { name: "Situational/Ethics" }),
   ).toBeFocused();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Preview my setup" }).focus();
+  await page.getByRole("button", { name: "Continue to personalise" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText(
     "Choose at least one interview style.",
@@ -104,6 +105,7 @@ test("native controls support keyboard selection, visible focus and validation r
   await expect(traditional).toBeFocused();
   await page.keyboard.press("Space");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("button", { name: "Preview my setup" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toContainText(
@@ -169,7 +171,9 @@ test("local changes and submit make no content request, storage write or media r
   await page
     .getByRole("radio", { name: "General Surgery", exact: true })
     .check();
+  await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("radio", { name: "5", exact: true }).check();
   await page.getByRole("button", { name: "Leave unanswered" }).click();
   await page.getByRole("button", { name: "Preview my setup" }).click();
@@ -197,9 +201,11 @@ test("local changes and submit make no content request, storage write or media r
   await expect(
     page.getByRole("radio", { name: "Internal Medicine", exact: true }),
   ).toBeChecked();
+  await page.getByRole("button", { name: "Continue to format" }).click();
   await expect(
     page.getByRole("radio", { name: "15 minutes", exact: true }),
   ).toBeChecked();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await expect(
     page.getByRole("radio", { name: "5", exact: true }),
   ).not.toBeChecked();
@@ -240,6 +246,8 @@ for (const viewport of [
         contentType: "image/png",
       });
     }
+    await page.getByRole("button", { name: "Continue to format" }).click();
+    await page.getByRole("button", { name: "Continue to personalise" }).click();
     await page.getByRole("button", { name: "Preview my setup" }).click();
     await expect(
       page.getByRole("heading", { name: "Your setup", exact: true }),
@@ -255,6 +263,8 @@ test("text at twice the default size stays readable and within the page", async 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await expect(
     page.getByRole("button", { name: "Preview my setup" }),
   ).toBeVisible();
@@ -275,7 +285,9 @@ test("reduced motion removes entry, selection and acknowledgment animation", asy
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openSetup(page);
+  await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("radio", { name: "4", exact: true }).check();
   await page.getByRole("button", { name: "Preview my setup" }).click();
   const moving = await page

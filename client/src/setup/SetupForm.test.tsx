@@ -20,6 +20,18 @@ function style(name: RegExp) {
   return screen.getByRole<HTMLInputElement>("checkbox", { name });
 }
 
+function format() {
+  const next = screen.queryByRole("button", { name: "Continue to format" });
+  if (next) fireEvent.click(next);
+}
+function personalise() {
+  format();
+  const next = screen.queryByRole("button", {
+    name: "Continue to personalise",
+  });
+  if (next) fireEvent.click(next);
+}
+
 const styles = [/^Traditional/, /^Behavioral/, /^Situational\/Ethics/];
 
 describe("synthetic interview setup", () => {
@@ -27,9 +39,11 @@ describe("synthetic interview setup", () => {
     mount();
     expect(radio(/^Internal Medicine/).checked).toBe(true);
     expect(radio(/^General Surgery/).checked).toBe(false);
+    format();
     expect(radio("15 minutes").checked).toBe(true);
     expect(radio("30 minutes").checked).toBe(false);
     for (const name of styles) expect(style(name).checked).toBe(true);
+    personalise();
     const confidence = screen.getByRole("group", {
       name: /How confident do you feel/,
     });
@@ -42,11 +56,13 @@ describe("synthetic interview setup", () => {
   it("selects General Surgery and 30 minutes without starting an interview", () => {
     mount();
     fireEvent.click(radio(/^General Surgery/));
-    fireEvent.click(radio("30 minutes"));
     expect(radio(/^General Surgery/).checked).toBe(true);
     expect(radio(/^Internal Medicine/).checked).toBe(false);
+    format();
+    fireEvent.click(radio("30 minutes"));
     expect(radio("30 minutes").checked).toBe(true);
     expect(radio("15 minutes").checked).toBe(false);
+    personalise();
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
     expect(screen.getByRole("status").textContent).toContain(
       "Your setup preview is ready.",
@@ -77,8 +93,11 @@ describe("synthetic interview setup", () => {
 
   it("requires at least one style and connects readable validation to the controls", () => {
     mount();
+    format();
     for (const name of styles) fireEvent.click(style(name));
-    fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to personalise" }),
+    );
     const error = screen.getByRole("alert");
     expect(error.textContent).toMatch(/at least one/i);
     expect(document.activeElement).toBe(style(styles[0]));
@@ -89,6 +108,7 @@ describe("synthetic interview setup", () => {
     fireEvent.click(style(styles[1]));
     expect(style(styles[1]).checked).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
+    personalise();
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
     expect(screen.getByRole("status").textContent).toContain(
       "Your setup preview is ready.",
@@ -99,6 +119,7 @@ describe("synthetic interview setup", () => {
     "allows confidence %s and lets the student leave it unanswered again",
     (value) => {
       mount();
+      personalise();
       const confidence = screen.getByRole("group", {
         name: /How confident do you feel/,
       });
@@ -129,8 +150,10 @@ describe("synthetic interview setup", () => {
   it("discards choices on unmount rather than restoring persisted configuration", () => {
     const first = mount();
     fireEvent.click(radio(/^General Surgery/));
+    format();
     fireEvent.click(radio("30 minutes"));
     fireEvent.click(style(styles[0]));
+    personalise();
     const confidence = screen.getByRole("group", {
       name: /How confident do you feel/,
     });
@@ -138,8 +161,10 @@ describe("synthetic interview setup", () => {
     first.unmount();
     mount();
     expect(radio(/^Internal Medicine/).checked).toBe(true);
+    format();
     expect(radio("15 minutes").checked).toBe(true);
     expect(style(styles[0]).checked).toBe(true);
+    personalise();
     expect(
       within(screen.getByRole("group", { name: /How confident do you feel/ }))
         .getAllByRole<HTMLInputElement>("radio")
@@ -154,8 +179,10 @@ describe("synthetic interview setup", () => {
     try {
       mount();
       fireEvent.click(radio(/^General Surgery/));
+      format();
       fireEvent.click(radio("30 minutes"));
       fireEvent.click(style(styles[0]));
+      personalise();
       fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
       expect(screen.getByRole("status").textContent).toContain(
         "Your setup preview is ready.",

@@ -1,0 +1,590 @@
+/* The practice studio is deliberately scoped away from the light setup shell. */
+.interview-page.studio-room {
+  --studio-bg: #071426;
+  --studio-panel: #0c1e35;
+  --studio-border: #304760;
+  --studio-text: #f1f6ff;
+  --studio-muted: #afc2dc;
+  --studio-accent: #8ecaff;
+  --interview-danger: #b42336;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 108px);
+  padding: clamp(20px, 3vw, 44px);
+  border: 1px solid #18304d;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse at 15% 35%, #123250 0%, transparent 55%),
+    var(--studio-bg);
+  color: var(--studio-text);
+  isolation: isolate;
+}
+.studio-room .eyebrow {
+  color: var(--studio-accent);
+}
+.studio-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.studio-heading h1 {
+  margin-bottom: 0;
+  color: var(--studio-text);
+  font-size: clamp(1.35rem, 2.7vw, 2rem);
+}
+.studio-clock {
+  flex-shrink: 0;
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+.studio-clock span {
+  color: var(--studio-muted);
+  font-size: 0.8125rem;
+}
+.studio-clock output {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.studio-stage {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  flex: 1;
+  gap: clamp(24px, 4vw, 64px);
+}
+.studio-presence {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 0;
+  text-align: center;
+}
+.studio-session-label {
+  color: var(--studio-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.studio-voice {
+  --voice-size: clamp(150px, 15vw, 192px);
+  margin: 16px auto 8px;
+}
+.studio-presence h2 {
+  margin: 0;
+  color: var(--studio-text);
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+.studio-ai-label {
+  margin: 4px 0 8px;
+  color: var(--studio-muted);
+  font-size: 0.875rem;
+}
+.studio-activity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.studio-status-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--studio-accent);
+}
+.studio-privacy-note {
+  margin: 14px 0;
+  color: var(--studio-muted);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  text-align: center;
+}
+.studio-conversation {
+  min-width: 0;
+  padding: clamp(20px, 3vw, 36px);
+  border: 1px solid var(--studio-border);
+  border-radius: 20px;
+  background: rgb(12 30 53 / 84%);
+}
+.studio-caption-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-caption-heading h2 {
+  margin: 0;
+  color: var(--studio-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.studio-caption-heading > span {
+  color: var(--studio-muted);
+  font-size: 0.75rem;
+}
+.studio-caption-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding: 8px 0 0;
+  margin: 0;
+  border: 0;
+}
+.studio-caption-settings[hidden],
+.studio-composer[hidden] {
+  display: none;
+}
+.studio-caption-settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--studio-muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.studio-caption-settings input {
+  width: 18px;
+  height: 18px;
+  accent-color: #69b7ff;
+}
+.studio-room .studio-caption-area {
+  min-height: 180px;
+  padding: 20px 0 8px;
+}
+.studio-utterance > span {
+  color: var(--studio-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.studio-utterance p {
+  max-width: 38ch;
+  margin: 12px 0 20px;
+  color: var(--studio-text);
+  font-size: clamp(1.2rem, 2.1vw, 1.8rem);
+  line-height: 1.55;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.studio-own-caption {
+  padding-left: 16px;
+  border-left: 2px solid var(--studio-border);
+}
+.studio-own-caption p {
+  color: #cfdded;
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+.studio-caption-placeholder {
+  color: var(--studio-muted);
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+.studio-composer {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--studio-border);
+}
+.studio-composer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-composer-heading label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.studio-composer > p {
+  color: var(--studio-muted);
+  font-size: 0.8125rem;
+  margin: 8px 0 12px;
+}
+.studio-composer textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 12px;
+  border: 1px solid #718ba9;
+  border-radius: 10px;
+  background: #071426;
+  color: var(--studio-text);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+.studio-typed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.studio-typed-actions > span {
+  font-size: 0.75rem;
+  color: var(--studio-muted);
+  font-variant-numeric: tabular-nums;
+}
+.studio-room .button {
+  border-color: #8ecaff;
+  background: #b7dcff;
+  color: #071426;
+  box-shadow: none;
+}
+.studio-room .button:hover {
+  background: #d2e9ff;
+  color: #071426;
+}
+.studio-dock {
+  position: sticky;
+  z-index: 3;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 28px auto 0;
+  padding: 10px;
+  border: 1px solid #496481;
+  border-radius: 20px;
+  background: #10243d;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 25%);
+}
+.studio-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 76px;
+  min-height: 68px;
+  max-width: 160px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.studio-control svg {
+  flex-shrink: 0;
+}
+.studio-control:hover,
+.studio-control[aria-pressed="true"],
+.studio-control[aria-expanded="true"] {
+  background: #203b5a;
+  border-color: #526e8d;
+}
+.studio-control span {
+  overflow-wrap: normal;
+}
+.studio-composer textarea {
+  scroll-margin-block: 3rem 20rem;
+}
+.studio-end-control {
+  background: #542438;
+  color: #ffe9ee;
+}
+.studio-end-control:hover {
+  background: #733047;
+  border-color: #e5a8b8;
+}
+.studio-room button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.studio-room :focus-visible {
+  outline: 3px solid #b7dcff;
+  outline-offset: 4px;
+}
+.studio-text-button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--studio-accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.studio-device-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.studio-device-recovery p {
+  color: var(--studio-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+.studio-error,
+.studio-feedback,
+.studio-notice {
+  padding: 14px 18px;
+  border: 1px solid #6788ab;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.studio-error {
+  color: #ffe8ec;
+  background: #4b2436;
+  border-color: #c88398;
+}
+.studio-feedback,
+.studio-notice {
+  color: #dbeaff;
+  background: #17314f;
+}
+.studio-ended-panel {
+  padding: 28px;
+  border-top: 1px solid var(--studio-border);
+  text-align: center;
+}
+.studio-ended-panel h2 {
+  color: var(--studio-text);
+}
+.studio-ended-panel p {
+  color: var(--studio-muted);
+}
+.studio-end-dialog {
+  width: min(470px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 32px;
+  border: 1px solid var(--studio-border);
+  border-radius: 20px;
+  background: var(--studio-panel);
+  color: var(--studio-text);
+}
+.studio-end-dialog::backdrop {
+  background: rgb(2 8 20 / 76%);
+}
+.studio-end-dialog h2 {
+  color: var(--studio-text);
+  font-size: 1.6rem;
+}
+.studio-end-dialog > p:not(.eyebrow) {
+  color: var(--studio-muted);
+}
+.studio-room .studio-end-dialog .button-end {
+  color: #fff;
+  background: #912e48;
+  border-color: #d78fa3;
+}
+.studio-room .studio-end-dialog .button-end:hover {
+  background: #a53653;
+}
+.device-check-page.device-check-studio {
+  padding: clamp(24px, 4vw, 48px);
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+}
+.device-studio-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 32px;
+  align-items: center;
+}
+.device-studio-intro h1 {
+  max-width: 14ch;
+}
+.device-presence-preview {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border-radius: 24px;
+  background: #071426;
+}
+.device-presence-preview .voice-presence {
+  --voice-size: 160px;
+}
+.device-check-studio .device-check-grid {
+  margin-block: 16px 24px;
+}
+.device-check-studio .device-check-card {
+  border-radius: 16px;
+  background: #f7faff;
+}
+.device-before-start {
+  margin-top: 28px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.device-check-studio .device-consent {
+  padding-left: 16px;
+  border-left: 3px solid var(--color-primary);
+}
+@media (min-width: 1000px) and (min-height: 860px) {
+  .studio-voice {
+    --voice-size: clamp(192px, 22vw, 280px);
+  }
+}
+@media (max-width: 760px) {
+  .interview-page.studio-room {
+    min-height: calc(100dvh - 92px);
+    padding: 20px 16px 24px;
+    border-radius: 20px;
+  }
+  .studio-heading {
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .studio-heading h1 {
+    font-size: 1.25rem;
+  }
+  .studio-heading .eyebrow {
+    font-size: 0.6875rem;
+  }
+  .studio-clock output {
+    font-size: 1.25rem;
+  }
+  .studio-clock span {
+    font-size: 0.6875rem;
+  }
+  .studio-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .studio-presence {
+    padding: 8px 0;
+  }
+  .studio-voice {
+    --voice-size: 144px;
+    margin-block: 12px 0;
+  }
+  .studio-presence h2 {
+    font-size: 1.125rem;
+  }
+  .studio-session-label {
+    font-size: 0.6875rem;
+  }
+  .studio-ai-label,
+  .studio-activity {
+    font-size: 0.8125rem;
+  }
+  .studio-privacy-note {
+    margin-block: 8px;
+  }
+  .studio-conversation {
+    padding: 20px;
+    border-radius: 16px;
+  }
+  .studio-room .studio-caption-area {
+    min-height: 120px;
+    padding-top: 12px;
+  }
+  .studio-utterance p {
+    font-size: 1.25rem;
+  }
+  .studio-dock {
+    gap: 4px;
+    padding: 6px;
+    margin-top: 20px;
+    border-radius: 16px;
+  }
+  .studio-control {
+    flex: 1 1 58px;
+    min-width: 0;
+    padding: 8px 5px;
+    min-height: 64px;
+    font-size: 0.6875rem;
+  }
+  .studio-control svg {
+    width: 20px;
+    height: 20px;
+  }
+  .device-studio-intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .device-presence-preview {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .studio-heading {
+    flex-wrap: wrap;
+  }
+  .studio-clock {
+    text-align: left;
+  }
+  .studio-clock span {
+    font-size: 0.75rem;
+  }
+  .studio-dock {
+    width: 100%;
+  }
+  .studio-control {
+    flex-basis: 5.5rem;
+    min-width: min(100%, 5.5rem);
+    max-width: none;
+    font-size: 0.75rem;
+  }
+  .studio-conversation {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-control {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .interview-page.studio-room,
+  .studio-conversation,
+  .studio-dock,
+  .studio-end-dialog,
+  .device-check-page.device-check-studio {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .studio-room h1,
+  .studio-room h2,
+  .studio-room p,
+  .studio-room span,
+  .studio-room output,
+  .studio-room label,
+  .studio-text-button {
+    color: CanvasText;
+  }
+  .studio-control,
+  .studio-composer textarea,
+  .studio-room .button {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .studio-status-dot {
+    background: CanvasText;
+  }
+}

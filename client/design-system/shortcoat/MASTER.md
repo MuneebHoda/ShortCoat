@@ -6,12 +6,15 @@ clean, focused interface across landing, access, setup and interview screens.
 Issue #70 adds the approved [interactive landing override](pages/landing.md),
 including the public ShortCoat name and presentation-only interview studio.
 
+Issue #72 adds the approved [guided setup and cinematic studio](pages/practice-studio.md),
+with a shared abstract voice identity and a focused practice shell.
+
 ## Direction and tokens
 
-System sans-serif typography, white surfaces, slate text and restrained blue
-primary actions. Compact headers, visible progress and direct task labels put
+System sans-serif typography, white setup surfaces, slate text and blue
+primary actions lead into a deep navy interview studio. Compact headers, visible progress and direct task labels put
 setup and interview controls first. Use existing React/native controls and CSS;
-no new component framework, external fonts, illustrations or runtime services.
+no new component framework, external assets/fonts or runtime services.
 
 | Role                 | Value                                                   |
 | -------------------- | ------------------------------------------------------- |
@@ -52,5 +55,5 @@ imports were used. Existing controls and accessibility behavior were retained.
 Test coverage includes keyboard/focus, responsive reflow, enlarged text, reduced
 motion, authentic access states and synthetic interview controls. The PR records
 observed commands and screenshots. The original `setup-desktop.png` and
-`setup-mobile.png` are historical #7 images; current #33 screenshots are in
-`journey/`.
+`setup-mobile.png` are historical #7 images; historical #33 screenshots are in
+`journey/`; #72 studio evidence is in `studio/`.
