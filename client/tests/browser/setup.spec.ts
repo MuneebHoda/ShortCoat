@@ -34,6 +34,12 @@ const configuration: PublicConfig = {
 };
 
 async function openSetup(page: Page) {
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { code: "unauthorized", message: "Sign in is required." },
+    }),
+  );
   await page.route("**/api/config", (route) =>
     route.fulfill({ json: configuration }),
   );

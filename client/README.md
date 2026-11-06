@@ -24,8 +24,8 @@ without disabling the API. Source files, maps, hidden files, instruction packs
 and arbitrary repository paths are not frontend assets. No deployment or hosting
 configuration is included here.
 
-The pages are a preview. Sign-in, uploads, device access, interviews, reports and
-admin operations require their separately approved implementations. Internal
+The interview journey remains a preview. Upload/review integration, live device
+verification, interviews, reports and admin operations retain their separate gates. Internal
 Medicine is the only available development specialty; General Surgery remains
 unavailable for runtime interviews.
 
@@ -40,6 +40,13 @@ independent navigation and transfers no choices.
 
 See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
 UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.
+
+The [pilot access experience](ACCESS.md) adds the landing, existing cookie-based
+sign-in/logout and server allowance states. **Privacy acknowledgement is blocked:**
+the owner confirmed there is no approved final notice or acknowledgement contract.
+Authenticated progression stops at `/privacy`; no provisional consent, storage
+record or pilot-start bypass is supplied. The synthetic setup preview remains
+independent of this held pilot flow.
 
 The [media adapter](MEDIA.md) provides microphone publication and local-camera
 isolation for issue #43 to consume. The preview pages do not invoke it. Run

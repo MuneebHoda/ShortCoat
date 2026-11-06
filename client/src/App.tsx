@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   Link,
   NavLink,
@@ -19,6 +26,19 @@ import {
 } from "./interview/controller";
 import { DeviceCheckView, InterviewView } from "./interview/views";
 import { SetupForm } from "./setup/SetupForm";
+import { createPilotClient, type PilotClient } from "./access/api";
+import {
+  createPilotController,
+  nextPilotPath,
+  type PilotController,
+  type PilotSnapshot,
+} from "./access/controller";
+import {
+  LandingView,
+  SignInView,
+  PrivacyHoldView,
+  ComingSoonView,
+} from "./access/views";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -84,12 +104,18 @@ function ApplicationShell({
   config,
   clientKind,
   interviewController,
+  pilot,
+  snapshot,
 }: {
   config: PublicConfig;
   clientKind: ConfigClient["kind"];
   interviewController?: InterviewController;
+  pilot: PilotController;
+  snapshot: PilotSnapshot;
 }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const handledNotice = useRef(false);
   const [interview] = useState(
     () =>
       interviewController ?? createInterviewController({ startClient: null }),
@@ -102,8 +128,32 @@ function ApplicationShell({
     };
     return () => queueMicrotask(finish);
   }, [interview]);
-  const destination = (path: string) =>
-    clientKind === "development-mock" ? `${path}?mock=1` : path;
+  const destination = useCallback(
+    (path: string) =>
+      clientKind === "development-mock" ? `${path}?mock=1` : path,
+    [clientKind],
+  );
+
+  useEffect(() => {
+    if (
+      pathname === "/sign-in" &&
+      snapshot.session &&
+      snapshot.allowancePhase !== "loading"
+    ) {
+      navigate(
+        destination(
+          snapshot.allowance ? nextPilotPath(snapshot.allowance) : "/privacy",
+        ),
+        { replace: true },
+      );
+    }
+    if (snapshot.notice && !handledNotice.current) {
+      handledNotice.current = true;
+      if (pathname !== "/sign-in") {
+        navigate(destination("/sign-in"), { replace: true });
+      }
+    }
+  }, [navigate, pathname, snapshot, destination]);
 
   return (
     <>
@@ -139,136 +189,64 @@ function ApplicationShell({
           <NavLink to={destination("/setup")}>Practice setup</NavLink>
           <NavLink to={destination("/privacy")}>Privacy</NavLink>
         </nav>
-        <Link
-          className="button button-small button-outline"
-          to={destination("/sign-in")}
-        >
-          Sign in <span aria-hidden="true">↗</span>
-        </Link>
+        {snapshot.session ||
+        snapshot.phase === "signing-in" ||
+        snapshot.phase === "signing-out" ||
+        snapshot.notice === "logout-unconfirmed" ? (
+          <button
+            className="button button-small button-outline"
+            type="button"
+            disabled={snapshot.phase === "signing-out"}
+            onClick={() => void pilot.logout()}
+          >
+            {snapshot.phase === "signing-out"
+              ? "Signing out…"
+              : snapshot.phase === "signing-in"
+                ? "Cancel sign-in"
+                : snapshot.notice === "logout-unconfirmed"
+                  ? "Retry sign-out"
+                  : "Sign out"}
+          </button>
+        ) : (
+          <Link
+            className="button button-small button-outline"
+            to={destination("/sign-in")}
+          >
+            Sign in <span aria-hidden="true">↗</span>
+          </Link>
+        )}
       </header>
       <main id="main-content" className="main-content" tabIndex={-1}>
         <Routes>
           <Route
             path="/"
             element={
-              <section className="landing">
-                <div className="hero-copy">
-                  <p className="eyebrow">Residency interview practice</p>
-                  <PageHeading>
-                    Your next interview starts with <em>practice.</em>
-                  </PageHeading>
-                  <p className="hero-description">
-                    Make space to find your voice, reflect on your experience,
-                    and approach interview day with a little more confidence.
-                  </p>
-                  <div className="hero-actions">
-                    <Link className="button" to={destination("/setup")}>
-                      Explore the practice journey{" "}
-                      <span aria-hidden="true">→</span>
-                    </Link>
-                    <Link className="text-link" to={destination("/privacy")}>
-                      Read about privacy
-                    </Link>
-                  </div>
-                  <p className="preview-note">
-                    <span className="status-dot" aria-hidden="true" />
-                    Early preview · Interview practice is coming soon.
-                  </p>
-                </div>
-                <aside
-                  className="journey-preview"
-                  aria-labelledby="journey-heading"
-                >
-                  <p className="eyebrow">A moment to prepare</p>
-                  <h2 id="journey-heading">A thoughtful practice journey.</h2>
-                  <ol className="journey-list">
-                    <li>
-                      <span>01</span>
-                      <div>
-                        <h3>Make it your own</h3>
-                        <p>
-                          Explore a specialty, interview style, and practice
-                          length.
-                        </p>
-                      </div>
-                    </li>
-                    <li>
-                      <span>02</span>
-                      <div>
-                        <h3>Find your rhythm</h3>
-                        <p>
-                          Practice speaking with {config.personaName}, an AI
-                          interviewer.
-                        </p>
-                      </div>
-                    </li>
-                    <li>
-                      <span>03</span>
-                      <div>
-                        <h3>Reflect and grow</h3>
-                        <p>Return to your experience with useful coaching.</p>
-                      </div>
-                    </li>
-                  </ol>
-                  <div className="preview-card-footer">
-                    Journey preview <span>Built around your preparation</span>
-                  </div>
-                </aside>
-                <div className="landing-note">
-                  <span aria-hidden="true">✦</span>
-                  <p>
-                    A place to practice being yourself.
-                    <br />
-                    <strong>One conversation at a time.</strong>
-                  </p>
-                </div>
-              </section>
+              <LandingView
+                appName={config.appName}
+                personaName={config.personaName}
+                destination={destination}
+              />
             }
           />
           <Route
             path="/sign-in"
             element={
-              <PreviewPage
-                step="Your practice journey"
-                title="A place to begin."
-                description="Pilot sign-in is being prepared. You cannot sign in or enter account details in this preview."
-              >
-                <Link className="button" to={destination("/privacy")}>
-                  Preview the next step <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
+              <SignInView
+                snapshot={snapshot}
+                onLogin={pilot.login}
+                onRetry={() => void pilot.restore()}
+                destination={destination}
+              />
             }
           />
           <Route
             path="/privacy"
             element={
-              <section className="content-page">
-                <p className="eyebrow">Before you begin</p>
-                <PageHeading>Your preparation is personal.</PageHeading>
-                <p className="page-intro">
-                  Understand the experience before sharing anything.
-                </p>
-                <div className="plain-card">
-                  <h2>In this preview</h2>
-                  <p>
-                    You can explore the pages. There are no document uploads,
-                    recordings, interviews, or reports to submit here.
-                  </p>
-                  <h2>When practice becomes available</h2>
-                  <p>
-                    You will receive a privacy notice before using the interview
-                    features. It will explain what information is used and how
-                    the services involved handle it.
-                  </p>
-                  <p>
-                    {config.personaName} is an AI interviewer. {config.appName}{" "}
-                    is for practice and does not predict a residency match.
-                  </p>
-                </div>
-                <Link className="button" to={destination("/setup")}>
-                  Explore practice setup <span aria-hidden="true">→</span>
-                </Link>
-              </section>
+              <PrivacyHoldView
+                snapshot={snapshot}
+                onRetryAllowance={() => void pilot.refreshAllowance()}
+                destination={destination}
+              />
             }
           />
           <Route
@@ -330,15 +308,11 @@ function ApplicationShell({
           <Route
             path="/coming-soon"
             element={
-              <PreviewPage
-                step="Looking ahead"
-                title="More room to practice."
-                description="Additional specialties and paid plans are coming soon. Internal Medicine is the first specialty in this preview."
-              >
-                <Link className="button" to={destination("/setup")}>
-                  Explore the practice options <span aria-hidden="true">→</span>
-                </Link>
-              </PreviewPage>
+              <ComingSoonView
+                snapshot={snapshot}
+                onRetryAllowance={() => void pilot.refreshAllowance()}
+                destination={destination}
+              />
             }
           />
           <Route
@@ -404,11 +378,18 @@ function ApplicationShell({
 export default function App({
   configClient,
   interviewController,
+  pilotClient,
 }: {
   configClient?: ConfigClient;
   interviewController?: InterviewController;
+  pilotClient?: PilotClient;
 }) {
   const [client] = useState(() => configClient ?? createConfigClient());
+  const [pilot] = useState(() =>
+    createPilotController(pilotClient ?? createPilotClient()),
+  );
+  const snapshot = useSyncExternalStore(pilot.subscribe, pilot.snapshot);
+  const pilotLifetime = useRef(0);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -425,6 +406,26 @@ export default function App({
     );
     return () => controller.abort();
   }, [attempt, client]);
+
+  useEffect(() => {
+    if (!config) return;
+    const generation = ++pilotLifetime.current;
+    void pilot.restore();
+    const revalidate = () => {
+      if (document.visibilityState === "visible" && pilot.snapshot().session)
+        void pilot.restore();
+    };
+    const finish = () => {
+      if (pilotLifetime.current === generation) pilot.dispose();
+    };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", revalidate);
+      queueMicrotask(finish);
+    };
+  }, [config, pilot]);
 
   if (!config) {
     return (
@@ -456,9 +457,14 @@ export default function App({
 
   return (
     <ApplicationShell
+      key={snapshot.lifecycle}
       config={config}
       clientKind={client.kind}
-      interviewController={interviewController}
+      interviewController={
+        snapshot.lifecycle === 0 ? interviewController : undefined
+      }
+      pilot={pilot}
+      snapshot={snapshot}
     />
   );
 }

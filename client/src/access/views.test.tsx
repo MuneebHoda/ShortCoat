@@ -1,0 +1,485 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import type { PilotErrorCode } from "./api";
+import type { PilotSnapshot } from "./controller";
+import {
+  ComingSoonView,
+  LandingView,
+  PrivacyHoldView,
+  SignInView,
+} from "./views";
+
+function snapshot(change: Partial<PilotSnapshot> = {}): PilotSnapshot {
+  return {
+    phase: "anonymous",
+    session: null,
+    allowance: null,
+    allowancePhase: "idle",
+    error: null,
+    allowanceError: null,
+    notice: null,
+    lifecycle: 0,
+    ...change,
+  };
+}
+
+function signedIn(change: Partial<PilotSnapshot> = {}): PilotSnapshot {
+  return snapshot({
+    phase: "signed-in",
+    session: { authenticated: true, isAdmin: false },
+    allowance: {
+      canStart: true,
+      reason: null,
+      nextFreeAt: null,
+      hasGrant: false,
+    },
+    allowancePhase: "ready",
+    ...change,
+  });
+}
+
+const destination = (path: string) => path;
+
+function signInView(
+  state = snapshot(),
+  login = vi.fn().mockResolvedValue(undefined),
+) {
+  const retry = vi.fn();
+  const view = render(
+    <MemoryRouter>
+      <SignInView
+        snapshot={state}
+        onLogin={login}
+        onRetry={retry}
+        destination={destination}
+      />
+    </MemoryRouter>,
+  );
+  return { ...view, login, retry };
+}
+
+function fillInvitation() {
+  fireEvent.change(screen.getByLabelText("Invited email"), {
+    target: { value: "synthetic-applicant@example.test" },
+  });
+  fireEvent.change(screen.getByLabelText("Personal code"), {
+    target: { value: "ABCD-EFGH" },
+  });
+}
+
+describe("invitation form", () => {
+  it("labels bounded inputs and permits password managers, paste and code visibility", () => {
+    signInView();
+    const email = screen.getByLabelText<HTMLInputElement>("Invited email");
+    const code = screen.getByLabelText<HTMLInputElement>("Personal code");
+    expect(email.type).toBe("email");
+    expect(email.autocomplete).toBe("username");
+    expect(email.maxLength).toBe(512);
+    expect(code.type).toBe("password");
+    expect(code.autocomplete).toBe("current-password");
+    expect(code.maxLength).toBe(16);
+    expect(fireEvent.paste(code)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show code" }));
+    expect(code.type).toBe("text");
+    expect(
+      screen
+        .getByRole("button", { name: "Hide code" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide code" }));
+    expect(code.type).toBe("password");
+  });
+
+  it("focuses a linked error summary and retains inline field errors on empty submit", () => {
+    const { login } = signInView();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    const error = screen.getByRole("alert");
+    expect(document.activeElement).toBe(error);
+    expect(
+      within(error).getByRole("link", { name: "Enter your invited email." }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Invited email").getAttribute("aria-describedby"),
+    ).toContain("email-error");
+    expect(
+      screen.getByLabelText("Personal code").getAttribute("aria-describedby"),
+    ).toContain("code-error");
+    fireEvent.click(
+      within(error).getByRole("link", { name: "Enter your personal code." }),
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Personal code"));
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid email without dispatching a credential request", () => {
+    const { login } = signInView();
+    fillInvitation();
+    fireEvent.change(screen.getByLabelText("Invited email"), {
+      target: { value: "not-an-email" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Enter a valid email address.",
+    );
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("clears both credentials and visibility while a valid request is pending", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const login = vi.fn().mockReturnValue(pending);
+    signInView(snapshot(), login);
+    fillInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Show code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(login).toHaveBeenCalledWith(
+      "synthetic-applicant@example.test",
+      "ABCD-EFGH",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Invited email").value).toBe(
+      "",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Personal code").value).toBe(
+      "",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Personal code").type).toBe(
+      "password",
+    );
+    finish();
+    await pending;
+  });
+
+  it("disables entry and duplicate submission while the invitation is being checked", () => {
+    const { container, login } = signInView(snapshot({ phase: "signing-in" }));
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Invited email").disabled,
+    ).toBe(true);
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Personal code").disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: /Signing in/ })
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Checking your invitation",
+    );
+    fireEvent.submit(container.querySelector("form")!);
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "invalid_credentials",
+      "That email and code don't match an invited account.",
+    ],
+    ["rate_limited", "Too many sign-in attempts. Please try again later."],
+    [
+      "network",
+      "We couldn’t complete sign-in. Check your connection and try again.",
+    ],
+    [
+      "invalid_response",
+      "We couldn’t verify the sign-in response. Please try again.",
+    ],
+    ["forbidden", "This sign-in request could not be accepted."],
+  ] as const)(
+    "shows fixed %s feedback without retaining submitted inputs",
+    (code: PilotErrorCode, message) => {
+      signInView(snapshot({ error: code }));
+      expect(screen.getByRole("alert").textContent).toContain(message);
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Invited email").value,
+      ).toBe("");
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Personal code").value,
+      ).toBe("");
+      expect(document.body.textContent).not.toMatch(
+        /reset in|seconds remaining/i,
+      );
+      if (code === "invalid_credentials")
+        expect(screen.getByRole("alert").textContent).toContain(
+          "mtnasim@illinois.edu",
+        );
+    },
+  );
+
+  it("sanitizes an unexpected callback failure rather than rendering its body", async () => {
+    signInView(
+      snapshot(),
+      vi.fn().mockRejectedValue(new Error("SYNTHETIC_PRIVATE_CREDENTIAL_BODY")),
+    );
+    fillInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Check your connection and try again");
+    expect(document.body.textContent).not.toContain(
+      "SYNTHETIC_PRIVATE_CREDENTIAL_BODY",
+    );
+  });
+
+  it("reports expiry and unconfirmed logout honestly", () => {
+    const { rerender } = signInView(snapshot({ notice: "expired" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "session has expired or is no longer available",
+    );
+    rerender(
+      <MemoryRouter>
+        <SignInView
+          snapshot={snapshot({ notice: "logout-unconfirmed" })}
+          onLogin={vi.fn()}
+          onRetry={vi.fn()}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "server sign-out could not be confirmed",
+    );
+    expect(document.body.textContent).not.toContain("You’re signed out.");
+  });
+
+  it("renders session verification and retry states without credential entry", () => {
+    const { retry, rerender } = signInView(snapshot({ phase: "checking" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Checking your session",
+    );
+    expect(screen.queryByLabelText("Invited email")).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <SignInView
+          snapshot={snapshot({ phase: "unavailable" })}
+          onLogin={vi.fn()}
+          onRetry={retry}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards entered credentials when the form unmounts", () => {
+    const { unmount } = signInView();
+    fillInvitation();
+    unmount();
+    signInView();
+    expect(screen.getByLabelText<HTMLInputElement>("Invited email").value).toBe(
+      "",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Personal code").value).toBe(
+      "",
+    );
+  });
+});
+
+describe("truthful pilot and allowance views", () => {
+  it("explains invited access and fallible AI feedback without unsupported privacy claims", () => {
+    render(
+      <MemoryRouter>
+        <LandingView
+          appName="ShortCoat"
+          personaName="Dr. Morgan"
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
+    ).toBe("/sign-in");
+    expect(
+      screen
+        .getByRole("link", { name: /Explore setup preview/ })
+        .getAttribute("href"),
+    ).toBe("/setup");
+    expect(document.body.textContent).toContain(
+      "AI-generated feedback supports reflection and can be imperfect",
+    );
+    expect(document.body.textContent).toContain(
+      "does not predict a residency match",
+    );
+    expect(document.body.textContent).not.toMatch(
+      /anonymous|zero.retention|zero data retention|endorse|success rate/i,
+    );
+  });
+
+  it("keeps the unapproved privacy notice closed without acceptance or persistence controls", () => {
+    render(
+      <MemoryRouter>
+        <PrivacyHoldView
+          snapshot={signedIn()}
+          onRetryAllowance={vi.fn()}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "Privacy acknowledgement is not available yet.",
+      }),
+    ).toBeTruthy();
+    expect(document.body.textContent).toContain("awaiting owner approval");
+    expect(document.body.textContent).toContain(
+      "An interview is available on your account.",
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /accept|acknowledge|continue|start/i,
+      }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /setup/i })).toBeNull();
+    expect(document.querySelector("input, textarea, form")).toBeNull();
+  });
+
+  it.each([
+    [
+      "capacity_unavailable",
+      "All interviewers are busy, please try again in a few minutes.",
+    ],
+    ["active_interview", "An interview is already active or preparing."],
+  ] as const)(
+    "does not present %s as consumed allowance",
+    (reason, message) => {
+      const state = signedIn({
+        allowance: {
+          canStart: false,
+          reason,
+          nextFreeAt: null,
+          hasGrant: false,
+        },
+      });
+      render(
+        <MemoryRouter>
+          <ComingSoonView
+            snapshot={state}
+            onRetryAllowance={vi.fn()}
+            destination={destination}
+          />
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+        "Your next practice session.",
+      );
+      expect(screen.getByRole("heading", { name: message })).toBeTruthy();
+      expect(document.body.textContent).not.toContain(
+        "Your account has no available interview right now.",
+      );
+    },
+  );
+
+  it("uses only server exhaustion for paid-plans messaging and keeps the survey out of scope", () => {
+    const state = signedIn({
+      allowance: {
+        canStart: false,
+        reason: "allowance_unavailable",
+        nextFreeAt: "2026-12-01T12:00:00Z",
+        hasGrant: false,
+      },
+    });
+    render(
+      <MemoryRouter>
+        <ComingSoonView
+          snapshot={state}
+          onRetryAllowance={vi.fn()}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Paid plans are coming soon.",
+    );
+    expect(document.body.textContent).toContain(
+      "Your account has no available interview right now.",
+    );
+    expect(document.querySelector("time")?.dateTime).toBe(
+      "2026-12-01T12:00:00Z",
+    );
+    expect(document.body.textContent).toContain(
+      "If you are part of pilot testing, please contact mtnasim@illinois.edu",
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(document.querySelector("input, textarea, form")).toBeNull();
+  });
+
+  it("allows retrying allowance failure without claiming an interview was consumed", () => {
+    const retry = vi.fn();
+    render(
+      <MemoryRouter>
+        <PrivacyHoldView
+          snapshot={signedIn({
+            allowance: null,
+            allowancePhase: "error",
+            allowanceError: "network",
+          })}
+          onRetryAllowance={retry}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This does not mean an interview was used.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Try allowance again/ }),
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces loading allowance without displaying a consumed-account result", () => {
+    render(
+      <MemoryRouter>
+        <PrivacyHoldView
+          snapshot={signedIn({ allowance: null, allowancePhase: "loading" })}
+          onRetryAllowance={vi.fn()}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toContain(
+      "Checking your allowance",
+    );
+    expect(document.body.textContent).not.toContain(
+      "Your account has no available interview right now.",
+    );
+  });
+
+  it("offers only sign-in to an anonymous visitor at the privacy hold", () => {
+    render(
+      <MemoryRouter>
+        <PrivacyHoldView
+          snapshot={snapshot()}
+          onRetryAllowance={vi.fn()}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
+    ).toBe("/sign-in");
+    expect(screen.queryByRole("button", { name: /allowance/i })).toBeNull();
+  });
+
+  it("ignores a late callback failure after the sign-in view has been removed", async () => {
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<void>((_, no) => {
+      reject = no;
+    });
+    const view = signInView(snapshot(), vi.fn().mockReturnValue(promise));
+    fillInvitation();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    view.unmount();
+    reject(new Error("SYNTHETIC_PRIVATE_LATE_CALLBACK"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+});
