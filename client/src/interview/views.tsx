@@ -61,7 +61,7 @@ export function DeviceCheckView({
           </p>
         </div>
         <div className="device-presence-preview" aria-hidden="true">
-          <VoicePresence activity="idle" />
+          <VoicePresence activity="idle" ambient />
         </div>
       </div>
       {summary}
@@ -274,6 +274,101 @@ export function InterviewView({
           <output aria-label="Elapsed interview time">{elapsedLabel}</output>
         </div>
       </div>
+      {!ended && (
+        <div
+          className="studio-dock"
+          role="group"
+          aria-label="Interview controls"
+        >
+          <button
+            className="studio-control"
+            disabled={disabled}
+            aria-label={
+              state.pending === "mw.pause"
+                ? "Pausing…"
+                : state.pending === "mw.resume"
+                  ? "Resuming…"
+                  : paused
+                    ? "Resume interview"
+                    : "Pause interview"
+            }
+            onClick={() => {
+              void controller.control(paused ? "mw.resume" : "mw.pause");
+            }}
+          >
+            <StudioIcon kind={paused ? "play" : "pause"} />
+            <span>
+              {state.pending === "mw.pause"
+                ? "Pausing…"
+                : state.pending === "mw.resume"
+                  ? "Resuming…"
+                  : paused
+                    ? "Resume"
+                    : "Pause"}
+            </span>
+          </button>
+          <button
+            className="studio-control"
+            disabled={disabled}
+            aria-pressed={muted}
+            aria-label={
+              state.pending === "mw.mute" || state.pending === "mw.unmute"
+                ? "Updating microphone…"
+                : muted
+                  ? "Unmute microphone"
+                  : "Mute microphone"
+            }
+            onClick={() => {
+              void controller.control(muted ? "mw.unmute" : "mw.mute");
+            }}
+          >
+            <StudioIcon kind="microphone" />
+            <span>
+              {state.pending === "mw.mute" || state.pending === "mw.unmute"
+                ? "Updating microphone…"
+                : muted
+                  ? "Unmute"
+                  : "Mute mic"}
+            </span>
+          </button>
+          <button
+            className="studio-control"
+            aria-expanded={showCaptionSettings}
+            aria-controls="studio-caption-settings"
+            onClick={() => setShowCaptionSettings(!showCaptionSettings)}
+          >
+            <StudioIcon kind="captions" />
+            <span>Captions</span>
+          </button>
+          {!unavailable && (
+            <button
+              ref={typeButton}
+              className="studio-control"
+              aria-label="Type your answer"
+              aria-expanded={typingOpen}
+              aria-controls="studio-typed-composer"
+              disabled={state.stage === "error"}
+              onClick={() => {
+                setShowTyping(true);
+                answer.current?.focus();
+              }}
+            >
+              <StudioIcon kind="type" />
+              <span>Type</span>
+            </button>
+          )}
+          <button
+            ref={endButton}
+            className="studio-control studio-end-control"
+            disabled={disabled}
+            aria-label="End interview"
+            onClick={() => setConfirmEnd(true)}
+          >
+            <StudioIcon kind="end" />
+            <span>End</span>
+          </button>
+        </div>
+      )}
       {unavailable && (
         <div className="studio-notice" role="status">
           No interview is running. Complete approved setup and access before
@@ -429,7 +524,7 @@ export function InterviewView({
           {state.notice}
         </p>
       )}
-      {ended ? (
+      {ended && (
         <div className="studio-ended-panel">
           <h2
             tabIndex={-1}
@@ -442,100 +537,6 @@ export function InterviewView({
           <p>Your interview has ended. Feedback is not available yet.</p>
           <button className="button" onClick={onBack}>
             Return to setup
-          </button>
-        </div>
-      ) : (
-        <div
-          className="studio-dock"
-          role="group"
-          aria-label="Interview controls"
-        >
-          <button
-            className="studio-control"
-            disabled={disabled}
-            aria-label={
-              state.pending === "mw.pause"
-                ? "Pausing…"
-                : state.pending === "mw.resume"
-                  ? "Resuming…"
-                  : paused
-                    ? "Resume interview"
-                    : "Pause interview"
-            }
-            onClick={() => {
-              void controller.control(paused ? "mw.resume" : "mw.pause");
-            }}
-          >
-            <StudioIcon kind={paused ? "play" : "pause"} />
-            <span>
-              {state.pending === "mw.pause"
-                ? "Pausing…"
-                : state.pending === "mw.resume"
-                  ? "Resuming…"
-                  : paused
-                    ? "Resume"
-                    : "Pause"}
-            </span>
-          </button>
-          <button
-            className="studio-control"
-            disabled={disabled}
-            aria-pressed={muted}
-            aria-label={
-              state.pending === "mw.mute" || state.pending === "mw.unmute"
-                ? "Updating microphone…"
-                : muted
-                  ? "Unmute microphone"
-                  : "Mute microphone"
-            }
-            onClick={() => {
-              void controller.control(muted ? "mw.unmute" : "mw.mute");
-            }}
-          >
-            <StudioIcon kind="microphone" />
-            <span>
-              {state.pending === "mw.mute" || state.pending === "mw.unmute"
-                ? "Updating microphone…"
-                : muted
-                  ? "Unmute"
-                  : "Mute mic"}
-            </span>
-          </button>
-          <button
-            className="studio-control"
-            aria-expanded={showCaptionSettings}
-            aria-controls="studio-caption-settings"
-            onClick={() => setShowCaptionSettings(!showCaptionSettings)}
-          >
-            <StudioIcon kind="captions" />
-            <span>Captions</span>
-          </button>
-          {!unavailable && (
-            <button
-              ref={typeButton}
-              className="studio-control"
-              aria-label="Type your answer"
-              aria-expanded={typingOpen}
-              aria-controls="studio-typed-composer"
-              disabled={state.stage === "error"}
-              onClick={() => {
-                setShowTyping(true);
-                answer.current?.focus();
-              }}
-            >
-              <StudioIcon kind="type" />
-              <span>Type</span>
-            </button>
-          )}
-          <button
-            ref={endButton}
-            className="studio-control studio-end-control"
-            disabled={disabled}
-            aria-label="End interview"
-            onClick={() => setConfirmEnd(true)}
-          >
-            <StudioIcon kind="end" />
-            <span>End</span>
           </button>
         </div>
       )}

@@ -1,0 +1,146 @@
+[
+  {
+    "viewport": 1440,
+    "style": "Traditional",
+    "scene": "Prompt",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Traditional",
+    "scene": "Example response",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Traditional",
+    "scene": "Reflection",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Behavioral",
+    "scene": "Prompt",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Behavioral",
+    "scene": "Example response",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Behavioral",
+    "scene": "Reflection",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Situational/Ethics",
+    "scene": "Prompt",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Situational/Ethics",
+    "scene": "Example response",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 1440,
+    "style": "Situational/Ethics",
+    "scene": "Reflection",
+    "height": 1139,
+    "width": 1440,
+    "controlsBottom": 754.609375
+  },
+  {
+    "viewport": 375,
+    "style": "Traditional",
+    "scene": "Prompt",
+    "height": 1826,
+    "width": 375,
+    "controlsBottom": 1143.609375
+  },
+  {
+    "viewport": 375,
+    "style": "Traditional",
+    "scene": "Example response",
+    "height": 1902,
+    "width": 375,
+    "controlsBottom": 1194.984375
+  },
+  {
+    "viewport": 375,
+    "style": "Traditional",
+    "scene": "Reflection",
+    "height": 1908,
+    "width": 375,
+    "controlsBottom": 1225.1875
+  },
+  {
+    "viewport": 375,
+    "style": "Behavioral",
+    "scene": "Prompt",
+    "height": 1826,
+    "width": 375,
+    "controlsBottom": 1143.609375
+  },
+  {
+    "viewport": 375,
+    "style": "Behavioral",
+    "scene": "Example response",
+    "height": 1902,
+    "width": 375,
+    "controlsBottom": 1194.984375
+  },
+  {
+    "viewport": 375,
+    "style": "Behavioral",
+    "scene": "Reflection",
+    "height": 1908,
+    "width": 375,
+    "controlsBottom": 1225.1875
+  },
+  {
+    "viewport": 375,
+    "style": "Situational/Ethics",
+    "scene": "Prompt",
+    "height": 1826,
+    "width": 375,
+    "controlsBottom": 1143.609375
+  },
+  {
+    "viewport": 375,
+    "style": "Situational/Ethics",
+    "scene": "Example response",
+    "height": 1928,
+    "width": 375,
+    "controlsBottom": 1221.328125
+  },
+  {
+    "viewport": 375,
+    "style": "Situational/Ethics",
+    "scene": "Reflection",
+    "height": 1932,
+    "width": 375,
+    "controlsBottom": 1225.1875
+  }
+]

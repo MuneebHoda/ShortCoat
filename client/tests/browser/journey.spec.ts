@@ -498,17 +498,18 @@ for (const width of [375, 1280, 1440]) {
       const control = page.getByRole("button", { name, exact: true });
       await expect(control).toBeInViewport({ ratio: 1 });
     }
+    const dock = await page
+      .getByRole("group", { name: "Interview controls" })
+      .boundingBox();
+    for (const content of [
+      page.locator(".studio-utterance p"),
+      page.locator(".studio-activity"),
+      page.locator(".studio-caption-heading"),
+    ]) {
+      const box = await content.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(dock!.y + dock!.height);
+    }
     if (width === 1280) {
-      const dock = await page
-        .getByRole("group", { name: "Interview controls" })
-        .boundingBox();
-      for (const content of [
-        page.locator(".studio-utterance p"),
-        page.locator(".studio-activity"),
-      ]) {
-        const box = await content.boundingBox();
-        expect(box!.y + box!.height).toBeLessThanOrEqual(dock!.y);
-      }
       await screenshot(page, info, "journey-interview-compact-desktop");
     }
     await page
@@ -541,7 +542,7 @@ for (const width of [375, 1280, 1440]) {
   });
 }
 
-test("enlarged mobile studio keeps text inside controls and the focused composer above the dock", async ({
+test("enlarged mobile studio keeps text inside controls and the focused composer below the dock", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 320, height: 900 });
@@ -586,7 +587,10 @@ test("enlarged mobile studio keeps text inside controls and the focused composer
   const dockBox = await page
     .getByRole("group", { name: "Interview controls" })
     .boundingBox();
-  expect(answerBox!.y + answerBox!.height).toBeLessThanOrEqual(dockBox!.y);
+  expect(answerBox!.y).toBeGreaterThanOrEqual(dockBox!.y + dockBox!.height);
+  expect(dockBox!.y).toBeGreaterThanOrEqual(0);
+  expect(dockBox!.height).toBeLessThan(900 / 2);
+  expect(answerBox!.y + answerBox!.height).toBeLessThanOrEqual(900);
   await screenshot(page, info, "studio-enlarged-mobile");
   await verify();
 });

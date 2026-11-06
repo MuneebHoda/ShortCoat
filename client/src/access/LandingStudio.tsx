@@ -6,6 +6,7 @@ import {
   type Ref,
 } from "react";
 import { VoicePresence } from "../ui/VoicePresence";
+import { useMotion } from "../ui/useMotion";
 
 const styles = [
   {
@@ -60,16 +61,6 @@ const initial: Preview = {
   pendingStart: false,
   run: 0,
 };
-const motionQuery = "(prefers-reduced-motion: reduce)";
-
-function reducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(motionQuery).matches
-  );
-}
-
 export type LandingStudioHandle = {
   startPreview: () => void;
 };
@@ -82,7 +73,7 @@ export function LandingStudio({
   ref?: Ref<LandingStudioHandle>;
 }) {
   const [preview, setPreview] = useState(initial);
-  const [reduced, setReduced] = useState(reducedMotion);
+  const { enabled, reduced } = useMotion();
   const [inView, setInView] = useState(
     () => typeof IntersectionObserver !== "function",
   );
@@ -95,10 +86,22 @@ export function LandingStudio({
     active: false,
     inView,
     visible: pageVisible,
-    reduced,
+    enabled,
   });
   const sample = styles[preview.style];
-  const canPlay = !reduced && inView && pageVisible;
+  const canPlay = enabled && inView && pageVisible;
+
+  // Reset the sequence when motion is disabled, so enabling it cannot autoplay.
+  if (!enabled && (preview.playing || preview.pendingStart)) {
+    setPreview((current) => ({
+      ...current,
+      playing: false,
+      pendingStart: false,
+    }));
+  }
+  useEffect(() => {
+    availability.current.enabled = enabled;
+  }, [enabled]);
 
   useImperativeHandle(ref, () => ({
     startPreview() {
@@ -107,21 +110,21 @@ export function LandingStudio({
       setPreview((previous) => ({
         ...previous,
         scene: 0,
-        playing: current.visible && current.inView && !current.reduced,
-        pendingStart: current.visible && !current.inView && !current.reduced,
+        playing: current.visible && current.inView && current.enabled,
+        pendingStart: current.visible && !current.inView && current.enabled,
         complete: false,
         run: previous.run + 1,
       }));
       studio.current?.focus({ preventScroll: true });
       studio.current?.scrollIntoView?.({
-        behavior: current.reduced ? "auto" : "smooth",
+        behavior: current.enabled ? "smooth" : "auto",
         block: "center",
       });
     },
   }));
 
   useEffect(() => {
-    if (!preview.playing) return;
+    if (!preview.playing || !enabled) return;
     const { run, scene, style } = preview;
     let active = true;
     const timer = window.setTimeout(() => {
@@ -143,7 +146,7 @@ export function LandingStudio({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [preview]);
+  }, [preview, enabled]);
 
   useEffect(() => {
     let active = true;
@@ -167,17 +170,6 @@ export function LandingStudio({
       if (!visible) pause();
     };
     document.addEventListener("visibilitychange", visibility);
-    const media =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia(motionQuery)
-        : undefined;
-    const motion = (event: MediaQueryListEvent) => {
-      if (!active) return;
-      currentAvailability.reduced = event.matches;
-      setReduced(event.matches);
-      if (event.matches) pause();
-    };
-    media?.addEventListener("change", motion);
     const observer =
       typeof IntersectionObserver === "function"
         ? new IntersectionObserver(
@@ -193,9 +185,7 @@ export function LandingStudio({
               else {
                 const available = currentAvailability;
                 setPreview((current) =>
-                  current.pendingStart &&
-                  available.visible &&
-                  !available.reduced
+                  current.pendingStart && available.visible && available.enabled
                     ? { ...current, playing: true, pendingStart: false }
                     : current,
                 );
@@ -209,7 +199,6 @@ export function LandingStudio({
       active = false;
       currentAvailability.active = false;
       document.removeEventListener("visibilitychange", visibility);
-      media?.removeEventListener("change", motion);
       observer?.disconnect();
     };
   }, []);
@@ -243,12 +232,22 @@ export function LandingStudio({
     <section
       id="interview-sample"
       ref={studio}
-      className={`studio${preview.playing ? " is-playing" : ""}${reduced ? " is-reduced-motion" : ""}`}
+      className={`studio${preview.playing ? " is-playing" : ""}${!enabled ? " is-reduced-motion" : ""}`}
       tabIndex={-1}
       aria-labelledby="studio-title"
     >
       <header className="studio-header">
+        <div className="landing-studio-heading">
+          <p className="studio-topline">Synthetic · 12-second sample</p>
+          <h2 id="studio-title">Your practice room</h2>
+          <p className="studio-persona-copy">
+            <strong>{personaName}</strong> <span>AI Interviewer</span>
+          </p>
+        </div>
         <VoicePresence
+          interactive
+          ambient
+          accent={preview.style}
           className="landing-studio-presence"
           activity={
             !preview.playing
@@ -260,13 +259,6 @@ export function LandingStudio({
                   : "thinking"
           }
         />
-        <div className="landing-studio-heading">
-          <p className="studio-topline">Synthetic · 12-second sample</p>
-          <h2 id="studio-title">Your practice room</h2>
-          <p className="studio-persona-copy">
-            <strong>{personaName}</strong> <span>AI Interviewer</span>
-          </p>
-        </div>
       </header>
       <div className="landing-conversation-stack">
         <div
@@ -307,6 +299,7 @@ export function LandingStudio({
             key={style.id}
             type="button"
             aria-pressed={preview.style === index}
+            aria-label={style.name}
             onClick={() =>
               setPreview((current) => ({
                 ...initial,
@@ -315,7 +308,15 @@ export function LandingStudio({
               }))
             }
           >
-            {style.name}
+            {style.id === "situational_ethics" ? (
+              <>
+                <span>Situational/</span>
+                <wbr />
+                <span>Ethics</span>
+              </>
+            ) : (
+              style.name
+            )}
           </button>
         ))}
       </div>
@@ -390,7 +391,9 @@ export function LandingStudio({
               : "Paused."}
       </p>
       <p className="studio-footnote">
-        {reduced ? "Reduced motion is on. Use Next and Back to explore. " : ""}
+        {!enabled
+          ? `${reduced ? "Reduced motion is on." : "Motion is off."} Use Next and Back to explore. `
+          : ""}
         Fictional sample, not faculty questions or an assessment. No sound,
         recording or live AI.
       </p>

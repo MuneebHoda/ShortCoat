@@ -1,145 +1,116 @@
 .voice-presence {
   --voice-size: 20rem;
   position: relative;
-  isolation: isolate;
   width: min(100%, var(--voice-size));
-  aspect-ratio: 1;
   flex-shrink: 0;
   margin-inline: auto;
-  color: #dff8ff;
+  isolation: isolate;
 }
-.voice-presence-halo {
+.sculpture-surface {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.14;
+}
+.voice-playground .sculpture-surface {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.voice-playground .sculpture-surface:active {
+  cursor: grabbing;
+}
+.sculpture-light {
   position: absolute;
-  inset: 3%;
-  border-radius: 50%;
+  inset: 5% -8%;
+  z-index: -1;
   background: radial-gradient(
-    circle,
-    #2f8bf442,
-    #1b5bc617 48%,
+    ellipse,
+    #9ac8ff36,
+    #9ac8ff0a 50%,
     transparent 70%
   );
 }
-.voice-presence-orbit {
+.sculpture-canvas,
+.sculpture-fallback {
   position: absolute;
-  inset: 15%;
-  border: 1px solid #75caff69;
-  border-radius: 43% 57% 62% 38% / 44% 38% 62% 56%;
-  box-shadow:
-    inset 0 0 22px #50b5ff12,
-    0 0 18px #50b5ff10;
-  animation: voice-orbit 12s linear infinite;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.voice-presence-orbit-one {
-  border-top: 2px solid #9be9ff;
-  transform: rotate(20deg);
+.sculpture-fallback {
+  transform: rotate(var(--sculpture-angle, 0rad));
 }
-.voice-presence-orbit-two {
-  inset: 21%;
-  border-right: 2px solid #5ba2ff;
-  animation-duration: 16s;
-  animation-direction: reverse;
-  transform: rotate(100deg);
+.voice-presence[data-renderer="ready"] .sculpture-fallback {
+  visibility: hidden;
 }
-.voice-presence-orbit-three {
-  inset: 9%;
-  border-color: #7da8ff30;
-  border-bottom-color: #5aa8fa9c;
-  animation-duration: 24s;
-  transform: rotate(-35deg);
+.sculpture-canvas {
+  opacity: 0;
 }
-.voice-presence-core {
+.voice-presence[data-renderer="ready"] .sculpture-canvas {
+  opacity: 1;
+}
+.sculpture-shadow {
   position: absolute;
-  inset: 29%;
-  display: grid;
-  place-items: center;
-  border: 1px solid #b8ecff7a;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 30% 20%,
-    #77bfff70,
-    #2854a4a6 60%,
-    #102448
-  );
-  box-shadow:
-    0 0 50px #387ef94d,
-    inset 0 0 24px #72caff29;
-  transition:
-    opacity 180ms ease,
-    transform 240ms ease;
+  z-index: -1;
+  bottom: 0;
+  left: 22%;
+  width: 56%;
+  height: 8%;
+  background: radial-gradient(ellipse, #1b51a52a, transparent 68%);
 }
-.voice-presence-core svg {
-  width: 58%;
-  height: 58%;
-  stroke: currentColor;
-  stroke-width: 3;
-  stroke-linecap: round;
+.sculpture-tools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  position: relative;
 }
-.voice-presence-point {
-  position: absolute;
-  width: 2.5%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #b3eeff;
-  box-shadow: 0 0 14px #7dd3fc;
+.sculpture-tools button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
 }
-.voice-presence-point-one {
-  top: 26%;
-  left: 21%;
+.sculpture-tools button:hover:not(:disabled) {
+  background: #dce9ff;
+  color: #1642a5;
 }
-.voice-presence-point-two {
-  right: 22%;
-  bottom: 19%;
-  width: 1.8%;
+.sculpture-tools button:disabled {
   opacity: 0.6;
+  cursor: default;
 }
-.voice-presence[data-activity="speaking"] .voice-presence-core {
-  animation: voice-speak 1.8s ease-in-out infinite alternate;
-}
-.voice-presence[data-activity="thinking"] .voice-presence-orbit,
-.voice-presence[data-activity="connecting"] .voice-presence-orbit,
-.voice-presence[data-activity="reconnecting"] .voice-presence-orbit {
-  animation-duration: 8s;
-  border-style: dashed;
-}
-.voice-presence[data-activity="paused"] .voice-presence-core,
-.voice-presence[data-activity="ended"] .voice-presence-core {
-  opacity: 0.55;
-}
-.voice-presence[data-motion="paused"] *,
-.voice-presence[data-motion="paused"] *::before,
-.voice-presence[data-motion="paused"] *::after {
-  animation-play-state: paused;
-}
-@keyframes voice-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes voice-speak {
-  to {
-    transform: scale(1.06);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .voice-presence *,
-  .voice-presence *::before,
-  .voice-presence *::after {
-    animation: none !important;
-    transition: none !important;
-  }
+.voice-presence[data-activity="paused"] .sculpture-surface,
+.voice-presence[data-activity="ended"] .sculpture-surface {
+  opacity: 0.65;
 }
 @media (forced-colors: active) {
-  .voice-presence-orbit,
-  .voice-presence-core {
-    border: 1px solid CanvasText;
-    background: Canvas;
-    box-shadow: none;
+  .sculpture-fallback-body {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 2px;
   }
-  .voice-presence {
-    color: CanvasText;
+  .sculpture-fallback-ribbon {
+    stroke: Highlight;
   }
-  .voice-presence-halo,
-  .voice-presence-point {
+  .sculpture-shadow,
+  .sculpture-light {
     display: none;
   }
+  .sculpture-tools button {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+  }
+}
+.sculpture-tools button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-inline: 6px;
+  gap: 4px;
 }

@@ -12,12 +12,14 @@ The subsequent approved [compact refinement](pages/compact.md) reduces repeated
 landing/setup content and adds measured page-length and action-position checks.
 The approved [expressive blue refinement](pages/expressive.md) strengthens the
 conversation preview and guided choices while retaining those size limits.
+Issue #74 adds the approved [fluid 3D override](pages/fluid.md), including the
+lazy Three.js sculpture, in-memory motion control and open layouts.
 
 ## Direction and tokens
 
 System sans-serif typography, white setup surfaces, slate text and blue
 primary actions lead into a deep navy interview studio. Compact headers, visible progress and direct task labels put
-setup and interview controls first. Use existing React/native controls and CSS;
+setup and interview controls first. Use React/native controls and CSS, with the approved isolated Three.js renderer;
 no new component framework, external assets/fonts or runtime services.
 
 | Role                 | Value                                                   |

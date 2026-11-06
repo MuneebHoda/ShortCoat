@@ -63,6 +63,12 @@ The [expressive blue refinement](design-system/shortcoat/pages/expressive.md)
 makes **Explore the sample** start the fictional preview directly and presents
 preferences as guided choice cards with a responsive **Your practice session**
 summary. Reduced-motion visitors retain manual sample controls.
+The [fluid 3D follow-up](design-system/shortcoat/pages/fluid.md) adds a lazy,
+procedural Three.js voice sculpture and open layouts throughout the journey.
+Use Rotate/Ripple/Reset on the landing or Motion in the header; the preference
+stays in memory only. Graphics failure, reduced motion and forced colors keep
+the static SVG and ordinary HTML controls. Interview activity remains driven
+by the existing controller, never audio analysis.
 
 See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
 UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.

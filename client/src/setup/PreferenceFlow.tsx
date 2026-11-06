@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { VoicePresence } from "../ui/VoicePresence";
 
 const panels = [
   {
@@ -137,6 +138,7 @@ export function SessionSummary({
   minutes,
   confidence,
   tailored = false,
+  showPresence = true,
   children,
 }: {
   specialty: string;
@@ -144,6 +146,7 @@ export function SessionSummary({
   minutes: number;
   confidence?: string;
   tailored?: boolean;
+  showPresence?: boolean;
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -153,12 +156,14 @@ export function SessionSummary({
       className={`session-summary setup-summary${expanded ? " session-summary-expanded" : ""}`}
       aria-label="Your session summary"
     >
+      {showPresence && (
+        <VoicePresence
+          className="summary-presence"
+          ambient
+          accent={styles.length}
+        />
+      )}
       <div className="summary-heading">
-        <span className="summary-emblem" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M4 10v4m4-7v10m4-14v18m4-14v10m4-7v4" />
-          </svg>
-        </span>
         <h2>Your practice session</h2>
       </div>
       <p className="summary-brief">
