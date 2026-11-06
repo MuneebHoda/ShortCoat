@@ -473,7 +473,7 @@ export default function App({
   if (!config) {
     return (
       <main className="loading-page" id="main-content">
-        <p className="eyebrow">Matchwise</p>
+        <p className="eyebrow">ShortCoat</p>
         <PageHeading>
           {failed ? "We couldn’t load the preview." : "A moment to prepare."}
         </PageHeading>

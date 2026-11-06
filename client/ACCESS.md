@@ -4,6 +4,11 @@ The landing, invited-email/personal-code form, session lifecycle and allowance
 views use the existing #9/#10 services. This is a partial implementation of #30:
 privacy acknowledgement and onward pilot setup remain blocked.
 
+Issue #70 replaces the static landing with a public, local-only fictional studio.
+Its primary action explores that sample; pilot sign-in remains a secondary link.
+It adds no authentication, consent, capture or persistence operation. See the
+[landing design and behaviour](design-system/shortcoat/pages/landing.md).
+
 ## Privacy contract is unavailable
 
 The owner confirmed on 2026-11-05 that no final privacy notice or acknowledgement

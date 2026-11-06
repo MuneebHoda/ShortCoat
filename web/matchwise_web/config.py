@@ -9,7 +9,7 @@ from pydantic import Field, field_validator, model_validator
 
 
 class WebSettings(RuntimeSettings):
-    app_name: str = Field(default="Matchwise", min_length=1, repr=False)
+    app_name: str = Field(default="ShortCoat", min_length=1, repr=False)
     persona_name: str = Field(default="Dr. Morgan", min_length=1, repr=False)
     port: int = Field(default=5000, ge=1, le=65535)
     database_url: OptionalSecret = Field(default=None, repr=False)

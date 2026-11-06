@@ -12,6 +12,13 @@ Vite development serves on `127.0.0.1:5173` and proxies `/api` and `/internal` t
 without a backend. The indicator stays visible while navigating. Failed HTTP
 requests do not select mock mode.
 
+The [interactive landing studio](design-system/shortcoat/pages/landing.md) is a
+public, presentation-only sample with manual scenes and optional 12-second
+playback. It is available in production without importing development fixtures,
+requests no microphone or applicant input, and makes no additional service calls.
+**Explore the sample** stays on the landing page; pilot sign-in remains separate.
+ShortCoat is the default public name; explicit `APP_NAME` overrides remain valid.
+
 `npm run build --prefix client` creates `client/dist` and verifies that the
 development fixture is absent from emitted JavaScript. In this build, `?mock=1`
 has no effect: the client always requests `/api/config`. The server may still

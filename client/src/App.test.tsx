@@ -74,7 +74,7 @@ function mount(
 }
 
 const routes = [
-  ["/", "Practice your next residency interview."],
+  ["/", "Find your voice before interview day."],
   ["/sign-in", "Pilot sign-in."],
   ["/privacy", "Pilot privacy status."],
   ["/setup", "Make practice your own."],
@@ -146,7 +146,7 @@ describe("application routes", () => {
     expect(screen.getByText("Synthetic private answer.")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Overview" }));
     await screen.findByRole("heading", {
-      name: "Practice your next residency interview.",
+      name: "Find your voice before interview day.",
     });
     await waitFor(() => expect(transport.disposed).toBe(true));
     expect(microphone.snapshot().status).toBe("disposed");
@@ -314,7 +314,7 @@ describe("application routes", () => {
     const load = vi.fn().mockResolvedValue(config);
     mount("/", { kind: "http", load });
     fireEvent.click(
-      await screen.findByRole("link", { name: /Explore setup preview/ }),
+      await screen.findByRole("link", { name: "Practice setup" }),
     );
     const setup = await screen.findByRole("heading", {
       name: "Make practice your own.",
@@ -361,9 +361,7 @@ describe("application routes", () => {
       expect(href).not.toContain("private");
       if (!href.startsWith("#")) expect(href).toMatch(/\?mock=1$/);
     }
-    fireEvent.click(
-      screen.getByRole("link", { name: /Explore setup preview/ }),
-    );
+    fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
     await screen.findByRole("heading", { name: "Make practice your own." });
     expect(
       screen
@@ -385,9 +383,7 @@ describe("application routes", () => {
       screen.getByText("Mock mode is on. No interview is started."),
     ).toBeTruthy();
     expect(
-      screen
-        .getByRole("link", { name: /Explore setup preview/ })
-        .getAttribute("href"),
+      screen.getByRole("link", { name: "Practice setup" }).getAttribute("href"),
     ).toBe("/setup");
   });
 

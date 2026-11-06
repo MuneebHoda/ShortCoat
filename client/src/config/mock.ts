@@ -1,8 +1,12 @@
 import type { PublicConfig } from "./client";
 
+if (!import.meta.env.DEV) {
+  throw new Error("SHORTCOAT_CONFIGURATION_PREVIEW_FIXTURE");
+}
+
 // Loaded only by the explicit Vite development preview; never a network fallback.
 export const mockConfig: PublicConfig = {
-  appName: "Matchwise Development Preview",
+  appName: "ShortCoat",
   personaName: "Dr. Morgan",
   specialties: [
     { id: "internal-medicine", name: "Internal Medicine", status: "active" },

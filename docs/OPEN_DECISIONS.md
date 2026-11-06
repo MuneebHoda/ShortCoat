@@ -6,9 +6,17 @@ organization, paid subscription, collaborator invitation, deployment or optional
 external integration was created by the bootstrap agent. The later follow-up
 observed CodeRabbit activity and preserves its current settings, as recorded in
 [INTEGRATION_REGISTRY.md](INTEGRATION_REGISTRY.md). The user approved importing the newly supplied
-handover documents and preserving the core/Internal Medicine packs unchanged. Their Matchwise product name and
-Python package names remain unchanged.
-Repository naming does not decide public branding, trademarks or domains.
+handover documents and preserving the core/Internal Medicine packs unchanged.
+The imported specifications retain their historical Matchwise working name, and
+internal `matchwise_*` Python package names remain unchanged.
+
+On 2026-11-06 the owner explicitly selected **ShortCoat** as the visitor-facing
+product name while approving the interactive landing-page plan, implemented in
+[#70](https://github.com/MuneebHoda/ShortCoat/issues/70). The default public
+`appName`, HTML metadata and development display name follow that decision;
+explicit `APP_NAME` configuration overrides remain supported. This branding
+decision does not establish trademark or domain availability and does not change
+the protected specifications or instruction packs.
 
 The current operating decision is to stay private on the current plan, with
 automatic CI and human issue approval, scope review and merge decisions. Pro

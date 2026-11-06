@@ -47,7 +47,7 @@ describe("public configuration client", () => {
     const client = createConfigClient();
     expect(client.kind).toBe("development-mock");
     const config = await client.load();
-    expect(config.appName).toBe("Matchwise Development Preview");
+    expect(config.appName).toBe("ShortCoat");
     expect(config.features.mockMode).toBe(true);
     expect(
       config.specialties.filter((item) => item.status === "active"),
@@ -83,6 +83,18 @@ describe("public configuration client", () => {
     expect(client.kind).toBe("http");
     expect((await client.load()).appName).toBe("Production API metadata");
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("rejects direct configuration-fixture imports outside development", async () => {
+    vi.resetModules();
+    vi.stubEnv("DEV", false);
+    try {
+      await expect(import("./mock")).rejects.toThrow(
+        "SHORTCOAT_CONFIGURATION_PREVIEW_FIXTURE",
+      );
+    } finally {
+      vi.resetModules();
+    }
   });
 
   it("never falls back to fixtures after an HTTP failure", async () => {

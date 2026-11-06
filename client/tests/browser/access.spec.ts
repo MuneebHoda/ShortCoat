@@ -198,7 +198,7 @@ test("landing explains invited practice and accurate AI limits without fabricate
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: "Practice your next residency interview.",
+      name: "Find your voice before interview day.",
     }),
   ).toBeVisible();
   await expect(page.getByText(/Dr. Morgan, an AI interviewer/)).toBeVisible();
@@ -628,7 +628,7 @@ for (const viewport of [
       {
         path: "/",
         name: "landing",
-        title: "Practice your next residency interview.",
+        title: "Find your voice before interview day.",
       },
       {
         path: "/sign-in",

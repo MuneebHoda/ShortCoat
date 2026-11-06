@@ -3,6 +3,9 @@
 Issue #33 replaces the earlier paper/serif direction with the owner's approved
 clean, focused interface across landing, access, setup and interview screens.
 
+Issue #70 adds the approved [interactive landing override](pages/landing.md),
+including the public ShortCoat name and presentation-only interview studio.
+
 ## Direction and tokens
 
 System sans-serif typography, white surfaces, slate text and restrained blue
