@@ -174,11 +174,24 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
 }
 
 async function targets(controls: Locator) {
-  for (const control of await controls.all()) {
-    const box = await control.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
+  // Measure each target in one browser task, avoiding serial protocol trips
+  // while the independent decorative renderer is active.
+  const boxes = await controls.evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        visible:
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === "visible",
+        width: box.width,
+        height: box.height,
+      };
+    }),
+  );
+  for (const box of boxes) {
+    expect(box.visible).toBe(true);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -276,8 +289,43 @@ for (const viewport of [
           );
         if (viewport.width === 1440) {
           await page.evaluate(() => scrollTo(0, 0));
-          for (const control of await controls.all())
-            await expect(control).toBeInViewport({ ratio: 1 });
+          await expect
+            .poll(() =>
+              controls.evaluateAll(
+                (elements) =>
+                  new Promise<string[]>((resolve) => {
+                    if (!elements.length) return resolve([]);
+                    const measured = new Map<Element, boolean>();
+                    // Native intersection ratios retain ancestor-clipping checks,
+                    // while one protocol round trip measures every control.
+                    const observer = new IntersectionObserver(
+                      (entries) => {
+                        for (const entry of entries)
+                          measured.set(
+                            entry.target,
+                            entry.isIntersecting &&
+                              entry.intersectionRatio === 1,
+                          );
+                        if (measured.size !== elements.length) return;
+                        observer.disconnect();
+                        resolve(
+                          elements
+                            .filter((element) => !measured.get(element))
+                            .map(
+                              (element) =>
+                                element.getAttribute("aria-label") ??
+                                element.textContent ??
+                                element.tagName,
+                            ),
+                        );
+                      },
+                      { threshold: 1 },
+                    );
+                    for (const element of elements) observer.observe(element);
+                  }),
+              ),
+            )
+            .toEqual([]);
         }
       }
     }

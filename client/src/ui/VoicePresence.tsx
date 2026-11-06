@@ -148,8 +148,14 @@ export function VoicePresence({
       typeof IntersectionObserver === "function"
         ? new IntersectionObserver((entries) => {
             if (!active) return;
-            const entry = entries.find(
-              (item) => item.target === element.current,
+            // A callback can batch several transitions for this target.
+            const entry = entries.reduce<IntersectionObserverEntry | undefined>(
+              (latest, item) =>
+                item.target === element.current &&
+                (!latest || (item.time ?? 0) >= (latest.time ?? 0))
+                  ? item
+                  : latest,
+              undefined,
             );
             if (entry) setInView(entry.isIntersecting);
           })

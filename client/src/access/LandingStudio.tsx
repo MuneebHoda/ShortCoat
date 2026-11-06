@@ -175,8 +175,16 @@ export function LandingStudio({
         ? new IntersectionObserver(
             (entries) => {
               if (!active) return;
-              const entry = entries.find(
-                (item) => item.target === studio.current,
+              // A callback can batch several transitions for this target.
+              const entry = entries.reduce<
+                IntersectionObserverEntry | undefined
+              >(
+                (latest, item) =>
+                  item.target === studio.current &&
+                  (!latest || (item.time ?? 0) >= (latest.time ?? 0))
+                    ? item
+                    : latest,
+                undefined,
               );
               if (!entry) return;
               currentAvailability.inView = entry.isIntersecting;

@@ -153,6 +153,22 @@ async function fits(page: Page) {
 const scene = (page: Page, name: string) =>
   page.locator(".studio-scene").getByRole("heading", { name, exact: true });
 
+async function useStaticGraphics(page: Page) {
+  // Fake-clock timeline tests must not replay hundreds of GPU frames. Exercise
+  // the supported SVG capability path here; fluid.spec.ts tests real graphics.
+  // Motion remains enabled, so all sample timers and controls stay unchanged.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args
+    ) {
+      if (args[0] === "webgl" || args[0] === "webgl2") return null;
+      return original.apply(this, args);
+    } as typeof original;
+  });
+}
+
 test("public landing modes and manual sample stay local and show illustrative feedback", async ({
   page,
 }, info) => {
@@ -201,8 +217,13 @@ test("public landing modes and manual sample stay local and show illustrative fe
 test("the 12-second sample stops once and rapid controls replace old timers", async ({
   page,
 }) => {
+  await useStaticGraphics(page);
   await page.clock.install();
   const verify = await open(page);
+  await expect(page.locator(".landing-studio-presence")).toHaveAttribute(
+    "data-renderer",
+    "fallback",
+  );
   await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(
     page.getByRole("button", { name: "Pause preview", exact: true }),
@@ -245,11 +266,13 @@ test("the 12-second sample stops once and rapid controls replace old timers", as
 
 test("the hero starts the selected sample from Prompt and explicit actions replace its run", async ({
   page,
-}, info) => {
+}) => {
+  await useStaticGraphics(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   const verify = await open(page);
-  // Pause after loading so assertions and screenshots cannot advance the scene timer.
+  // Keep this test about timing. Full-page captures can resize/scroll the page;
+  // the compact layout suite captures every scene separately.
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   const hero = page.getByRole("button", {
     name: "Explore the sample",
@@ -275,7 +298,6 @@ test("the hero starts the selected sample from Prompt and explicit actions repla
   ).toHaveAttribute("aria-pressed", "true");
   await expect(scene(page, "Prompt")).toBeVisible();
   await expect(pause).toBeVisible();
-  await screenshot(page, info, "expressive-hero-playing-mobile");
   await page.clock.runFor(4000);
   await expect(scene(page, "Example response")).toBeVisible();
   await hero.click();

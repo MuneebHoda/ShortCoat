@@ -334,10 +334,46 @@ test("WebGL context loss keeps readable content and usable manual controls", asy
 test("route changes dispose the old scene and never accumulate canvases", async ({
   page,
 }) => {
+  // Seven cold WebGL contexts compile shaders across three round trips. Software
+  // rendering in CI needs a separate graphics budget; no readiness/privacy check
+  // is skipped, and the rest of the browser suite retains its 20-second budget.
+  test.setTimeout(45_000);
+  await page.addInitScript(() => {
+    const contexts: WebGL2RenderingContext[] = [];
+    Object.assign(window, { fluidGpuContexts: contexts });
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args
+    ) {
+      const context = original.apply(this, args);
+      if (
+        args[0] === "webgl2" &&
+        context instanceof WebGL2RenderingContext &&
+        !contexts.includes(context)
+      )
+        contexts.push(context);
+      return context;
+    } as typeof original;
+  });
+  async function singleOwnedContext(count: number) {
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (
+            window as unknown as {
+              fluidGpuContexts: WebGL2RenderingContext[];
+            }
+          ).fluidGpuContexts.map((context) => context.isContextLost()),
+        ),
+      )
+      .toEqual([...Array<boolean>(count - 1).fill(true), false]);
+  }
   const verify = await open(page);
   for (let visit = 0; visit < 3; visit += 1) {
     await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
     await expect(page.locator("canvas")).toHaveCount(1);
+    await singleOwnedContext(visit * 2 + 1);
     await page
       .getByRole("link", { name: "Practice setup", exact: true })
       .click();
@@ -347,10 +383,12 @@ test("route changes dispose the old scene and never accumulate canvases", async 
       "ready",
     );
     await expect(page.locator("canvas")).toHaveCount(1);
+    await singleOwnedContext(visit * 2 + 2);
     await leavePractice(page);
   }
   await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
   await expect(page.locator("canvas")).toHaveCount(1);
+  await singleOwnedContext(7);
   await verify();
 });
 

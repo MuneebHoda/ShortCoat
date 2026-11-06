@@ -228,6 +228,74 @@ describe("public illustrative interview studio", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each([
+    {
+      name: "chronological entries",
+      entries: [
+        { isIntersecting: false, time: 10 },
+        { isIntersecting: true, time: 20 },
+      ],
+    },
+    {
+      name: "out-of-order entries",
+      entries: [
+        { isIntersecting: true, time: 20 },
+        { isIntersecting: false, time: 10 },
+      ],
+    },
+    {
+      name: "equal timestamps",
+      entries: [
+        { isIntersecting: false, time: 20 },
+        { isIntersecting: true, time: 20 },
+      ],
+    },
+    {
+      name: "untimed synthetic entries",
+      entries: [{ isIntersecting: false }, { isIntersecting: true }],
+    },
+  ])(
+    "starts a pending preview using the newest batched intersection: $name",
+    ({ entries }) => {
+      const view = studio({ visible: false });
+      start(view);
+      act(() =>
+        intersection?.(
+          entries.map(
+            (entry) => ({ target, ...entry }) as IntersectionObserverEntry,
+          ),
+          {} as IntersectionObserver,
+        ),
+      );
+      expect(
+        screen.getByRole("button", { name: "Pause preview" }),
+      ).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(1);
+      frame();
+      scene("Example response");
+    },
+  );
+
+  it("pauses an active preview on the latest batched departure without later autoplay", () => {
+    studio();
+    click("Play preview");
+    act(() =>
+      intersection?.(
+        [
+          { target, isIntersecting: true, time: 10 },
+          { target, isIntersecting: false, time: 20 },
+        ] as IntersectionObserverEntry[],
+        {} as IntersectionObserver,
+      ),
+    );
+    expect(vi.getTimerCount()).toBe(0);
+    expect(screen.queryByRole("button", { name: "Pause preview" })).toBeNull();
+    inView(true);
+    act(() => vi.advanceTimersByTime(12000));
+    scene("Prompt");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(["style", "manual scene", "page hidden", "reduced motion"])(
     "cancels an offscreen start on %s without later autoplay",
     (action) => {

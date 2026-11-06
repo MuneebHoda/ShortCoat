@@ -40,7 +40,7 @@ Frame scheduling is bounded to 60fps desktop/30fps mobile with pixel-ratio caps
 and [resource cleanup](https://threejs.org/manual/pages/cleanup.html).
 
 Initial application code stays independent of the graphics chunk. The production
-build emits 884.04 kB (245.75 kB gzip) initial JavaScript and a separate 547.60 kB
+build emits 884.14 kB (245.80 kB gzip) initial JavaScript and a separate 547.60 kB
 (135.64 kB gzip) graphics chunk; the previous initial bundle was 877.21 kB
 (243.35 kB gzip). Existing chunk-size warnings are not
 suppressed. No public API, controller, auth/allowance, privacy gate, faculty content,
@@ -68,7 +68,7 @@ readiness, pending imports, motion preferences and sample cancellation. Browser
 coverage exercises real WebGL, context loss, keyboard/touch alternatives,
 route ownership, forced colors, privacy and the retained full journey. Final
 local and exact-commit CI results are recorded in the draft PR. The final local
-run passed **518 unit tests / 23 files and 87 browser tests**, with **91.26%
+run passed **524 unit tests / 23 files and 87 browser tests**, with **91.26%
 statement / 93.64% line coverage**. TypeScript, ESLint, formatting, build and
 fixture exclusion passed. The targeted SPA/governance Python run passed **117
 tests**. Repository checks, Actionlint, offline Zizmor, locked Python/npm audits
@@ -82,6 +82,25 @@ interaction assertion; new browser tests also police lazy asset origin/type.
 Dock geometry assertions now check content below the top-sticky dock at every
 viewport, including the focused enlarged-text composer. No budgets, security
 checks or privacy assertions were removed.
+
+The first remote run passed Python/governance/dependency/security jobs but hit
+four browser-test deadlines. Software-rendered Chrome reproduced the fake-clock
+GPU cost locally. Timeline tests now exercise the supported SVG capability path
+with motion and real sample timers still enabled; dedicated tests retain real
+WebGL. Layout checks batch browser geometry reads while checking every control.
+The seven-context route test has a scoped 45-second graphics budget and additionally
+requires every retired GPU context to report context loss. Other browser tests
+retain their 20-second budget; layout, privacy and timing assertions remain.
+
+Focused tests also demonstrated a batched-visibility bug: five new cases failed
+when the first observer entry was used. Both the sample and sculpture now use
+the newest target notification, retaining pending-start cancellation and no
+automatic playback resumption. All 43 focused tests passed after that repair.
+Full-page screenshots are kept in visual checks, separate from frozen-clock
+timeline checks; screenshot-induced pauses were not established by diagnostics.
+The final software-rendered focused run passed all five tests; the subsequent
+complete frontend run passed all 524 unit and 87 browser tests (1.6 minutes for
+the browser suite).
 
 Review locally at `http://127.0.0.1:5173/?mock=1` or follow the fixed-fictional
 journey at `http://127.0.0.1:5173/setup?demo=1`. Neither activates live services.

@@ -97,6 +97,34 @@ describe("abstract voice presence", () => {
     expect(presence.getAttribute("data-motion")).toBe("running");
   });
 
+  it("uses the newest target notification in an intersection batch, with last-entry ties", () => {
+    const { container } = render(<VoicePresence activity="speaking" />);
+    const presence = container.firstElementChild!;
+    const batch = (entries: IntersectionObserverEntry[]) =>
+      act(() => intersection(entries, {} as IntersectionObserver));
+    batch([
+      { target, isIntersecting: true, time: 10 },
+      { target, isIntersecting: false, time: 20 },
+    ] as IntersectionObserverEntry[]);
+    expect(presence.getAttribute("data-motion")).toBe("paused");
+    batch([
+      { target, isIntersecting: false, time: 40 },
+      { target, isIntersecting: true, time: 30 },
+    ] as IntersectionObserverEntry[]);
+    expect(presence.getAttribute("data-motion")).toBe("paused");
+    batch([
+      { target, isIntersecting: false, time: 50 },
+      { target, isIntersecting: true, time: 50 },
+      { target: document.body, isIntersecting: false, time: 60 },
+    ] as IntersectionObserverEntry[]);
+    expect(presence.getAttribute("data-motion")).toBe("running");
+    batch([
+      { target, isIntersecting: true },
+      { target, isIntersecting: false },
+    ] as IntersectionObserverEntry[]);
+    expect(presence.getAttribute("data-motion")).toBe("paused");
+  });
+
   it("disconnects observers/listeners and ignores queued callbacks on unmount", () => {
     const remove = vi.spyOn(document, "removeEventListener");
     const { unmount } = render(<VoicePresence activity="listening" />);
