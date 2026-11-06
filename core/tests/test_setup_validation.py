@@ -445,3 +445,26 @@ def test_deadline_is_checked_during_long_normalization(monkeypatch: pytest.Monke
         validate_planner(json.dumps(candidate()), PlannerInput(cv_text=text), deadline=1.0)
     assert calls == 20
     assert validate(candidate()).cv_profile is not None
+
+
+def test_multi_token_name_matches_cannot_skip_an_expired_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import matchwise_core.llm.validation as module
+
+    calls = 0
+
+    def clock() -> float:
+        nonlocal calls
+        calls += 1
+        # Tokenization and the initial redaction step fit; the next step expires.
+        return 0.0 if calls <= 2 else 2.0
+
+    monkeypatch.setattr(module, "monotonic", clock)
+    token = module._DEADLINE.set(1.0)
+    try:
+        with pytest.raises(TimeoutError, match="setup_planner: deadline"):
+            module._redact("prefix Avery Chen Avery Chen", (("avery", "chen"),))
+    finally:
+        module._DEADLINE.reset(token)
+    assert calls == 3

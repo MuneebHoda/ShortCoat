@@ -93,8 +93,8 @@ The HTTP suite uses real #9 sessions on owned disposable PostgreSQL and the real
 #11 parser/service/store. No inference occurs in tests or CI. Exact local counts
 and the Actions run for the reviewed commit are recorded in the linked draft PR.
 
-Observed locally on 2026-11-05: the standard Python suite passed **1,853 tests**
-(185 new), with **87%** shared coverage and 89 existing `/dev/null` configuration
+Observed locally on 2026-11-05: the standard Python suite passed **1,854 tests**
+(186 new), with **87%** shared coverage and 89 existing `/dev/null` configuration
 warnings. Ruff lint/format, mypy (156 files), governance, actionlint, zizmor and
 both locked dependency audits passed. Parser safeguards and protected sources
 remain unchanged. Live inference and the remaining #31 integration were not run.

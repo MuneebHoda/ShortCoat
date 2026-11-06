@@ -200,8 +200,7 @@ def _redact(value: str, aliases: tuple[tuple[str, ...], ...]) -> str:
     spans: list[tuple[int, int]] = []
     position = 0
     while position < len(tokens):
-        if position % 4096 == 0:
-            _check_deadline()
+        _check_deadline()
         for alias in by_first.get(tokens[position][0], ()):
             if tuple(word for word, _, _ in tokens[position : position + len(alias)]) == alias:
                 spans.append((tokens[position][1], tokens[position + len(alias) - 1][2]))
