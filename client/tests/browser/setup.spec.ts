@@ -43,7 +43,13 @@ async function openSetup(page: Page) {
   await page.route("**/api/config", (route) =>
     route.fulfill({ json: configuration }),
   );
+  const sessionCheck = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/auth/me" &&
+      response.request().method() === "GET",
+  );
   await page.goto("/setup");
+  await sessionCheck;
   await expect(
     page.getByRole("heading", { name: "Make practice your own." }),
   ).toBeVisible();

@@ -113,6 +113,10 @@ governance and the npm dependency audit passed. Unit coverage was 90.25%
 statements and 92.89% lines. No dependency or lockfile changed. The existing
 application bundle-size warning remains. This does not establish live vendor
 readiness or approve the missing privacy contract.
+The first Linux CI run exposed a startup race in the existing setup privacy
+fixture. It now waits for the initial session response before monitoring form
+interactions; the strict zero-request assertion and all storage/media checks
+remain. The complete 371-unit/50-browser suite passed again after that correction.
 
 Completion requires approved notice wording plus its version and permitted
 acknowledgement contract. Those decisions must be supplied through the existing
