@@ -25,6 +25,9 @@ class WebSettings(RuntimeSettings):
     email_from: OptionalSecret = Field(default=None, repr=False)
     llm_setup_provider: str = Field(default="anthropic", min_length=1, repr=False)
     llm_setup_model: str = Field(default="claude-haiku-5-5", min_length=1, repr=False)
+    setup_planner_enabled: bool = False
+    llm_report_provider: str = Field(default="anthropic", min_length=1, repr=False)
+    llm_report_model: str = Field(default="claude-sonnet-5-5", min_length=1, repr=False)
     show_domain_scores: bool = True
     show_weighted_average: bool = True
     show_global_rating: bool = True
@@ -76,6 +79,9 @@ class WebSettings(RuntimeSettings):
 
     @model_validator(mode="after")
     def check_web(self) -> Self:
+        if self.setup_planner_enabled:
+            self.require("anthropic_api_key")
+            self.check_llm("setup", "claude-haiku-5-5")
         if self.price_table_json is not None:
             # No machine-readable cost-table contract exists yet; issue #40 owns it.
             raise ConfigurationError("PRICE_TABLE_JSON", "unverified_contract")

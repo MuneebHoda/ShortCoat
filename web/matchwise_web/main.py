@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +20,7 @@ from .allowance.service import AllowanceService
 from .auth.routes import add_auth_routes
 from .auth.service import AuthService
 from .config import WebSettings
+from .cv.planner import build_setup_planner
 from .cv.routes import add_cv_routes
 from .cv.service import CvService
 from .development_audio import ClientFactory, add_development_audio_route
@@ -77,7 +78,26 @@ def create_app(
             else AllowanceService.from_settings(settings)
         )
         application.state.allowance_service = allowance
-        cv = cv_service_factory(settings) if cv_service_factory is not None else CvService()
+        # If optional provider construction fails, unwind already-owned startup
+        # dependencies. Successful startup transfers them to the normal shutdown below.
+        async with AsyncExitStack() as startup:
+            if auth is not None:
+                startup.push_async_callback(run_in_threadpool, auth.close)
+            if allowance is not None:
+                startup.push_async_callback(allowance.aclose)
+            if service is not None:
+                startup.push_async_callback(service.aclose)
+            planner = (
+                build_setup_planner(settings, instructions) if cv_service_factory is None else None
+            )
+            if planner is not None:
+                startup.push_async_callback(planner.aclose)
+            cv = (
+                cv_service_factory(settings)
+                if cv_service_factory is not None
+                else CvService(planner=planner)
+            )
+            startup.pop_all()
         application.state.cv_service = cv
         application.state.private_setup_cleanup = cv.discard_session
         maintenance = []
@@ -103,8 +123,12 @@ def create_app(
                     try:
                         await cv.aclose()
                     finally:
-                        if auth is not None:
-                            await run_in_threadpool(auth.close)
+                        try:
+                            if planner is not None:
+                                await planner.aclose()
+                        finally:
+                            if auth is not None:
+                                await run_in_threadpool(auth.close)
 
     application = FastAPI(
         title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan

@@ -56,8 +56,10 @@ allowance read API, PostgreSQL reservations, exact active-time counting, refunds
 and abandonment recovery. It does not activate the incomplete interview path.
 The [memory-only document boundary](docs/DOCUMENT_PARSING.md) validates optional
 CVs/statements without upload spooling and provides session-bound setup ownership
-and profile-removal provenance. Real planning and the upload/review UI remain
-separately owned; missing planning never supplies a synthetic runtime profile.
+and profile-removal provenance. The [setup planner gateway](docs/SETUP_PLANNER.md)
+adds explicit, default-off provider wiring, source validation and bounded repair
+behind that boundary. Missing planning never supplies a synthetic runtime profile;
+the upload/review UI and remaining interview handoff are separate work.
 
 The [metadata-only PostgreSQL foundation](docs/DATABASE.md) provides the six-table
 SQLAlchemy/Alembic baseline, strict metadata inputs and disposable PostgreSQL
