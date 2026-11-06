@@ -88,7 +88,7 @@ def test_authorized_http_start_through_typed_controls_recovery_and_disposal(
                 transport=httpx2.ASGITransport(app=app),
             )
             consume = ContextRequest(
-                schema_version=1,
+                schema_version=2,
                 interview_id=public.interview_id,
                 ticket=dispatch.tickets[public.interview_id],
                 job_id="synthetic-job",

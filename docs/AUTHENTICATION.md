@@ -129,9 +129,11 @@ Empty auth downgrade preserves the baseline; full empty downgrade/re-upgrade
 remains tested. No production migration was run.
 
 `AuthService.authenticate(Request)` implements the existing `IdentityPort` and
-returns only `Principal(str(server_verified_user_uuid))`. `require_admin(Request)`
-adds a fresh administrative check. #10/#31 can consume these boundaries; allowance,
-refund, setup and room policies remain their own work.
+returns the server-verified user UUID and opaque session digest in `Principal`.
+The digest stays private; no raw cookie is retained. #31 uses `session_valid` to
+recheck durable revocation/expiry and the invitation policy before private handoff.
+`require_admin(Request)` adds a fresh administrative check. Allowance, refund,
+setup and room policies remain with their existing services.
 
 Issue #11's [document boundary](DOCUMENT_PARSING.md) reuses verified `current` sessions
 and the same-origin policy, adding an opaque session-digest binding to its private

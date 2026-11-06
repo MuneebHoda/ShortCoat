@@ -16,6 +16,7 @@ from time import monotonic
 from typing import NoReturn
 from uuid import UUID
 
+from matchwise_core.instructions import InstructionSets
 from matchwise_core.schemas.cv import (
     PROFILE_MAX_BYTES,
     PlannerInput,
@@ -219,11 +220,19 @@ def _redact(value: str, aliases: tuple[tuple[str, ...], ...]) -> str:
 
 def _redact_output(value: object, aliases: tuple[tuple[str, ...], ...], key: str = "") -> object:
     _check_deadline()
-    if key in {"excludedIdentifiers", "excluded_identifiers"}:
+    if key in {"excludedIdentifiers", "excluded_identifiers", "domains", "typeId", "type_id"}:
+        # Enum/protocol metadata is validated separately and cannot be a name
+        # occurrence just because an applicant's surname matches an approved ID.
         return value
     if isinstance(value, str):
         redacted = _redact(value, aliases)
-        if key in {"id", "derivedFactId", "derived_fact_id", "sourceFactIds", "source_fact_ids"}:
+        if key in {
+            "id",
+            "derivedFactId",
+            "derived_fact_id",
+            "sourceFactIds",
+            "source_fact_ids",
+        }:
             if redacted != value:
                 raise ValueError("identifier_reference")
             return value
@@ -415,7 +424,74 @@ def _validate_facts(output: PlannerOutput, source: PlannerInput) -> None:
         _grounded(fragment.text, allowed)
 
 
-def _validate(raw: str, source: PlannerInput) -> PlannerOutput:
+def _runtime_metadata(
+    output: PlannerOutput, source: PlannerInput, instructions: InstructionSets | None
+) -> None:
+    configuration = source.configuration
+    has_metadata = any(
+        question.id is not None or question.domains or question.probes
+        for question in output.cv_questions
+    ) or (output.red_flag is not None and output.red_flag.type_id is not None)
+    if instructions is None:
+        if configuration is not None or has_metadata:
+            raise ValueError("missing_setup_contract")
+        return
+    if (
+        configuration is not None
+        and configuration.specialty not in instructions.enabled_specialty_ids
+    ):
+        raise ValueError("missing_setup_contract")
+    domains = {
+        domain.id
+        for specialty, pack in instructions.specialties.items()
+        if configuration is None or specialty == configuration.specialty
+        for domain in pack.domains.domains
+    }
+    red_flags = {
+        item.id for item in instructions.core.cv_question_templates.red_flag_protocol.types
+    }
+    reserved_ids = (
+        {
+            item.id
+            for specialty in instructions.specialties.values()
+            for item in specialty.questions.questions
+        }
+        | {item.id for item in instructions.core.optional_items.items}
+        | red_flags
+    )
+    reserved_ids.update(item.id for item in instructions.core.cv_question_templates.templates)
+    for question in output.cv_questions:
+        if (
+            question.id in reserved_ids
+            or (
+                question.id is not None
+                and (
+                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", question.id) is None
+                    or question.id.startswith("RF-")
+                )
+            )
+            or not set(question.domains) <= domains
+            or (
+                configuration is not None
+                and (
+                    question.id is None
+                    or not question.domains
+                    or not 1 <= len(question.probes) <= 2
+                )
+            )
+        ):
+            raise ValueError("incomplete_question_metadata")
+    if (
+        output.red_flag is not None
+        and (configuration is not None or output.red_flag.type_id is not None)
+        and output.red_flag.type_id not in red_flags
+    ):
+        raise ValueError("invalid_red_flag_type")
+
+
+def _validate(
+    raw: str, source: PlannerInput, instructions: InstructionSets | None
+) -> PlannerOutput:
     if type(raw) is not str or len(raw.encode("utf-8")) > PROFILE_MAX_BYTES:
         raise ValueError("invalid_size")
     if any(
@@ -448,8 +524,10 @@ def _validate(raw: str, source: PlannerInput) -> PlannerOutput:
         personal_statement_text=_redact(source.personal_statement_text, aliases)
         if source.personal_statement_text is not None
         else None,
+        configuration=source.configuration,
     )
     _validate_facts(output, sanitized_source)
+    _runtime_metadata(output, source, instructions)
     return output
 
 
@@ -472,6 +550,7 @@ def validate_planner(
     source: PlannerInput,
     *,
     deadline: float | None = None,
+    instructions: InstructionSets | None = None,
 ) -> PlannerOutput:
     """Redact recognized names, then validate schema, provenance and source support.
 
@@ -485,7 +564,7 @@ def validate_planner(
         _check_deadline()
         if type(source) is not PlannerInput:
             raise ValueError("invalid_input")
-        result = _validate(raw, source)
+        result = _validate(raw, source, instructions)
         _check_deadline()
     except TimeoutError:
         failed = timed_out = True

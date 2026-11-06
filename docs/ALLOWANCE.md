@@ -3,8 +3,9 @@
 Issue #10 implements `AllowanceStore` and its asynchronous `AllowanceService`
 adapter under `web/matchwise_web/allowance/`. It consumes the existing #31
 `AllowancePort`, #27 metadata tables and #9 verified session identity. No dependency
-or live service is added. Default interview start remains unavailable pending
-reviewed setup/composition from #11/#29; tests inject external room/agent providers.
+or live service is added. The default application's configured interview start
+now composes this adapter with #9 and #11/#29 through #31; missing dependencies
+remain unavailable. Tests inject external room/agent providers.
 
 ## Transactions and capacity
 

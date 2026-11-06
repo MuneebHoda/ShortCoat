@@ -1,6 +1,8 @@
 """Real orchestration with injected auth/accounting/LiveKit contracts, no live services."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -37,7 +39,7 @@ def test_start_and_context_are_separate_private_boundaries(tmp_path: Path) -> No
         ticket = dispatch.tickets[result.interview_id]
         assert ticket not in public and "selection" not in public and "context" not in public
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=result.interview_id,
             ticket=ticket,
             job_id="synthetic-job",
@@ -102,7 +104,7 @@ def test_invalid_handoff_cannot_consume_valid_context(tmp_path: Path, invalid: s
         service, _, dispatch, _, _ = make_service(tmp_path)
         result = await service.start(OWNER, start_request())
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=result.interview_id,
             ticket=dispatch.tickets[result.interview_id],
             job_id="synthetic-job",
@@ -127,7 +129,7 @@ def test_concurrent_consumption_has_exactly_one_winner(tmp_path: Path) -> None:
         service, _, dispatch, _, _ = make_service(tmp_path)
         result = await service.start(OWNER, start_request())
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=result.interview_id,
             ticket=dispatch.tickets[result.interview_id],
             job_id="synthetic-job",
@@ -148,7 +150,7 @@ def test_expiry_boundary_releases_capacity_without_replaying_context(tmp_path: P
         result = await service.start(OWNER, start_request())
         clock.now = 600
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=result.interview_id,
             ticket=dispatch.tickets[result.interview_id],
             job_id="synthetic-job",
@@ -168,7 +170,7 @@ def test_lost_consumed_response_requires_new_start_and_trusted_error_end(tmp_pat
         service, allowance, dispatch, _, _ = make_service(tmp_path)
         result = await service.start(OWNER, start_request())
         request = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=result.interview_id,
             ticket=dispatch.tickets[result.interview_id],
             job_id="synthetic-job",
@@ -202,7 +204,7 @@ def test_progress_and_end_ordering_is_delegated_without_browser_refunds(tmp_path
         result = await service.start(OWNER, start_request())
         await service.consume(
             ContextRequest(
-                schema_version=1,
+                schema_version=2,
                 interview_id=result.interview_id,
                 ticket=dispatch.tickets[result.interview_id],
                 job_id="synthetic-job",
@@ -256,12 +258,20 @@ def test_reviewed_live_context_is_transferred_without_original_uploads(tmp_path:
         class Reviewed:
             taken = False
 
-            async def take(self, setup_id: UUID, owner_id: str) -> ReviewedSetup:
-                assert owner_id == OWNER.user_id and not self.taken
+            async def validate(
+                self, request: object, setup_id: UUID, owner: Principal, start: object
+            ) -> None:
+                assert owner.user_id == OWNER.user_id and not self.taken
+
+            @asynccontextmanager
+            async def claim(
+                self, request: object, setup_id: UUID, owner: Principal, start: object
+            ) -> AsyncIterator[ReviewedSetup]:
+                assert owner.user_id == OWNER.user_id and not self.taken
                 self.taken = True
                 from matchwise_core.interview_contracts import LiveContext
 
-                return ReviewedSetup(
+                yield ReviewedSetup(
                     LiveContext(
                         applicant_type="us_md",
                         program_type="university",
@@ -277,7 +287,7 @@ def test_reviewed_live_context_is_transferred_without_original_uploads(tmp_path:
         )
         context = await service.consume(
             ContextRequest(
-                schema_version=1,
+                schema_version=2,
                 interview_id=result.interview_id,
                 ticket=dispatch.tickets[result.interview_id],
                 job_id="synthetic-job",
@@ -327,9 +337,9 @@ def test_routes_reject_auth_failures_and_never_echo_invalid_payloads(tmp_path: P
         assert denied.status_code == 401
 
 
-@pytest.mark.parametrize("environment", [ENV, PRODUCTION_ENV])
+@pytest.mark.parametrize("environment, expected", [(ENV, 503), (PRODUCTION_ENV, 401)])
 def test_default_app_never_enables_missing_production_dependencies(
-    tmp_path: Path, environment: dict[str, str]
+    tmp_path: Path, environment: dict[str, str], expected: int
 ) -> None:
     make_service(tmp_path)
     app = create_app(environ=environment, instruction_root=tmp_path / "pack")
@@ -339,7 +349,8 @@ def test_default_app_never_enables_missing_production_dependencies(
             json=start_request().model_dump(mode="json", by_alias=True),
             headers=HEADERS,
         )
-        assert response.status_code == 503
+        # Configured production dependencies still require a real authenticated cookie.
+        assert response.status_code == expected
 
 
 def test_cancel_after_dispatch_releases_known_resources(
@@ -384,7 +395,7 @@ def test_http_internal_handoff_and_lifecycle_use_shared_validated_payloads(tmp_p
         ).json()
         interview_id = UUID(public["interviewId"])
         context = ContextRequest(
-            schema_version=1,
+            schema_version=2,
             interview_id=interview_id,
             ticket=dispatch.tickets[interview_id],
             job_id="synthetic-job",
@@ -517,7 +528,7 @@ def test_early_agent_handoff_waits_until_dispatch_binding_is_recorded(
             consumption = asyncio.create_task(
                 service.consume(
                     ContextRequest(
-                        schema_version=1,
+                        schema_version=2,
                         interview_id=interview_id,
                         ticket=ticket,
                         job_id="synthetic-job",

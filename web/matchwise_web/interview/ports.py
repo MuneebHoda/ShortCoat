@@ -1,5 +1,6 @@
 """Dependency contracts, without implementing identity or allowance policy."""
 
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -7,9 +8,11 @@ from uuid import UUID
 from fastapi import Request
 from matchwise_core.interview_contracts import (
     EndRequest,
+    EvaluatorInputs,
     EventRequest,
     LiveContext,
     ProgressRequest,
+    StartRequest,
     UsageRequest,
 )
 from matchwise_core.selection import NaturalItem
@@ -43,6 +46,7 @@ class InterviewError(RuntimeError):
 @dataclass(frozen=True, slots=True, repr=False)
 class Principal:
     user_id: str
+    session_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -69,6 +73,8 @@ class InterviewRecord:
 
 class IdentityPort(Protocol):
     async def authenticate(self, request: Request) -> Principal | None: ...
+
+    async def session_valid(self, owner_id: str, session_key: str) -> bool: ...
 
 
 class AllowancePort(Protocol):
@@ -104,20 +110,29 @@ class AllowancePort(Protocol):
 
 @dataclass(frozen=True, slots=True, repr=False)
 class ReviewedSetup:
-    """Only post-review live fields; original uploads never enter this boundary.
+    """Reviewed live fields and separately owned evaluator-only document text.
 
-    #11/#29 must suppress removed facts from every derived field before returning.
-    Their implementation and provenance verification remain a separate dependency.
+    Original text never enters context. #11/#29 suppress removed facts from every
+    live field before the setup-to-ticket ownership transfer.
     """
 
     context: LiveContext
     application_items: tuple[NaturalItem, ...] = ()
     red_flag_id: str | None = None
+    evaluator_inputs: EvaluatorInputs | None = None
+    session_key: str | None = None
+    red_flag_wording: str | None = None
 
 
 class SetupPort(Protocol):
-    async def take(self, setup_id: UUID, owner_id: str) -> ReviewedSetup:
-        """Atomically move owned, reviewed setup younger than 30 minutes."""
+    async def validate(
+        self, request: Request | None, setup_id: UUID, owner: Principal, start: StartRequest
+    ) -> None: ...
+
+    def claim(
+        self, request: Request | None, setup_id: UUID, owner: Principal, start: StartRequest
+    ) -> AbstractAsyncContextManager[ReviewedSetup]:
+        """Move the session-owned final projection into the ticket in the caller's task."""
         ...
 
 

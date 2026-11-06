@@ -14,6 +14,7 @@ from matchwise_core.schemas.cv import (
     PlannerInput,
     PlannerOutput,
     ProfileFacts,
+    SetupConfiguration,
 )
 from pydantic.alias_generators import to_camel
 
@@ -39,6 +40,8 @@ class OwnedSetup:
     output: PlannerOutput
     facts: ProfileFacts
     removed_ids: frozenset[str] = frozenset()
+    configuration: SetupConfiguration | None = None
+    review_delivered: bool = False
 
     def live(self) -> LiveProjection:
         return self.facts.project(tuple(sorted(self.removed_ids)), self.output)
@@ -145,6 +148,7 @@ class CvService:
                 personal_statement_text=(
                     statement.text if statement is not None else documents.personal_statement_text
                 ),
+                configuration=documents.configuration,
             )
             if source.cv_text is None and source.personal_statement_text is None:
                 output = PlannerOutput(cv_profile=None)
@@ -156,7 +160,9 @@ class CvService:
                 if output.cv_profile is None:
                     fail_cv("invalid_profile")
             facts = ProfileFacts.build(output.cv_profile, reservation.id)
-            owned = OwnedSetup(documents, cv, statement, output, facts)
+            owned = OwnedSetup(
+                documents, cv, statement, output, facts, configuration=documents.configuration
+            )
             size = sum(
                 len(value.data)
                 for value in (documents.cv, documents.personal_statement)
@@ -201,6 +207,18 @@ class CvService:
             self.store.abort(reservation)
             fail_cv(failure)
         return result, reservation
+
+    def delivered(self, reservation: Reservation) -> None:
+        """Only completed review delivery can become an interview-start snapshot."""
+        try:
+            self.store.update(
+                reservation.binding,
+                reservation.id,
+                lambda value: replace(value, review_delivered=True),
+            )
+        except CvError:
+            # Expired, logged-out or superseded state cannot be restored by delivery.
+            pass
 
     async def review(self, request: Request, identifier: UUID) -> dict[str, object]:
         binding = await authenticate(request)

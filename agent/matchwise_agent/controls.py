@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Literal, Protocol, cast
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from matchwise_core.interview_contracts import (
     ControlAck,
     ControlRequest,
     ErrorCode,
+    EvaluatorInputs,
     InterviewError,
     InterviewStatus,
     TypedInput,
@@ -68,8 +70,10 @@ class InterviewRuntime:
         lifecycle: LifecycleSink,
         clock: Clock,
         report_consumer: ReportConsumer | None = None,
+        evaluator_inputs: EvaluatorInputs | None = None,
     ) -> None:
         if interview_id.version != 4:
+            evaluator_inputs = None
             raise ControlError("invalid_message")
         self.coordinator = coordinator
         self.interview_id = interview_id
@@ -79,6 +83,7 @@ class InterviewRuntime:
         self.lifecycle = lifecycle
         self.clock = clock
         self._consumer = report_consumer
+        self._evaluator_inputs: EvaluatorInputs | None = None
         self._lease: PostInterviewLease | None = None
         self._consumer_task: asyncio.Task[None] | None = None
         self._runner: asyncio.Task[None] | None = None
@@ -95,12 +100,16 @@ class InterviewRuntime:
         self._busy = False
         self._recent: OrderedDict[UUID, tuple[str, ControlAck]] = OrderedDict()
         self._publishing = asyncio.Lock()
-        coordinator.bind_runtime(
-            on_audio_started=self._on_audio_started,
-            on_caption=self._on_caption,
-            on_terminal=self._on_terminal,
-            on_ending=lambda: self.transport.input_enabled(False),
-        )
+        try:
+            coordinator.bind_runtime(
+                on_audio_started=self._on_audio_started,
+                on_caption=self._on_caption,
+                on_terminal=self._on_terminal,
+                on_ending=lambda: self.transport.input_enabled(False),
+            )
+            self._evaluator_inputs = evaluator_inputs
+        finally:
+            evaluator_inputs = None
 
     @property
     def closed(self) -> bool:
@@ -195,6 +204,8 @@ class InterviewRuntime:
     def _on_terminal(self, snapshot: TerminalSnapshot) -> None:
         if self._lease is not None:
             return
+        snapshot = replace(snapshot, evaluator_inputs=self._evaluator_inputs)
+        self._evaluator_inputs = None
         self._lease = PostInterviewLease(snapshot, self.clock)
         if self._consumer is None:
             self._lease.dispose()
@@ -457,6 +468,9 @@ class InterviewRuntime:
             await self.provider_failure()
 
     async def aclose(self) -> None:
+        # A setup original belongs to evaluation, never to the live coordinator.
+        # Shutdown disposes it even if ending has not reached a terminal snapshot.
+        self._evaluator_inputs = None
         if self._runner is not None and self._runner is not asyncio.current_task():
             self._runner.cancel()
             await asyncio.gather(self._runner, return_exceptions=True)

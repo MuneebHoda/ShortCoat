@@ -3,7 +3,8 @@
 `core/matchwise_core/llm/` supplies a purpose-selected, structured-output gateway
 and implements #11's existing `Planner.plan(PlannerInput) -> PlannerOutput`.
 `CvService` remains the sole ingestion, authentication, ownership and review
-boundary. No endpoint, public schema, store or #31 handoff schema changes.
+boundary. The original #29 implementation changed no endpoint, public schema,
+store or #31 handoff schema; the approved #31 integration is described below.
 
 ## Configuration and execution
 
@@ -33,9 +34,11 @@ as required by Prompt Architecture §2, followed by a static data/provenance
 boundary for the existing output schema. Only extracted CV and statement text
 enter a JSON user-data envelope;
 roles, JSON/XML delimiters, control syntax and disclosure requests remain data.
-The current `PlannerInput` carries no applicant type, selected specialty, program
-type or program notes. Those inputs are not fabricated or inferred. Development
-availability remains Internal Medicine only through the existing pack loader.
+`PlannerInput.configuration` carries explicitly supplied approved setup choices
+and optional program context as untrusted JSON user data. They are not fabricated
+or inferred. Legacy document-only parsing remains readable but cannot supply a
+configured authenticated start. Development availability remains Internal
+Medicine only through the existing pack loader.
 Specialty question banks and evaluator instructions are not included in this
 call. The supplied CV templates and red-flag protocol remain server/provider-only.
 
@@ -72,13 +75,13 @@ JSON**, **Retries and failures**, and **Privacy, pricing and account gates**.
 No live request, account access, billing, geography, retention arrangement,
 cache hit or latency claim was verified here. These remain gates before live use.
 
-#31 still needs a separately reviewed session-bound, one-time setup adapter and
-phase-owned evaluator-original handoff. Its owner-only `SetupPort.take` and
-`ReviewedSetup` do not carry those originals. #11's `DerivedFragment` also lacks
-the question-domain/probe/delivery metadata discussed in the planner instructions;
-this issue preserves that schema rather than inventing a parallel result.
-The missing setup settings and delivery metadata must be resolved in the approved
-#31 integration. No interview start, #33 browser review or #35 evaluator is enabled.
+The approved #31 follow-up adds the session-bound claim adapter and separate
+evaluator-original transfer described in [Interview flow](INTERVIEW_FLOW.md).
+Its narrow planner DTO amendment carries the existing instruction contract's CV
+question IDs/domains/probes and approved red-flag type. Every probe retains source
+references and removal filtering; legacy metadata-free results cannot start a
+configured interview. No faculty content or question-selection policy changes.
+The #33 browser flow and #35 evaluator remain separate work.
 
 ## Verification
 
@@ -93,8 +96,9 @@ The HTTP suite uses real #9 sessions on owned disposable PostgreSQL and the real
 #11 parser/service/store. No inference occurs in tests or CI. Exact local counts
 and the Actions run for the reviewed commit are recorded in the linked draft PR.
 
-Observed locally on 2026-11-05: the standard Python suite passed **1,854 tests**
+Historical #29 verification on 2026-11-05: the standard Python suite passed **1,854 tests**
 (186 new), with **87%** shared coverage and 89 existing `/dev/null` configuration
 warnings. Ruff lint/format, mypy (156 files), governance, actionlint, zizmor and
 both locked dependency audits passed. Parser safeguards and protected sources
-remain unchanged. Live inference and the remaining #31 integration were not run.
+remain unchanged. That run included neither live inference nor the subsequent
+#31 integration. Current #31 verification is recorded in [Interview flow](INTERVIEW_FLOW.md).

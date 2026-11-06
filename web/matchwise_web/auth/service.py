@@ -169,9 +169,14 @@ class AuthService:
 
     async def authenticate(self, request: Request) -> Principal | None:
         unavailable = False
+        digest: str | None = None
         try:
             require_same_origin(request)
-            principal = await run_in_threadpool(self.current, read_cookie(request, SESSION_COOKIE))
+            cookie = read_cookie(request, SESSION_COOKIE)
+            principal = await run_in_threadpool(self.current, cookie)
+            if principal is not None:
+                digest = self.codec().session_digest(cookie)
+            cookie = None
         except AuthError as error:
             unavailable = error.code == "unavailable"
             principal = None
@@ -181,7 +186,27 @@ class AuthService:
             except InterviewError as error:
                 error.__cause__ = error.__context__ = None
                 raise
-        return Principal(str(principal.user_id)) if principal is not None else None
+        return (
+            Principal(str(principal.user_id), digest)
+            if principal is not None and digest is not None
+            else None
+        )
+
+    async def session_valid(self, owner_id: str, session_key: str) -> bool:
+        """Revalidate the already-verified ticket owner's opaque session digest."""
+        unavailable = False
+        try:
+            principal = await run_in_threadpool(self.store.authenticate, session_key)
+            return bool(
+                principal is not None
+                and str(principal.user_id) == owner_id
+                and self.policy.is_invited_hash(principal.email_hash)
+            )
+        except AuthError:
+            unavailable = True
+        if unavailable:
+            raise InterviewError("unavailable") from None
+        return False
 
     async def require_admin(self, request: Request) -> Principal:
         require_same_origin(request)

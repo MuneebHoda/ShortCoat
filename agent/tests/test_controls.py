@@ -16,6 +16,7 @@ from matchwise_agent.prompts import ConversationTurn, StudentContext
 from matchwise_agent.state import EndReason
 from matchwise_core.interview_contracts import (
     ControlRequest,
+    EvaluatorInputs,
     InterviewError,
     InterviewStatus,
     TypedInput,
@@ -95,7 +96,11 @@ class Harness:
 
 
 def make_runtime(
-    tmp_path: Path, consumer: Consumer | None = None, *, provider_recovery: bool = False
+    tmp_path: Path,
+    consumer: Consumer | None = None,
+    *,
+    provider_recovery: bool = False,
+    evaluator_inputs: EvaluatorInputs | None = None,
 ) -> Harness:
     bundle = make_instructions(tmp_path)
     selection, _ = make_plan(bundle)
@@ -119,6 +124,7 @@ def make_runtime(
         lifecycle=lifecycle,
         clock=clock,
         report_consumer=consumer,
+        evaluator_inputs=evaluator_inputs,
     )
     return Harness(runtime, clock, model, speech, transport, lifecycle)
 

@@ -8,6 +8,7 @@ from uuid import UUID
 import httpx2
 from matchwise_core.interview_contracts import (
     CONTEXT_MAX_BYTES,
+    PRIVATE_HANDOFF_MAX_BYTES,
     ContextEnvelope,
     ContextRequest,
     EndReason,
@@ -65,9 +66,13 @@ class AgentWebClient:
             follow_redirects=False,
             transport=transport,
         )
+        self._close_task: asyncio.Task[None] | None = None
 
     async def _post(self, path: str, body: WireModel, *, attempts: int) -> bytes:
         cancelled = False
+        result = bytearray()
+        chunk = b""
+        response: httpx2.Response | None = None
         for _ in range(attempts):
             try:
                 async with asyncio.timeout(10):
@@ -81,11 +86,15 @@ class AgentWebClient:
                             if response.status_code < 500:
                                 break
                             continue
-                        result = bytearray()
                         async for chunk in response.aiter_bytes():
-                            result.extend(chunk)
-                            if len(result) > CONTEXT_MAX_BYTES:
+                            limit = (
+                                PRIVATE_HANDOFF_MAX_BYTES
+                                if path == "/internal/interview-context"
+                                else CONTEXT_MAX_BYTES
+                            )
+                            if len(chunk) > limit - len(result):
                                 raise WebClientError("invalid_response")
+                            result.extend(chunk)
                         if path != "/internal/interview-context":
                             _Acknowledgement.from_json(bytes(result))
                         return bytes(result)
@@ -94,15 +103,21 @@ class AgentWebClient:
                 break
             except Exception:
                 pass
+            finally:
+                result.clear()
+                chunk = b""
+                response = None
         if cancelled:
             raise asyncio.CancelledError("interview_web: request_cancelled")
         raise WebClientError("request_failed")
 
     async def consume(self, request: ContextRequest) -> ContextEnvelope:
         cancelled = False
+        raw = b""
+        result: ContextEnvelope | None = None
         try:
             raw = await self._post("/internal/interview-context", request, attempts=1)
-            result = ContextEnvelope.from_json(raw, max_bytes=CONTEXT_MAX_BYTES)
+            result = ContextEnvelope.from_json(raw, max_bytes=PRIVATE_HANDOFF_MAX_BYTES)
             if (
                 result.interview_id != request.interview_id
                 or result.job_id != request.job_id
@@ -115,9 +130,12 @@ class AgentWebClient:
             pass
         else:
             return result
+        finally:
+            raw = b""
+            result = None
         # A lost response is indistinguishable from a consumed context. Never retry it.
-        try:
-            await self.end(
+        notify = asyncio.create_task(
+            self.end(
                 request.interview_id,
                 EndRequest(
                     schema_version=1,
@@ -126,8 +144,19 @@ class AgentWebClient:
                     error_code="context_lost",
                 ),
             )
-        except Exception:
+        )
+        while not notify.done():
+            try:
+                await asyncio.shield(notify)
+            except asyncio.CancelledError:
+                cancelled = True
+            except Exception:
+                break
+        try:
+            notify.result()
+        except (Exception, asyncio.CancelledError):
             pass
+        del notify
         if cancelled:
             raise asyncio.CancelledError("interview_web: context_cancelled")
         raise WebClientError("context_lost")
@@ -145,10 +174,24 @@ class AgentWebClient:
         await self._post("/internal/events", value, attempts=3)
 
     async def aclose(self) -> None:
-        try:
-            await asyncio.wait_for(self._client.aclose(), 10)
-        except Exception:
-            pass
+        if self._close_task is None:
+
+            async def close() -> None:
+                try:
+                    async with asyncio.timeout(10):
+                        await self._client.aclose()
+                except Exception:
+                    pass
+
+            self._close_task = asyncio.create_task(close())
+        cancelled = False
+        while not self._close_task.done():
+            try:
+                await asyncio.shield(self._close_task)
+            except asyncio.CancelledError:
+                cancelled = True
+        if cancelled:
+            raise asyncio.CancelledError("interview_web: close_cancelled")
 
 
 class BoundLifecycleClient:

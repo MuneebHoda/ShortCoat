@@ -8,7 +8,7 @@ from contextlib import AsyncExitStack
 from livekit.agents import AutoSubscribe, JobContext
 from livekit.agents.voice.events import CloseEvent, ErrorEvent
 from matchwise_core.instructions import InstructionSets
-from matchwise_core.interview_contracts import ContextDispatch, ContextRequest
+from matchwise_core.interview_contracts import ContextDispatch, ContextEnvelope, ContextRequest
 
 from .config import AgentSettings
 from .controls import InterviewRuntime
@@ -36,7 +36,7 @@ async def run_bound_session(
     instructions: InstructionSets,
     client: AgentWebClient,
 ) -> None:
-    """Injection-only development integration; missing production dependencies stay closed."""
+    """Authenticated development integration; production activation stays separate."""
     require_development_audio(settings)
     resources = AsyncExitStack()
     runtime: InterviewRuntime | None = None
@@ -45,6 +45,7 @@ async def run_bound_session(
     closed = asyncio.Event()
     failure: AudioRuntimeError | None = None
     cancelled = False
+    context: ContextEnvelope | None = None
     with sdk_environment(settings), sdk_log_guard():
         try:
             ctx.init_recording(
@@ -57,7 +58,7 @@ async def run_bound_session(
                 ContextRequest(
                     interview_id=dispatch.interview_id,
                     ticket=dispatch.ticket,
-                    schema_version=1,
+                    schema_version=2,
                     job_id=ctx.job.id,
                     instruction_version=instructions.instruction_version,
                 )
@@ -105,7 +106,7 @@ async def run_bound_session(
                 lifecycle=lifecycle,
             )
             # Remove the handoff copy; the coordinator owns its approved live projection.
-            del context
+            context = None
             ctx.add_shutdown_callback(runtime.aclose)
             await asyncio.wait_for(
                 ctx.wait_for_participant(identity=runtime.student_identity),
@@ -124,6 +125,7 @@ async def run_bound_session(
                 except Exception:
                     pass
         finally:
+            context = None
 
             async def close_owned() -> None:
                 nonlocal failure
@@ -150,11 +152,13 @@ async def run_bound_session(
                         failure = AudioRuntimeError("cleanup_failed")
 
             cleanup = asyncio.create_task(close_owned())
-            try:
-                await asyncio.shield(cleanup)
-            except asyncio.CancelledError:
-                cancelled = True
-                await asyncio.shield(cleanup)
+            while not cleanup.done():
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    cancelled = True
+            cleanup.result()
+            del cleanup
     if cancelled:
         raise asyncio.CancelledError("Bound interview session cancelled.")
     if failure is not None:

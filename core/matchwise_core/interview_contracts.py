@@ -16,10 +16,14 @@ from pydantic.alias_generators import to_camel
 from .selection import InterviewStyle, NaturalItem, SelectionResult
 
 SCHEMA_VERSION = 1
+PRIVATE_CONTEXT_SCHEMA_VERSION = 2
 CONTROL_MAX_BYTES = 2048
 STATUS_MAX_BYTES = 4096
 TYPED_MAX_BYTES = 16000
 CONTEXT_MAX_BYTES = 262144
+# Two existing 512-KiB extracted texts, worst-case JSON escaping, live envelope and framing.
+EVALUATOR_TEXT_MAX_BYTES = 524288
+PRIVATE_HANDOFF_MAX_BYTES = CONTEXT_MAX_BYTES + 12 * EVALUATOR_TEXT_MAX_BYTES + 65536
 SETUP_TTL_SECONDS = 1800
 TICKET_TTL_SECONDS = 600
 
@@ -113,6 +117,7 @@ class WireModel(BaseModel):
         except Exception:
             failed = True
         if failed:
+            raw = b""
             raise ContractError()
         return result
 
@@ -267,7 +272,7 @@ class ContextDispatch(WireModel):
 
 
 class ContextRequest(ContextDispatch):
-    schema_version: Literal[1]
+    schema_version: Literal[2]
     job_id: Identifier
     instruction_version: InstructionVersion
 
@@ -292,8 +297,32 @@ class LiveContext(WireModel):
         return self
 
 
+class EvaluatorInputs(WireModel):
+    """Original document text for the evaluator only; never live prompt content."""
+
+    cv_text: Annotated[str, Field(max_length=EVALUATOR_TEXT_MAX_BYTES)] | None = Field(
+        default=None, repr=False
+    )
+    personal_statement_text: Annotated[str, Field(max_length=EVALUATOR_TEXT_MAX_BYTES)] | None = (
+        Field(default=None, repr=False)
+    )
+
+    @field_validator("cv_text", "personal_statement_text")
+    @classmethod
+    def bounded_original(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode("utf-8")) > EVALUATOR_TEXT_MAX_BYTES:
+            raise ValueError("invalid_original")
+        return value
+
+    def __repr__(self) -> str:
+        return "EvaluatorInputs(<private>)"
+
+    def __str__(self) -> str:
+        return repr(self)
+
+
 class ContextEnvelope(WireModel):
-    schema_version: Literal[1]
+    schema_version: Literal[2]
     instruction_version: InstructionVersion
     interview_id: UUID4
     job_id: Identifier
@@ -307,6 +336,8 @@ class ContextEnvelope(WireModel):
         default=(), repr=False
     )
     red_flag_id: Annotated[str, Field(max_length=64)] | None = Field(default=None, repr=False)
+    red_flag_wording: PrivateText | None = Field(default=None, repr=False)
+    evaluator_inputs: EvaluatorInputs | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")
     def binding(self) -> Self:
@@ -316,6 +347,14 @@ class ContextEnvelope(WireModel):
             or self.agent_identity != f"agent-{self.interview_id}"
         ):
             raise ValueError("invalid_binding")
+        # Original documents have their own bound; they cannot enlarge the live projection.
+        if (
+            len(self.model_dump_json(by_alias=True, exclude={"evaluator_inputs"}).encode())
+            > CONTEXT_MAX_BYTES
+        ):
+            raise ValueError("invalid_live_size")
+        if self.red_flag_wording is not None and self.red_flag_id is None:
+            raise ValueError("invalid_red_flag")
         return self
 
 

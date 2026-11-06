@@ -105,7 +105,7 @@ def context(tmp_path: Path, interview_id: UUID) -> ContextEnvelope:
     bundle = make_instructions(tmp_path)
     selection, _ = make_plan(bundle)
     return ContextEnvelope(
-        schema_version=1,
+        schema_version=2,
         instruction_version=bundle.instruction_version,
         interview_id=interview_id,
         job_id="job-synthetic",

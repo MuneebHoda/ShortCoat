@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
+from matchwise_core.schemas.cv import SetupConfiguration
 from python_multipart import MultipartParser
 from starlette.requests import Request
 
@@ -33,7 +34,7 @@ _PARAMETER = re.compile(
     rb"\s*;\s*(" + _TOKEN + rb')\s*=\s*("(?:[^"\\\r\n]|\\["\\])*"|' + _TOKEN + rb")"
 )
 _BOUNDARY = re.compile(rb"[A-Za-z0-9'()+_,./:=?-]{1,70}")
-_FIELD_NAMES = {b"cv", b"personalStatement", b"personalStatementText"}
+_FIELD_NAMES = {b"cv", b"personalStatement", b"personalStatementText", b"configuration"}
 _READ_PIECE_BYTES = 65536
 
 
@@ -48,6 +49,11 @@ class IngestedDocuments:
     cv: UploadedDocument | None = None
     personal_statement: UploadedDocument | None = None
     personal_statement_text: str | None = None
+    configuration: SetupConfiguration | None = None
+
+
+def _configuration(data: bytes | bytearray | dict[str, object]) -> SetupConfiguration:
+    return SetupConfiguration.parse(bytes(data) if isinstance(data, bytearray) else data)
 
 
 def _parameters(value: bytes) -> tuple[bytes, dict[bytes, bytes]]:
@@ -138,7 +144,7 @@ class _Multipart:
         self.field_name: bytes | None = None
         self.format: DocumentFormat | None = None
         self.body = bytearray()
-        self.values: dict[bytes, UploadedDocument | str] = {}
+        self.values: dict[bytes, UploadedDocument | str | SetupConfiguration] = {}
         self.data_size = 0
         self.received_size = 0
         self.tail = b""
@@ -205,13 +211,16 @@ class _Multipart:
         name = parameters.get(b"name")
         if name not in _FIELD_NAMES or name in self.values:
             fail_cv("invalid_request")
-        if name == b"personalStatementText":
-            if b"filename" in parameters or b"personalStatement" in self.values:
+        if name in {b"personalStatementText", b"configuration"}:
+            if b"filename" in parameters or (
+                name == b"personalStatementText" and b"personalStatement" in self.values
+            ):
                 fail_cv("invalid_request")
             content_type = self.headers.get(b"content-type")
             if content_type is not None:
                 media_type, options = _parameters(content_type)
-                if media_type != b"text/plain" or options not in ({}, {b"charset": b"utf-8"}):
+                expected = b"application/json" if name == b"configuration" else b"text/plain"
+                if media_type != expected or options not in ({}, {b"charset": b"utf-8"}):
                     fail_cv("unsupported_format")
         else:
             if name == b"personalStatement" and b"personalStatementText" in self.values:
@@ -235,7 +244,11 @@ class _Multipart:
         if self.field_name is None:
             fail_cv("invalid_request")
         if self.format is None:
-            value: UploadedDocument | str = _text(self.body)
+            value: UploadedDocument | str | SetupConfiguration = (
+                _configuration(self.body)
+                if self.field_name == b"configuration"
+                else _text(self.body)
+            )
         else:
             _signature(self.body, self.format)
             value = UploadedDocument(bytes(self.body), self.format)
@@ -276,10 +289,12 @@ class _Multipart:
         cv = self.values.get(b"cv")
         statement = self.values.get(b"personalStatement")
         text = self.values.get(b"personalStatementText")
+        configuration = self.values.get(b"configuration")
         assert cv is None or isinstance(cv, UploadedDocument)
         assert statement is None or isinstance(statement, UploadedDocument)
         assert text is None or isinstance(text, str)
-        return IngestedDocuments(cv, statement, text)
+        assert configuration is None or isinstance(configuration, SetupConfiguration)
+        return IngestedDocuments(cv, statement, text, configuration)
 
     def clear(self) -> None:
         self.body.clear()
@@ -336,7 +351,7 @@ async def _receive(request: Request, write: Callable[[bytes], None], maximum: in
 
 
 def _json(data: bytearray) -> IngestedDocuments:
-    # Only one scalar text field is supported; reject structural expansion before decoding.
+    # One text field and one bounded setup object; reject expansion before decoding.
     quoted = escaped = False
     depth = colons = framing = 0
     for character in data:
@@ -353,17 +368,15 @@ def _json(data: bytearray) -> IngestedDocuments:
                 fail_cv("resource_limit")
             if character == 34:
                 quoted = True
-            elif character == 123:
+            elif character in (123, 91):
                 depth += 1
-                if depth > 1:
+                if depth > 3:
                     fail_cv("invalid_request")
-            elif character == 125:
+            elif character in (125, 93):
                 depth -= 1
-            elif character in (91, 93):
-                fail_cv("invalid_request")
             elif character == 58:
                 colons += 1
-                if colons > 1:
+                if colons > 16:
                     fail_cv("invalid_request")
 
     def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -375,14 +388,16 @@ def _json(data: bytearray) -> IngestedDocuments:
         return result
 
     value = json.loads(data, object_pairs_hook=unique)
-    if not isinstance(value, dict) or value.keys() - {"personalStatementText"}:
+    if not isinstance(value, dict) or value.keys() - {"personalStatementText", "configuration"}:
         fail_cv("invalid_request")
-    if not value:
-        return IngestedDocuments()
-    text = value["personalStatementText"]
-    if type(text) is not str:
+    text = value.get("personalStatementText")
+    if "personalStatementText" in value and type(text) is not str:
         fail_cv("invalid_request")
-    return IngestedDocuments(personal_statement_text=_text(text.encode("utf-8")))
+    configuration = _configuration(value["configuration"]) if "configuration" in value else None
+    return IngestedDocuments(
+        personal_statement_text=_text(text.encode("utf-8")) if isinstance(text, str) else None,
+        configuration=configuration,
+    )
 
 
 async def read_documents(request: Request) -> IngestedDocuments:

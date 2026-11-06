@@ -3,8 +3,8 @@
 Issue #11 provides the ingestion and ownership boundary. The default-off
 [setup planner gateway](SETUP_PLANNER.md) implements #29 behind its existing
 `Planner` protocol, including source validation, identifier-aware redaction and
-bounded repair. Production has no synthetic planner fallback. #31 owns remaining
-interview handoff and #33 owns the browser flow. No OCR, database content column
+bounded repair. Production has no synthetic planner fallback. #31 composes its
+private interview handoff and #33 owns the browser flow. No OCR, database content column
 or durable recovery is introduced. Existing specifications and confidential
 instruction packs remain unchanged.
 
@@ -111,8 +111,9 @@ gaps/transitions and talking points. Models are frozen, strict, camelCase and ha
 private representations. Untrusted callers use the sanitized `.parse()` boundary,
 which revalidates constructed models and rejects unknown fields/identifiers.
 
-`PlannerInput` carries raw text as **data only**. It has no system/tool/control,
-configuration, path or destination fields. `PlannerOutput` requires the profile,
+`PlannerInput` carries raw text and optional validated setup choices as **data
+only**. It has no system/tool/control, provider/model, path or destination fields.
+`PlannerOutput` requires the profile,
 source references for live fragments and dependencies for derived talking points.
 Unknown references, missing provenance and cycles fail. Each setup has an immutable
 original fact registry: source IDs plus stable IDs for scalar research/skill/interest
@@ -155,11 +156,12 @@ Cleanup drops owned references, including failed-request traceback locals; it do
 not promise physical zeroization of Python-managed or operating-system memory.
 
 This process-local design has no recovery after restart and needs the separately
-reviewed routing/scaling composition in OD-11. No #31 adapter is activated: its
-current `SetupPort.take(setup_id, owner_id)` is owner-only, and `ReviewedSetup` excludes
-evaluator originals. #29/#35 must coordinate a session-bound, single-use evaluator
-handoff within #31's existing 600-second ticket bound rather than putting originals
-into `LiveContext` or inventing replay storage. End-to-end start remains unavailable.
+reviewed routing/scaling composition in OD-11. The approved #31 adapter reuses the
+verified request/session and one-time claim, transfers into its existing bounded
+ticket, and closes the setup lease in the same task. Evaluator originals have a
+separate private field; they never enter `LiveContext`. Destructive consumption,
+no replay and the existing 600-second ticket bound remain. See
+[Interview flow](INTERVIEW_FLOW.md) for configuration and release limits.
 
 ## Verification
 

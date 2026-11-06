@@ -327,7 +327,10 @@ def test_bound_cleanup_reaches_providers_and_client_after_runtime_close_failure(
         )
         await entered.wait()
         if failure == "caller_cancel":
-            pending.cancel()
+            for _ in range(3):
+                pending.cancel()
+                await asyncio.sleep(0)
+                assert not pending.done()
             release.set()
             with pytest.raises(asyncio.CancelledError) as cancelled:
                 await pending
