@@ -27,7 +27,19 @@ configuration is included here.
 The pages are a preview. Sign-in, uploads, device access, interviews, reports and
 admin operations require their separately approved implementations. Internal
 Medicine is the only available development specialty; General Surgery remains
-unavailable.
+unavailable for runtime interviews.
+
+Issue #7 adds the isolated synthetic form at `/setup`: specialty, interview
+styles, 15/30-minute duration and optional confidence. The owner approved both
+Internal Medicine and General Surgery as selectable **preview choices** here;
+this does not change `/api/config` or runtime availability. All three styles
+start selected; confidence starts unanswered. Preview submission validates local
+choices without calling an API, starting an interview or persisting anything.
+Leaving the route clears the form. The existing CV-review preview link is
+independent navigation and transfers no choices.
+
+See the [setup design foundation](design-system/shortcoat/MASTER.md) for the
+UI/UX Pro Max workflow, tokens, motion, accessibility and desktop/mobile images.
 
 The [media adapter](MEDIA.md) provides microphone publication and local-camera
 isolation for issue #43 to consume. The preview pages do not invoke it. Run

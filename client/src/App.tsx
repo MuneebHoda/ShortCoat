@@ -18,6 +18,7 @@ import {
   type InterviewController,
 } from "./interview/controller";
 import { DeviceCheckView, InterviewView } from "./interview/views";
+import { SetupForm } from "./setup/SetupForm";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -273,102 +274,7 @@ function ApplicationShell({
           <Route
             path="/setup"
             element={
-              <section className="content-page setup-page">
-                <p className="eyebrow">Make it your own</p>
-                <PageHeading>A little space to prepare.</PageHeading>
-                <p className="page-intro">
-                  Explore the planned practice options. This preview does not
-                  save selections or start an interview.
-                </p>
-                <section
-                  className="setup-section"
-                  aria-labelledby="specialties-heading"
-                >
-                  <div className="section-heading">
-                    <span>01</span>
-                    <div>
-                      <h2 id="specialties-heading">Your specialty</h2>
-                      <p>
-                        Internal Medicine is the first specialty in this
-                        preview.
-                      </p>
-                    </div>
-                  </div>
-                  <ul className="specialty-list">
-                    {config.specialties.map((specialty) => (
-                      <li
-                        key={specialty.id}
-                        className={
-                          specialty.status === "active"
-                            ? "specialty specialty-active"
-                            : "specialty"
-                        }
-                      >
-                        <span>{specialty.name}</span>
-                        <span
-                          className={
-                            specialty.status === "active"
-                              ? "availability available"
-                              : "availability"
-                          }
-                        >
-                          {specialty.status === "active"
-                            ? "Available"
-                            : "Coming soon"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                <div className="setup-details">
-                  <section
-                    className="setup-section"
-                    aria-labelledby="styles-heading"
-                  >
-                    <div className="section-heading">
-                      <span>02</span>
-                      <div>
-                        <h2 id="styles-heading">Interview style</h2>
-                        <p>A different way to find your footing.</p>
-                      </div>
-                    </div>
-                    <ul className="option-list">
-                      {config.styles.map((style) => (
-                        <li key={style.id}>{style.name}</li>
-                      ))}
-                    </ul>
-                  </section>
-                  <section
-                    className="setup-section"
-                    aria-labelledby="length-heading"
-                  >
-                    <div className="section-heading">
-                      <span>03</span>
-                      <div>
-                        <h2 id="length-heading">Time to practice</h2>
-                        <p>A moment that fits your day.</p>
-                      </div>
-                    </div>
-                    <ul className="option-list">
-                      {config.targetMinutesOptions.map((minutes) => (
-                        <li key={minutes}>{minutes} minutes</li>
-                      ))}
-                    </ul>
-                  </section>
-                </div>
-                <div className="notice">
-                  <span className="notice-mark" aria-hidden="true">
-                    i
-                  </span>
-                  <p>
-                    Preview only. Setup and interview controls are being
-                    prepared.
-                  </p>
-                </div>
-                <Link className="button" to={destination("/setup/cv-review")}>
-                  Preview CV review <span aria-hidden="true">→</span>
-                </Link>
-              </section>
+              <SetupForm previewHref={destination("/setup/cv-review")} />
             }
           />
           <Route
