@@ -1,11 +1,12 @@
 # Memory-only applicant documents
 
-Issue #11 provides an ingestion and ownership boundary, not the real setup planner
-or review UI. Production has no synthetic planner fallback. #29 owns planning,
-semantic redaction, prompt composition and the eventual interview handoff; #33 owns
-the browser flow. No live model, OCR, database content column or durable recovery
-is introduced. Existing specifications and confidential instruction packs remain
-unchanged.
+Issue #11 provides the ingestion and ownership boundary. The default-off
+[setup planner gateway](SETUP_PLANNER.md) implements #29 behind its existing
+`Planner` protocol, including source validation, identifier-aware redaction and
+bounded repair. Production has no synthetic planner fallback. #31 owns remaining
+interview handoff and #33 owns the browser flow. No OCR, database content column
+or durable recovery is introduced. Existing specifications and confidential
+instruction packs remain unchanged.
 
 ## HTTP input and no spooling
 
@@ -129,9 +130,10 @@ personal URL, government-ID and birth-date forms. A planner with a profile must
 explicitly supply its excluded-identifier inventory; known applicant names from
 that inventory are rejected wherever they recur in profile/live fragments.
 Structural validation cannot discover every arbitrary name hidden inside prose or
-prove that the future planner supplied complete provenance. #29 must implement and
-test semantic redaction and faithful source attribution. No such guarantee is
-claimed for an absent production planner, and no real planner is activated here.
+prove complete semantic provenance. #29 adds recognized-name redaction and
+conservative extractive source validation before these existing schemas, with
+synthetic regression tests. It remains explicitly disabled by default; universal
+identifier recognition or truth verification is not claimed.
 
 ## Memory ownership and handoff
 
