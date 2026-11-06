@@ -1,0 +1,172 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { SetupForm } from "./SetupForm";
+
+function mount() {
+  return render(
+    <MemoryRouter>
+      <SetupForm />
+    </MemoryRouter>,
+  );
+}
+
+function radio(name: string | RegExp) {
+  return screen.getByRole<HTMLInputElement>("radio", { name });
+}
+
+function style(name: RegExp) {
+  return screen.getByRole<HTMLInputElement>("checkbox", { name });
+}
+
+const styles = [/^Traditional/, /^Behavioral/, /^Situational\/Ethics/];
+
+describe("synthetic interview setup", () => {
+  it("starts with all approved styles, an unanswered confidence question and local UI defaults", () => {
+    mount();
+    expect(radio(/^Internal Medicine/).checked).toBe(true);
+    expect(radio(/^General Surgery/).checked).toBe(false);
+    expect(radio("15 minutes").checked).toBe(true);
+    expect(radio("30 minutes").checked).toBe(false);
+    for (const name of styles) expect(style(name).checked).toBe(true);
+    const confidence = screen.getByRole("group", {
+      name: /How confident do you feel/,
+    });
+    const choices = within(confidence).getAllByRole<HTMLInputElement>("radio");
+    expect(choices).toHaveLength(5);
+    expect(choices.every((choice) => !choice.checked)).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("selects General Surgery and 30 minutes without starting an interview", () => {
+    mount();
+    fireEvent.click(radio(/^General Surgery/));
+    fireEvent.click(radio("30 minutes"));
+    expect(radio(/^General Surgery/).checked).toBe(true);
+    expect(radio(/^Internal Medicine/).checked).toBe(false);
+    expect(radio("30 minutes").checked).toBe(true);
+    expect(radio("15 minutes").checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Your setup preview is ready.",
+    );
+    expect(
+      screen.queryByRole("button", { name: /start interview/i }),
+    ).toBeNull();
+  });
+
+  it.each([
+    "Family Medicine",
+    "Pediatrics",
+    "Pediatric Neurology (Child Neurology)",
+    "Psychiatry",
+    "Physical Medicine and Rehabilitation (PM&R)",
+  ])("shows %s as unavailable and cannot select it", (name) => {
+    mount();
+    const unavailable = screen.getByRole<HTMLInputElement>("radio", {
+      name: (accessibleName) => accessibleName.startsWith(name),
+    });
+    expect(unavailable.disabled).toBe(true);
+    const label = unavailable.closest("label");
+    expect(label?.textContent).toContain("Coming soon");
+    fireEvent.click(label!);
+    expect(unavailable.checked).toBe(false);
+    expect(radio(/^Internal Medicine/).checked).toBe(true);
+  });
+
+  it("requires at least one style and connects readable validation to the controls", () => {
+    mount();
+    for (const name of styles) fireEvent.click(style(name));
+    fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+    const error = screen.getByRole("alert");
+    expect(error.textContent).toMatch(/at least one/i);
+    expect(document.activeElement).toBe(style(styles[0]));
+    expect(
+      style(styles[0]).getAttribute("aria-describedby")?.split(" "),
+    ).toContain(error.id);
+    expect(screen.queryByText("Your setup preview is ready.")).toBeNull();
+    fireEvent.click(style(styles[1]));
+    expect(style(styles[1]).checked).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Your setup preview is ready.",
+    );
+  });
+
+  it.each([1, 2, 3, 4, 5])(
+    "allows confidence %s and lets the student leave it unanswered again",
+    (value) => {
+      mount();
+      const confidence = screen.getByRole("group", {
+        name: /How confident do you feel/,
+      });
+      const choice = within(confidence).getByRole<HTMLInputElement>("radio", {
+        name: String(value),
+      });
+      fireEvent.click(choice);
+      expect(choice.checked).toBe(true);
+      expect(
+        within(confidence)
+          .getAllByRole<HTMLInputElement>("radio")
+          .filter((item) => item.checked),
+      ).toEqual([choice]);
+      fireEvent.click(screen.getByRole("button", { name: "Leave unanswered" }));
+      expect(
+        within(confidence)
+          .getAllByRole<HTMLInputElement>("radio")
+          .every((item) => !item.checked),
+      ).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("status").textContent).toContain(
+        "Your setup preview is ready.",
+      );
+    },
+  );
+
+  it("discards choices on unmount rather than restoring persisted configuration", () => {
+    const first = mount();
+    fireEvent.click(radio(/^General Surgery/));
+    fireEvent.click(radio("30 minutes"));
+    fireEvent.click(style(styles[0]));
+    const confidence = screen.getByRole("group", {
+      name: /How confident do you feel/,
+    });
+    fireEvent.click(within(confidence).getByRole("radio", { name: /^5\b/ }));
+    first.unmount();
+    mount();
+    expect(radio(/^Internal Medicine/).checked).toBe(true);
+    expect(radio("15 minutes").checked).toBe(true);
+    expect(style(styles[0]).checked).toBe(true);
+    expect(
+      within(screen.getByRole("group", { name: /How confident do you feel/ }))
+        .getAllByRole<HTMLInputElement>("radio")
+        .every((choice) => !choice.checked),
+    ).toBe(true);
+  });
+
+  it("keeps changes and submission out of network, browser storage and logs", () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const storage = vi.spyOn(Storage.prototype, "setItem");
+    const log = vi.spyOn(console, "log");
+    try {
+      mount();
+      fireEvent.click(radio(/^General Surgery/));
+      fireEvent.click(radio("30 minutes"));
+      fireEvent.click(style(styles[0]));
+      fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+      expect(screen.getByRole("status").textContent).toContain(
+        "Your setup preview is ready.",
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(storage).not.toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+      storage.mockRestore();
+      log.mockRestore();
+    }
+  });
+});

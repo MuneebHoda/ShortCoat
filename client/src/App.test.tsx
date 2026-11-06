@@ -4,7 +4,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
@@ -54,7 +53,7 @@ const routes = [
   ["/", "Your next interview starts with practice."],
   ["/sign-in", "A place to begin."],
   ["/privacy", "Your preparation is personal."],
-  ["/setup", "A little space to prepare."],
+  ["/setup", "Make practice your own."],
   ["/setup/cv-review", "Your experience, in your words."],
   ["/setup/device-check", "Settle in. Find your voice."],
   ["/interview", "A space for the conversation."],
@@ -203,6 +202,13 @@ describe("application routes", () => {
             name: "My captions",
           }).checked,
         ).toBe(false);
+      } else if (path === "/setup") {
+        expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+        expect(
+          screen.getByRole<HTMLInputElement>("radio", {
+            name: /^Internal Medicine/,
+          }).checked,
+        ).toBe(true);
       } else expect(document.querySelector("input")).toBeNull();
       expect(document.querySelector("video, audio, iframe")).toBeNull();
     },
@@ -216,17 +222,56 @@ describe("application routes", () => {
     expect(screen.queryByText("Development preview")).toBeNull();
   });
 
-  it("projects approved specialty availability and metadata without selection controls", async () => {
+  it("isolates synthetic setup choices from runtime specialty availability", async () => {
     mount("/setup");
-    await screen.findByRole("heading", { name: "Your specialty" });
-    const medicine = screen.getByText("Internal Medicine").closest("li")!;
-    const surgery = screen.getByText("General Surgery").closest("li")!;
-    expect(within(medicine).getByText("Available")).toBeTruthy();
-    expect(within(surgery).getByText("Coming soon")).toBeTruthy();
-    expect(screen.getByText("Traditional")).toBeTruthy();
-    expect(screen.getByText("15 minutes")).toBeTruthy();
-    expect(screen.getByText("30 minutes")).toBeTruthy();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    const surgery = await screen.findByRole<HTMLInputElement>("radio", {
+      name: /^General Surgery/,
+    });
+    expect(surgery.disabled).toBe(false);
+    fireEvent.click(surgery);
+    expect(surgery.checked).toBe(true);
+    expect(config.specialties[1].status).toBe("coming_soon");
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /^Behavioral/ })
+        .checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: /^Situational\/Ethics/,
+      }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "30 minutes" })
+        .disabled,
+    ).toBe(false);
+    expect(screen.getAllByText(/synthetic/i).length).toBeGreaterThan(0);
+  });
+
+  it("previews setup locally without refetching configuration or starting an interview", async () => {
+    const load = vi.fn().mockResolvedValue(config);
+    const start = vi.fn().mockResolvedValue(startResponse);
+    const controller = createInterviewController({ startClient: { start } });
+    render(
+      <MemoryRouter initialEntries={["/setup"]}>
+        <App
+          configClient={{ kind: "http", load }}
+          interviewController={controller}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /^General Surgery/ }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
+    expect(screen.getByRole("status").textContent).toContain(
+      "Your setup preview is ready.",
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Make practice your own.",
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("navigates through the preview journey and updates focus, title and current page", async () => {
@@ -236,7 +281,7 @@ describe("application routes", () => {
       await screen.findByRole("link", { name: /Explore the practice journey/ }),
     );
     const setup = await screen.findByRole("heading", {
-      name: "A little space to prepare.",
+      name: "Make practice your own.",
     });
     expect(document.activeElement).toBe(setup);
     expect(document.title).toBe("Practice setup · Matchwise");
@@ -283,7 +328,7 @@ describe("application routes", () => {
     fireEvent.click(
       screen.getByRole("link", { name: /Explore the practice journey/ }),
     );
-    await screen.findByRole("heading", { name: "A little space to prepare." });
+    await screen.findByRole("heading", { name: "Make practice your own." });
     expect(
       screen
         .getByRole("link", { name: /Preview CV review/ })
