@@ -180,7 +180,7 @@ def test_public_config_exposes_only_reviewed_metadata_from_validated_pack() -> N
         "targetMinutesOptions",
         "features",
     }
-    assert value["appName"] == "Matchwise"
+    assert value["appName"] == "ShortCoat"
     assert value["personaName"] == "Dr. Morgan"
     assert value["targetMinutesOptions"] == [15, 30]
     assert value["styles"] == [

@@ -7,7 +7,10 @@ if (scripts.length === 0) {
 }
 for (const name of scripts) {
   const content = await readFile(new URL(name, assets), "utf8");
-  if (content.includes("Matchwise Development Preview")) {
+  if (
+    content.includes("Matchwise Development Preview") ||
+    content.includes("SHORTCOAT_CONFIGURATION_PREVIEW_FIXTURE")
+  ) {
     throw new Error(
       "Development configuration fixture reached the production build.",
     );

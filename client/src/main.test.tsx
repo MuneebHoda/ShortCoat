@@ -5,7 +5,7 @@ vi.mock("./config/client", () => ({
   createConfigClient: () => ({
     kind: "http",
     load: async () => ({
-      appName: "Matchwise",
+      appName: "ShortCoat",
       personaName: "Dr. Morgan",
       specialties: [],
       styles: [],
@@ -54,11 +54,12 @@ it("boots the page into the HTML root", async () => {
   await import("./main");
 
   await waitFor(() => {
+    expect(document.title).toBe("Residency interview practice · ShortCoat");
     expect(
       screen.getByRole("heading", {
-        name: "Practice your next residency interview.",
+        name: "Find your voice before interview day.",
       }).textContent,
-    ).toBe("Practice your next residency interview.");
+    ).toBe("Find your voice before interview day.");
   });
 });
 

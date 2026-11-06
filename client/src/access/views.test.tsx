@@ -299,9 +299,9 @@ describe("truthful pilot and allowance views", () => {
     ).toBe("/sign-in");
     expect(
       screen
-        .getByRole("link", { name: /Explore setup preview/ })
+        .getByRole("link", { name: /Explore the sample/ })
         .getAttribute("href"),
-    ).toBe("/setup");
+    ).toBe("#interview-sample");
     expect(document.body.textContent).toContain(
       "AI-generated feedback supports reflection and can be imperfect",
     );
