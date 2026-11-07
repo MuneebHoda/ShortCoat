@@ -11,10 +11,10 @@
   flex-direction: column;
   min-height: calc(100dvh - 108px);
   padding: clamp(20px, 3vw, 44px);
-  border: 1px solid #18304d;
-  border-radius: 28px;
+  border: 0;
+  border-radius: 24px;
   background:
-    radial-gradient(ellipse at 15% 35%, #123250 0%, transparent 55%),
+    radial-gradient(ellipse at 15% 35%, #123656 0%, transparent 55%),
     var(--studio-bg);
   color: var(--studio-text);
   isolation: isolate;
@@ -72,7 +72,7 @@
   text-transform: uppercase;
 }
 .studio-voice {
-  --voice-size: clamp(150px, 15vw, 192px);
+  --voice-size: clamp(190px, 20vw, 256px);
   margin: 16px auto 8px;
 }
 .studio-presence h2 {
@@ -112,9 +112,9 @@
 .studio-conversation {
   min-width: 0;
   padding: clamp(20px, 3vw, 36px);
-  border: 1px solid var(--studio-border);
-  border-radius: 20px;
-  background: rgb(12 30 53 / 84%);
+  border: 0;
+  border-left: 1px solid var(--studio-border);
+  background: transparent;
 }
 .studio-caption-heading {
   display: flex;
@@ -250,7 +250,7 @@
 .studio-dock {
   position: sticky;
   z-index: 3;
-  bottom: max(12px, env(safe-area-inset-bottom));
+  top: max(12px, env(safe-area-inset-top));
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -258,7 +258,7 @@
   gap: 8px;
   width: fit-content;
   max-width: 100%;
-  margin: 28px auto 0;
+  margin: 0 auto 24px;
   padding: 10px;
   border: 1px solid #496481;
   border-radius: 20px;
@@ -300,7 +300,10 @@
   overflow-wrap: normal;
 }
 .studio-composer textarea {
-  scroll-margin-block: 3rem 20rem;
+  scroll-margin-block: 12rem 3rem;
+}
+.studio-stage :is(button, input, textarea) {
+  scroll-margin-block-start: 12rem;
 }
 .studio-end-control {
   background: #542438;
@@ -402,10 +405,9 @@
   background: #a53653;
 }
 .device-check-page.device-check-studio {
-  padding: clamp(24px, 4vw, 48px);
-  border: 1px solid var(--color-border);
-  border-radius: 24px;
-  background: var(--color-surface);
+  padding: clamp(12px, 2vw, 24px) 0;
+  border: 0;
+  background: transparent;
 }
 .device-studio-intro {
   display: grid;
@@ -419,9 +421,7 @@
 .device-presence-preview {
   display: grid;
   place-items: center;
-  padding: 16px;
-  border-radius: 24px;
-  background: #071426;
+  padding: 0;
 }
 .device-presence-preview .voice-presence {
   --voice-size: 160px;
@@ -430,8 +430,34 @@
   margin-block: 16px 24px;
 }
 .device-check-studio .device-check-card {
-  border-radius: 16px;
-  background: #f7faff;
+  border: 0;
+  border-top: 1px solid #b5c8e6;
+  border-radius: 0;
+  padding: 1.25rem 0;
+  background: transparent;
+}
+.device-check-studio .session-summary {
+  max-width: 760px;
+}
+@media (min-width: 901px) {
+  .device-check-studio .session-summary {
+    display: grid;
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: 0 2rem;
+    align-items: start;
+  }
+  .device-check-studio .summary-heading,
+  .device-check-studio .summary-brief {
+    grid-column: 1;
+  }
+  .device-check-studio .session-summary-details {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+  .device-check-studio .session-summary dl > div:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
 }
 .device-before-start {
   margin-top: 28px;
@@ -478,7 +504,7 @@
     padding: 8px 0;
   }
   .studio-voice {
-    --voice-size: 144px;
+    --voice-size: 168px;
     margin-block: 12px 0;
   }
   .studio-presence h2 {
@@ -495,8 +521,9 @@
     margin-block: 8px;
   }
   .studio-conversation {
-    padding: 20px;
-    border-radius: 16px;
+    padding: 20px 0;
+    border-left: 0;
+    border-top: 1px solid var(--studio-border);
   }
   .studio-room .studio-caption-area {
     min-height: 120px;
@@ -508,7 +535,7 @@
   .studio-dock {
     gap: 4px;
     padding: 6px;
-    margin-top: 20px;
+    margin-bottom: 20px;
     border-radius: 16px;
   }
   .studio-control {
@@ -523,11 +550,14 @@
     height: 20px;
   }
   .device-studio-intro {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 88px;
     gap: 12px;
   }
   .device-presence-preview {
-    display: none;
+    align-self: start;
+  }
+  .device-presence-preview .voice-presence {
+    --voice-size: 88px;
   }
 }
 @media (max-width: 420px) {
@@ -544,13 +574,13 @@
     width: 100%;
   }
   .studio-control {
-    flex-basis: 5.5rem;
-    min-width: min(100%, 5.5rem);
+    flex-basis: min(5.5rem, calc(50% - 4px));
+    min-width: min(5.5rem, calc(50% - 4px));
     max-width: none;
     font-size: 0.75rem;
   }
   .studio-conversation {
-    padding: 16px;
+    padding: 16px 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

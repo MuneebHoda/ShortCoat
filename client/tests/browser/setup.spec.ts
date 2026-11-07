@@ -155,6 +155,10 @@ test("local changes and submit make no content request, storage write or media r
   page,
 }) => {
   await openSetup(page);
+  // Finish the optional first-party graphics bootstrap before measuring interactions.
+  const presence = page.locator(".setup-summary .voice-presence");
+  await presence.scrollIntoViewIfNeeded();
+  await expect(presence).toHaveAttribute("data-renderer", /ready|fallback/);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.evaluate(() => {

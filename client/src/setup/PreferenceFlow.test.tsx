@@ -1,9 +1,62 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SessionSummary } from "./PreferenceFlow";
+import { VoicePresence } from "../ui/VoicePresence";
+
+vi.mock("../ui/VoicePresence", () => ({
+  VoicePresence: vi.fn(() => (
+    <div aria-hidden="true" data-testid="sculpture" />
+  )),
+}));
+
+beforeEach(() => vi.mocked(VoicePresence).mockClear());
 
 describe("session receipt", () => {
+  it("passes only a bounded visual count to the sculpture as selections change", () => {
+    const view = render(
+      <SessionSummary
+        specialty="Internal Medicine"
+        styles={["Traditional", "Behavioral"]}
+        minutes={15}
+        confidence="4 of 5"
+        tailored
+      />,
+    );
+    expect(vi.mocked(VoicePresence).mock.lastCall?.[0]).toEqual({
+      className: "summary-presence",
+      ambient: true,
+      accent: 2,
+    });
+    view.rerender(
+      <SessionSummary
+        specialty="Internal Medicine"
+        styles={["Traditional"]}
+        minutes={30}
+      />,
+    );
+    expect(vi.mocked(VoicePresence).mock.lastCall?.[0]).toEqual({
+      className: "summary-presence",
+      ambient: true,
+      accent: 1,
+    });
+    expect(screen.getAllByTestId("sculpture")).toHaveLength(1);
+  });
+
+  it("omits its sculpture when the device-check page already owns one", () => {
+    render(
+      <SessionSummary
+        specialty="Internal Medicine"
+        styles={["Traditional"]}
+        minutes={15}
+        showPresence={false}
+      />,
+    );
+    expect(VoicePresence).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("sculpture")).toBeNull();
+    expect(screen.getByText("Your practice session")).toBeTruthy();
+  });
+
   it("discloses session details and retains optional device-check content", () => {
     render(
       <SessionSummary

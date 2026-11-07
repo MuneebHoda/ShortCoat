@@ -10,12 +10,10 @@
 .access-coming-soon .access-copy {
   position: relative;
   align-self: start;
-  padding: clamp(24px, 4vw, 42px);
-  border: 1px solid #233e64;
-  border-radius: 24px;
-  background:
-    radial-gradient(ellipse at 10% 0, #234c7d, transparent 65%), #0c1d37;
-  color: #f1f6ff;
+  padding: clamp(8px, 2vw, 24px) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
 }
 .access-copy .access-presence {
   --voice-size: 8.5rem;
@@ -28,27 +26,28 @@
   line-height: 1.12;
 }
 .access-copy .access-eyebrow {
-  color: #b3d6ff;
+  color: #1d4ed8;
   font-size: 0.6875rem;
   letter-spacing: 0.12em;
 }
 .access-copy .access-intro,
 .access-copy .access-description,
 .access-copy .access-pilot-support {
-  color: #c0d0e7;
+  color: var(--color-muted);
 }
 .access-copy .access-text-link,
 .access-copy .access-pilot-support a {
-  color: #d4ecff;
+  color: #1d4ed8;
 }
 .access-copy :focus-visible {
-  outline-color: #b3e7ff;
+  outline-color: #2563eb;
 }
 .access-sign-in-panel {
-  padding: clamp(24px, 4vw, 36px) clamp(20px, 3vw, 32px) 0;
-  border-color: #d4deec;
-  border-radius: 24px;
-  box-shadow: 0 18px 50px -32px #2f4f7d55;
+  padding: clamp(12px, 2vw, 24px) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .access-form-heading {
   gap: 12px;
@@ -59,8 +58,8 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid #cadfff;
-  border-radius: 10px;
+  border: 0;
+  border-radius: 50%;
   background: #eff6ff;
   color: #1d4ed8;
   font-variant-numeric: tabular-nums;
@@ -73,17 +72,18 @@
 }
 .access-sign-in-submit {
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .access-hold,
 .access-allowance-state {
-  padding: clamp(20px, 3vw, 28px);
-  border-color: #d4deec;
-  border-radius: 20px;
-  box-shadow: 0 12px 30px -25px #36527b50;
+  padding: clamp(20px, 3vw, 28px) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .access-hold {
-  border-top: 3px solid #2563eb;
+  border-top: 1px solid #7ba0df;
 }
 .access-hold .access-eyebrow,
 .access-allowance-state .access-eyebrow {
@@ -134,8 +134,7 @@
   .access-sign-in .access-copy,
   .access-privacy .access-copy,
   .access-coming-soon .access-copy {
-    padding: 24px;
-    border-radius: 20px;
+    padding: 0;
   }
 }
 @media (forced-colors: active) {

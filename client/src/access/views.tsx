@@ -248,7 +248,7 @@ export function SignInView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
-        <VoicePresence className="access-presence" />
+        <VoicePresence variant="static" className="access-presence" />
         <p className="access-eyebrow">Your account</p>
         <Heading>Pilot sign-in.</Heading>
         <p className="access-intro">

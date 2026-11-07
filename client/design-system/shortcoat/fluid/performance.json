@@ -1,0 +1,160 @@
+{
+  "timestamp": "2026-11-06T23:07:47.685Z",
+  "browser": "156.0.8078.81",
+  "environment": "Headless installed Chrome on the local Mac; mobile viewport/touch/DPR emulation, not a physical phone. Development server, browser instrumentation overhead and shared workstation load apply.",
+  "methodology": "Wrapped requestAnimationFrame and WebGL2 draw methods in the isolated synthetic browser to count unique frame timestamps containing a draw. Each sample is a two-second wall-clock window after renderer readiness or paused-state confirmation. Counts exclude initial environment-map generation. No framebuffer pixels, applicant data or microphone input were read by instrumentation.",
+  "measurements": [
+    {
+      "device": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "touch": false,
+        "dpr": 1
+      },
+      "state": "visible-ambient",
+      "elapsedMs": 2001.300000011921,
+      "renderedFrames": 120,
+      "drawnFramesPerSecond": 59.961025333176046,
+      "drawCalls": 360,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": 16.699999999999818,
+      "minFrameIntervalMs": 16.59999999999991,
+      "maxFrameIntervalMs": 16.799999999999955,
+      "documentVisibility": "visible",
+      "motion": "running",
+      "renderer": "ready",
+      "canvases": 1,
+      "errors": []
+    },
+    {
+      "device": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "touch": false,
+        "dpr": 1
+      },
+      "state": "motion-off",
+      "elapsedMs": 2002,
+      "renderedFrames": 0,
+      "drawnFramesPerSecond": 0,
+      "drawCalls": 0,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": null,
+      "minFrameIntervalMs": null,
+      "maxFrameIntervalMs": null,
+      "documentVisibility": "visible",
+      "motion": "paused",
+      "renderer": "fallback",
+      "canvases": 0,
+      "errors": []
+    },
+    {
+      "device": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "touch": false,
+        "dpr": 1
+      },
+      "state": "offscreen",
+      "elapsedMs": 2001.2999999970198,
+      "renderedFrames": 0,
+      "drawnFramesPerSecond": 0,
+      "drawCalls": 0,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": null,
+      "minFrameIntervalMs": null,
+      "maxFrameIntervalMs": null,
+      "documentVisibility": "visible",
+      "motion": "paused",
+      "renderer": "ready",
+      "canvases": 1,
+      "errors": []
+    },
+    {
+      "device": {
+        "name": "mobile-emulation",
+        "width": 375,
+        "height": 812,
+        "touch": true,
+        "dpr": 2
+      },
+      "state": "visible-ambient",
+      "elapsedMs": 2001.5,
+      "renderedFrames": 60,
+      "drawnFramesPerSecond": 29.977516862353234,
+      "drawCalls": 180,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": 33.299999999999955,
+      "minFrameIntervalMs": 33.19999999999982,
+      "maxFrameIntervalMs": 33.40000000000009,
+      "documentVisibility": "visible",
+      "motion": "running",
+      "renderer": "ready",
+      "canvases": 1,
+      "errors": []
+    },
+    {
+      "device": {
+        "name": "mobile-emulation",
+        "width": 375,
+        "height": 812,
+        "touch": true,
+        "dpr": 2
+      },
+      "state": "motion-off",
+      "elapsedMs": 2001.3999999910593,
+      "renderedFrames": 0,
+      "drawnFramesPerSecond": 0,
+      "drawCalls": 0,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": null,
+      "minFrameIntervalMs": null,
+      "maxFrameIntervalMs": null,
+      "documentVisibility": "visible",
+      "motion": "paused",
+      "renderer": "fallback",
+      "canvases": 0,
+      "errors": []
+    },
+    {
+      "device": {
+        "name": "mobile-emulation",
+        "width": 375,
+        "height": 812,
+        "touch": true,
+        "dpr": 2
+      },
+      "state": "offscreen",
+      "elapsedMs": 2001.5,
+      "renderedFrames": 0,
+      "drawnFramesPerSecond": 0,
+      "drawCalls": 0,
+      "drawsOutsideAnimationFrame": 0,
+      "medianFrameIntervalMs": null,
+      "minFrameIntervalMs": null,
+      "maxFrameIntervalMs": null,
+      "documentVisibility": "visible",
+      "motion": "paused",
+      "renderer": "ready",
+      "canvases": 1,
+      "errors": []
+    }
+  ],
+  "screenshots": [
+    {
+      "event": "before-rotate",
+      "timestamp": "2026-11-06T23:07:35.768Z",
+      "path": "before-rotate.png"
+    },
+    {
+      "event": "after-rotate-ripple",
+      "timestamp": "2026-11-06T23:07:36.055Z",
+      "path": "after-rotate-ripple.png",
+      "rotation": "0.7853981633974483",
+      "ripple": "1"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LandingStudio, type LandingStudioHandle } from "./LandingStudio";
+import { MotionProvider, MotionToggle } from "../ui/Motion";
 
 let reduced = false;
 let motionChange: ((event: MediaQueryListEvent) => void) | undefined;
@@ -26,18 +27,32 @@ beforeEach(() => {
   disconnect.mockClear();
   removeMotion.mockClear();
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  motionChange = (event) => {
+    reduced = event.matches;
+    for (const callback of listeners) callback(event);
+  };
   vi.stubGlobal(
     "matchMedia",
-    vi.fn(() => ({
-      matches: reduced,
-      media: "(prefers-reduced-motion: reduce)",
+    vi.fn((query: string) => ({
+      get matches() {
+        return query === "(prefers-reduced-motion: reduce)" && reduced;
+      },
+      media: query,
       addEventListener: (
         _name: string,
         callback: (event: MediaQueryListEvent) => void,
       ) => {
-        motionChange = callback;
+        if (query === "(prefers-reduced-motion: reduce)")
+          listeners.add(callback);
       },
-      removeEventListener: removeMotion,
+      removeEventListener: (
+        name: string,
+        callback: (event: MediaQueryListEvent) => void,
+      ) => {
+        removeMotion(name, callback);
+        listeners.delete(callback);
+      },
     })),
   );
   vi.stubGlobal(
@@ -63,7 +78,12 @@ afterEach(() => {
 
 function studio({ visible = true }: { visible?: boolean } = {}) {
   const control = createRef<LandingStudioHandle>();
-  const view = render(<LandingStudio personaName="Dr. Morgan" ref={control} />);
+  const view = render(
+    <MotionProvider>
+      <MotionToggle />
+      <LandingStudio personaName="Dr. Morgan" ref={control} />
+    </MotionProvider>,
+  );
   if (visible) inView(true);
   return { ...view, control };
 }
@@ -205,6 +225,74 @@ describe("public illustrative interview studio", () => {
     scene("Example response");
     inView(false);
     inView(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    {
+      name: "chronological entries",
+      entries: [
+        { isIntersecting: false, time: 10 },
+        { isIntersecting: true, time: 20 },
+      ],
+    },
+    {
+      name: "out-of-order entries",
+      entries: [
+        { isIntersecting: true, time: 20 },
+        { isIntersecting: false, time: 10 },
+      ],
+    },
+    {
+      name: "equal timestamps",
+      entries: [
+        { isIntersecting: false, time: 20 },
+        { isIntersecting: true, time: 20 },
+      ],
+    },
+    {
+      name: "untimed synthetic entries",
+      entries: [{ isIntersecting: false }, { isIntersecting: true }],
+    },
+  ])(
+    "starts a pending preview using the newest batched intersection: $name",
+    ({ entries }) => {
+      const view = studio({ visible: false });
+      start(view);
+      act(() =>
+        intersection?.(
+          entries.map(
+            (entry) => ({ target, ...entry }) as IntersectionObserverEntry,
+          ),
+          {} as IntersectionObserver,
+        ),
+      );
+      expect(
+        screen.getByRole("button", { name: "Pause preview" }),
+      ).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(1);
+      frame();
+      scene("Example response");
+    },
+  );
+
+  it("pauses an active preview on the latest batched departure without later autoplay", () => {
+    studio();
+    click("Play preview");
+    act(() =>
+      intersection?.(
+        [
+          { target, isIntersecting: true, time: 10 },
+          { target, isIntersecting: false, time: 20 },
+        ] as IntersectionObserverEntry[],
+        {} as IntersectionObserver,
+      ),
+    );
+    expect(vi.getTimerCount()).toBe(0);
+    expect(screen.queryByRole("button", { name: "Pause preview" })).toBeNull();
+    inView(true);
+    act(() => vi.advanceTimersByTime(12000));
+    scene("Prompt");
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -441,6 +529,36 @@ describe("public illustrative interview studio", () => {
         .disabled,
     ).toBe(false);
   });
+
+  it.each([true, false])(
+    "turning motion off cancels %s-visible playback without resuming it when enabled",
+    (visible) => {
+      const view = studio({ visible });
+      start(view);
+      if (visible) frame();
+      const expected = visible ? "Example response" : "Prompt";
+      fireEvent.click(screen.getByRole("switch", { name: "Motion" }));
+      expect(screen.getByText(/Motion is off/)).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Play preview" })
+          .disabled,
+      ).toBe(true);
+      scene(expected);
+      start(view);
+      scene("Prompt");
+      fireEvent.click(screen.getByRole("switch", { name: "Motion" }));
+      inView(true);
+      act(() => vi.advanceTimersByTime(12000));
+      scene("Prompt");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(
+        screen.queryByRole("button", { name: "Pause preview" }),
+      ).toBeNull();
+      click("Next");
+      scene("Example response");
+    },
+  );
 
   it("cleans up timers, observer and listeners on unmount, including queued callbacks", () => {
     const timers = vi.spyOn(window, "setTimeout");

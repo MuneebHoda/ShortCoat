@@ -612,3 +612,78 @@ p {
     outline-color: Highlight;
   }
 }
+
+.motion-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8125rem;
+  background: transparent;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.motion-toggle:hover:not(:disabled) {
+  background: #e3edff;
+}
+.motion-toggle-track {
+  display: inline-flex;
+  align-items: center;
+  width: 28px;
+  height: 17px;
+  padding: 2px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+}
+.motion-toggle-track span {
+  width: 11px;
+  height: 11px;
+  background: var(--color-control-border);
+  border-radius: 50%;
+}
+.motion-toggle[aria-checked="true"] .motion-toggle-track {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.motion-toggle[aria-checked="true"] .motion-toggle-track span {
+  background: #fff;
+  margin-left: auto;
+}
+.motion-toggle:disabled {
+  cursor: default;
+}
+.app-shell[data-motion="off"] *,
+.app-shell[data-motion="off"] *::before,
+.app-shell[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (max-width: 800px) {
+  .primary-nav .motion-toggle {
+    margin-left: auto;
+  }
+}
+@media (forced-colors: active) {
+  .motion-toggle {
+    color: ButtonText;
+  }
+  .motion-toggle-track {
+    border-color: ButtonText;
+  }
+  .motion-toggle-track span {
+    background: ButtonText;
+  }
+  .motion-toggle[aria-checked="true"] .motion-toggle-track {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .motion-toggle[aria-checked="true"] .motion-toggle-track span {
+    background: HighlightText;
+  }
+}

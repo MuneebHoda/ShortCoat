@@ -734,6 +734,7 @@ export function SetupJourney({
               controller={interview}
               summary={
                 <SessionSummary
+                  showPresence={false}
                   specialty={
                     config.specialties.find(
                       (item) => item.id === draft.specialty,

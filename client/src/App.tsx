@@ -28,6 +28,8 @@ import { DeviceCheckView, InterviewView } from "./interview/views";
 import { SetupForm } from "./setup/SetupForm";
 import { SetupJourney, type InterviewFactory } from "./setup/SetupJourney";
 import { SetupProgress } from "./setup/PreferenceFlow";
+import { MotionProvider, MotionToggle } from "./ui/Motion";
+import { useMotion } from "./ui/useMotion";
 import type { SetupClient } from "./setup/api";
 import { createPilotClient, type PilotClient } from "./access/api";
 import {
@@ -119,6 +121,7 @@ function ApplicationShell({
   snapshot: PilotSnapshot;
   developmentJourney?: DevelopmentJourney;
 }) {
+  const { enabled: motionEnabled } = useMotion();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const handledNotice = useRef(false);
@@ -178,6 +181,7 @@ function ApplicationShell({
   return (
     <div
       className={`app-shell${practicing ? " practice-shell" : ""}${pathname === "/setup" ? " in-preferences" : ""}${pathname === "/" ? " landing-shell" : ""}${pathname === "/interview" ? " in-interview" : ""}`}
+      data-motion={motionEnabled ? "on" : "off"}
     >
       <PageFocus appName={config.appName} />
       <a className="skip-link" href="#main-content">
@@ -227,6 +231,7 @@ function ApplicationShell({
             </>
           )}
           <NavLink to={destination("/privacy")}>Privacy</NavLink>
+          <MotionToggle />
           {practicing && (
             <button
               className="practice-exit"
@@ -496,7 +501,7 @@ function ApplicationShell({
   );
 }
 
-export default function App({
+function Application({
   configClient,
   interviewController,
   pilotClient,
@@ -590,6 +595,14 @@ export default function App({
       snapshot={snapshot}
       developmentJourney={developmentJourney}
     />
+  );
+}
+
+export default function App(props: Parameters<typeof Application>[0]) {
+  return (
+    <MotionProvider>
+      <Application {...props} />
+    </MotionProvider>
   );
 }
 

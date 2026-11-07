@@ -1,0 +1,1431 @@
+[
+  {
+    "width": 1280,
+    "name": "background",
+    "height": 800,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to format→",
+        "width": 202.5,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 656.25,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "format",
+    "height": 832,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 119.390625,
+        "height": 44
+      },
+      {
+        "name": "Back to background",
+        "width": 184.9375,
+        "height": 47
+      },
+      {
+        "name": "Continue to personalise→",
+        "width": 237.171875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 775.734375,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "personalise",
+    "height": 800,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 119.390625,
+        "height": 44
+      },
+      {
+        "name": "✓Format",
+        "width": 87.84375,
+        "height": 44
+      },
+      {
+        "name": "Back to format",
+        "width": 147.359375,
+        "height": 47
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 234.890625,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 536.65625,
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "personalise-200",
+    "height": 1591,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 112
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 187.5,
+        "height": 112
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "✓Background",
+        "width": 228.921875,
+        "height": 58
+      },
+      {
+        "name": "✓Format",
+        "width": 169,
+        "height": 58
+      },
+      {
+        "name": "Back to format",
+        "width": 239.90625,
+        "height": 68
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 412.9375,
+        "height": 68
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 367.71875,
+        "height": 112
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "documents",
+    "height": 1272,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Use sample statement",
+        "width": 202.15625,
+        "height": 47
+      },
+      {
+        "name": "Continue without documents",
+        "width": 248.90625,
+        "height": 47
+      },
+      {
+        "name": "Back",
+        "width": 77.34375,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "review",
+    "height": 800,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to device check",
+        "width": 222.625,
+        "height": 47
+      },
+      {
+        "name": "Refresh profile",
+        "width": 147.46875,
+        "height": 47
+      },
+      {
+        "name": "Replace documents",
+        "width": 183.21875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "device",
+    "height": 1027,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Start interview",
+        "width": 147.546875,
+        "height": 47
+      },
+      {
+        "name": "Back to profile",
+        "width": 145.546875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "interview",
+    "height": 845,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Pause",
+        "width": 76,
+        "height": 68
+      },
+      {
+        "name": "Mute mic",
+        "width": 82.125,
+        "height": 68
+      },
+      {
+        "name": "Captions",
+        "width": 80.234375,
+        "height": 68
+      },
+      {
+        "name": "Type",
+        "width": 76,
+        "height": 68
+      },
+      {
+        "name": "End",
+        "width": 76,
+        "height": 68
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 1280,
+    "name": "interview-200",
+    "height": 1563,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 112
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 182.078125,
+        "height": 112
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "Hide typing",
+        "width": 144.515625,
+        "height": 51
+      },
+      {
+        "name": "Send answer",
+        "width": 218.40625,
+        "height": 68
+      },
+      {
+        "name": "Pause",
+        "width": 92.65625,
+        "height": 83.390625
+      },
+      {
+        "name": "Mute mic",
+        "width": 125.546875,
+        "height": 83.390625
+      },
+      {
+        "name": "Captions",
+        "width": 122.8125,
+        "height": 83.390625
+      },
+      {
+        "name": "Type",
+        "width": 79.8125,
+        "height": 83.390625
+      },
+      {
+        "name": "End",
+        "width": 76,
+        "height": 83.390625
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "background",
+    "height": 1047,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to format→",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 782.765625,
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "format",
+    "height": 1200,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "Back to background",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Continue to personalise→",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 876.5,
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "personalise",
+    "height": 953,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "✓Format",
+        "width": 71.84375,
+        "height": 44
+      },
+      {
+        "name": "Back to format",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 629.578125,
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "summary",
+    "height": 1184,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "✓Format",
+        "width": 71.84375,
+        "height": 44
+      },
+      {
+        "name": "Back to format",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Hide session details",
+        "width": 167.171875,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "personalise-200",
+    "height": 2548,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 55
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 213.34375,
+        "height": 64
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "✓Background",
+        "width": 196.921875,
+        "height": 58
+      },
+      {
+        "name": "✓Format",
+        "width": 137,
+        "height": 58
+      },
+      {
+        "name": "Back to format",
+        "width": 343,
+        "height": 68
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 343,
+        "height": 110
+      },
+      {
+        "name": "Show session details",
+        "width": 329.96875,
+        "height": 82
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 343,
+        "height": 160
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "documents",
+    "height": 1860,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Use sample statement",
+        "width": 115.109375,
+        "height": 89
+      },
+      {
+        "name": "Continue without documents",
+        "width": 251.28125,
+        "height": 47
+      },
+      {
+        "name": "Back",
+        "width": 79.71875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "review",
+    "height": 862,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to device check",
+        "width": 343,
+        "height": 47
+      },
+      {
+        "name": "Refresh profile",
+        "width": 147.625,
+        "height": 47
+      },
+      {
+        "name": "Replace documents",
+        "width": 183.375,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "device",
+    "height": 1443,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Start interview",
+        "width": 147.546875,
+        "height": 47
+      },
+      {
+        "name": "Back to profile",
+        "width": 145.546875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "interview",
+    "height": 1256,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Pause",
+        "width": 96.328125,
+        "height": 64
+      },
+      {
+        "name": "Mute mic",
+        "width": 96.34375,
+        "height": 64
+      },
+      {
+        "name": "Captions",
+        "width": 96.328125,
+        "height": 64
+      },
+      {
+        "name": "Type",
+        "width": 146.5,
+        "height": 64
+      },
+      {
+        "name": "End",
+        "width": 146.5,
+        "height": 64
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 375,
+    "name": "interview-200",
+    "height": 3312,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 51
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 213.34375,
+        "height": 64
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "Hide typing",
+        "width": 144.515625,
+        "height": 51
+      },
+      {
+        "name": "Send answer",
+        "width": 218.40625,
+        "height": 68
+      },
+      {
+        "name": "Pause",
+        "width": 297,
+        "height": 77.390625
+      },
+      {
+        "name": "Mute mic",
+        "width": 297,
+        "height": 77.390625
+      },
+      {
+        "name": "Captions",
+        "width": 297,
+        "height": 77.390625
+      },
+      {
+        "name": "Type",
+        "width": 297,
+        "height": 77.390625
+      },
+      {
+        "name": "End",
+        "width": 297,
+        "height": 77.390625
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "background",
+    "height": 1268,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to format→",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 980.359375,
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "format",
+    "height": 1529,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "Back to background",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Continue to personalise→",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 1182.078125,
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "personalise",
+    "height": 1150,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "✓Format",
+        "width": 71.84375,
+        "height": 44
+      },
+      {
+        "name": "Back to format",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "actionBottom": 803.171875,
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "summary",
+    "height": 1381,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "✓Background",
+        "width": 103.390625,
+        "height": 44
+      },
+      {
+        "name": "✓Format",
+        "width": 71.84375,
+        "height": 44
+      },
+      {
+        "name": "Back to format",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Hide session details",
+        "width": 167.171875,
+        "height": 44
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "personalise-200",
+    "height": 2985,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 55
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 213.34375,
+        "height": 64
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "✓Background",
+        "width": 196.921875,
+        "height": 58
+      },
+      {
+        "name": "✓Format",
+        "width": 137,
+        "height": 58
+      },
+      {
+        "name": "Back to format",
+        "width": 288,
+        "height": 68
+      },
+      {
+        "name": "Continue to documents→",
+        "width": 288,
+        "height": 110
+      },
+      {
+        "name": "Show session details",
+        "width": 288,
+        "height": 130
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 288,
+        "height": 160
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "documents",
+    "height": 2129,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Use sample statement",
+        "width": 115.109375,
+        "height": 89
+      },
+      {
+        "name": "Continue without documents",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Back",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "review",
+    "height": 1017,
+    "canvas": 0,
+    "renderer": [],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Continue to device check",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Refresh profile",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Replace documents",
+        "width": 288,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "device",
+    "height": 1691,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Show session details",
+        "width": 173.515625,
+        "height": 44
+      },
+      {
+        "name": "Start interview",
+        "width": 147.546875,
+        "height": 47
+      },
+      {
+        "name": "Back to profile",
+        "width": 145.546875,
+        "height": 47
+      },
+      {
+        "name": "Clear setup and start again",
+        "width": 195.25,
+        "height": 56
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "interview",
+    "height": 1386,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 110.921875,
+        "height": 44
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 114.734375,
+        "height": 44
+      },
+      {
+        "name": "Sign out",
+        "width": 89.734375,
+        "height": 44
+      },
+      {
+        "name": "Pause",
+        "width": 119,
+        "height": 64
+      },
+      {
+        "name": "Mute mic",
+        "width": 119,
+        "height": 64
+      },
+      {
+        "name": "Captions",
+        "width": 119,
+        "height": 64
+      },
+      {
+        "name": "Type",
+        "width": 119,
+        "height": 64
+      },
+      {
+        "name": "End",
+        "width": 242,
+        "height": 64
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 320,
+    "name": "interview-200",
+    "height": 3570,
+    "canvas": 1,
+    "renderer": ["ready"],
+    "buttons": [
+      {
+        "name": "Motion on",
+        "width": 160.390625,
+        "height": 55
+      },
+      {
+        "name": "Exit practice ↗",
+        "width": 213.34375,
+        "height": 64
+      },
+      {
+        "name": "Sign out",
+        "width": 139.015625,
+        "height": 61.1875
+      },
+      {
+        "name": "Hide typing",
+        "width": 144.515625,
+        "height": 51
+      },
+      {
+        "name": "Send answer",
+        "width": 218.40625,
+        "height": 68
+      },
+      {
+        "name": "Pause",
+        "width": 242,
+        "height": 77.390625
+      },
+      {
+        "name": "Mute mic",
+        "width": 242,
+        "height": 77.390625
+      },
+      {
+        "name": "Captions",
+        "width": 242,
+        "height": 77.390625
+      },
+      {
+        "name": "Type",
+        "width": 242,
+        "height": 77.390625
+      },
+      {
+        "name": "End",
+        "width": 242,
+        "height": 77.390625
+      }
+    ],
+    "errors": []
+  }
+]
