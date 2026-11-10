@@ -346,9 +346,9 @@ test("route changes dispose the old scene and never accumulate canvases", async 
   page,
 }) => {
   // Seven cold WebGL contexts compile shaders across three round trips. Software
-  // rendering in CI needs a separate graphics budget; no readiness/privacy check
-  // is skipped, and the rest of the browser suite retains its 20-second budget.
-  test.setTimeout(45_000);
+  // rendering in CI took 39-50 seconds here, so this test keeps a separate
+  // graphics budget; no readiness, privacy or disposal check is skipped.
+  test.setTimeout(90_000);
   await page.addInitScript(() => {
     const contexts: WebGL2RenderingContext[] = [];
     Object.assign(window, { fluidGpuContexts: contexts });
