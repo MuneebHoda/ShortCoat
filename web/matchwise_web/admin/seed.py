@@ -141,6 +141,7 @@ def synthetic_snapshot() -> Snapshot:
         35,
         3,
         1,
+        error_interviews=[row for row in rows if row["error_code"] is not None],
     )
 
 

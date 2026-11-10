@@ -37,11 +37,11 @@
         ["Abandoned", 0, 4],
         ["Completion rate", 0.6666666666666666, 3],
         ["Average duration seconds", 700.0, 3],
-        ["All interviewers busy", 1, 12],
+        ["All interviewers busy", 1, null],
         ["Audio-only fallback rate", 0.3333333333333333, 3],
         ["Report undelivered interviews", 1, null]
       ],
-      "note": "Lifecycle counts come from current interview state, including refunds and abandonment. Rates are fractions (0–1). Completion includes active starts in its denominator. Average duration uses terminal starts; undelivered uses distinct affected interviews."
+      "note": "Lifecycle counts come from current interview state, including refunds and abandonment. Rates are fractions (0–1). Completion includes active starts in its denominator. Average duration uses terminal starts; undelivered uses distinct affected interviews. Busy is a count with no rate denominator; its specialty attribution is unavailable."
     },
     {
       "id": "daily",
@@ -98,7 +98,7 @@
         ["coming_soon", "confidence_before", null, 0, 1],
         ["coming_soon", "confidence_after", null, 0, 1]
       ],
-      "note": "Submission-date cohort. Omitted ratings remain missing; each mean uses only its answered sample. Survey collection (#36) is not implemented by this dashboard."
+      "note": "Submission-date cohort. Omitted ratings remain missing; each mean uses only its answered sample. Coming-soon survey attribution is unavailable under a specialty filter. Survey collection (#36) is not implemented by this dashboard."
     },
     {
       "id": "confidence",
@@ -137,7 +137,7 @@
         ["pre_interview", "no", 0, 0, null],
         ["pre_interview", "unanswered", 2, 0, null]
       ],
-      "note": "Yes and maybe are reported separately; willingness (yes) uses only non-omitted answers."
+      "note": "Yes and maybe are reported separately; willingness (yes) uses only non-omitted answers. Coming-soon values are unavailable under a specialty filter."
     },
     {
       "id": "price_bands",
@@ -163,7 +163,7 @@
         ["pre_interview", "wont_pay", 0, 2],
         ["pre_interview", "unanswered", 2, 2]
       ],
-      "note": "Optional choices, separated by context. No payment or market-price inference."
+      "note": "Optional choices, separated by context. No payment or market-price inference. Coming-soon values are unavailable under a specialty filter."
     },
     {
       "id": "costs",
@@ -241,7 +241,7 @@
         ["2026-11-01", "provider_error", 4],
         ["2026-11-01", "report_undelivered", 2]
       ],
-      "note": "Events use their event date. Lifecycle errors/fallbacks use the reservation cohort, with matching error events counted once. Agent retry counters are cumulative, not additive retries."
+      "note": "Events use event dates. Lifecycle errors use end dates, independently of reservation dates, only when no matching event exists in any period. Fallbacks use reservation dates. Cumulative event counters count once. With a specialty filter, unlinked error coverage is unavailable and is shown separately from interview-linked counts."
     },
     {
       "id": "versions",

@@ -105,8 +105,10 @@ describe("admin API boundary", () => {
     });
   });
   it("downloads CSV only through the filtered authenticated route", async () => {
+    const csv =
+      "table,start,end,specialty,row,column,value\r\nusage,2026-11-01,2026-11-03,all,1,note,Rates are fractions (0–1) · café\r\n";
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response("table,start,end,specialty,row,column,value\r\n", {
+      new Response("\ufeff" + csv, {
         headers: { "Content-Type": "text/csv" },
       }),
     );
@@ -124,6 +126,7 @@ describe("admin API boundary", () => {
       reader.readAsArrayBuffer(result);
     });
     expect([...new Uint8Array(bytes).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toBe(csv);
     expect(fetcher.mock.calls[0][0]).toBe(
       "/api/admin/export.csv?start=2026-11-01&end=2026-11-03&specialty=general-surgery",
     );

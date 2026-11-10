@@ -38,7 +38,7 @@ def test_every_panel_has_independent_known_counts_and_costs() -> None:
     assert usage["Average duration seconds"] == (700.0, 3)
     assert usage["Currently counted"] == (2, 4)
     assert usage["Audio-only fallback rate"] == (1 / 3, 3)
-    assert usage["All interviewers busy"] == (1, 12)
+    assert usage["All interviewers busy"] == (1, None)
     assert usage["Report undelivered interviews"] == (1, None)
     assert tables["daily"].rows == (("2026-11-01", 2, 2, 1), ("2026-11-02", 2, 1, 1))
     assert tables["specialties"].rows == (("general-surgery", 1, 4), ("internal-medicine", 3, 4))

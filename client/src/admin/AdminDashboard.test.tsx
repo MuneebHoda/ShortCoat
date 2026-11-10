@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminDashboard } from "./AdminDashboard";
 import { AdminError, parseDashboard, type AdminClient } from "./api";
 import fixture from "./preview.json";
@@ -33,6 +33,11 @@ function mount(api: AdminClient, preview = false) {
     </MemoryRouter>,
   );
 }
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 describe("pilot dashboard", () => {
   it("renders every panel, denominators, draft warning and missing data", async () => {
     mount(client());
@@ -176,5 +181,43 @@ describe("pilot dashboard", () => {
     expect(await screen.findAllByRole("table")).toHaveLength(15);
     expect(api.metrics).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "Pilot tools" })).toBeNull();
+  });
+  it("keeps the download anchor and object URL alive before deferred cleanup", async () => {
+    const api = client();
+    mount(api);
+    await screen.findAllByRole("table");
+    const create = vi.fn(() => "blob:synthetic-aggregate");
+    const revoke = vi.fn();
+    const NativeURL = URL;
+    vi.stubGlobal(
+      "URL",
+      class extends NativeURL {
+        static createObjectURL = create;
+        static revokeObjectURL = revoke;
+      },
+    );
+    let connectedAtClick = false;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      connectedAtClick = this.isConnected;
+    });
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Export aggregate CSV" }),
+      );
+    });
+    const anchor = document.querySelector<HTMLAnchorElement>(
+      'a[download="shortcoat-aggregates.csv"]',
+    );
+    expect(connectedAtClick).toBe(true);
+    expect(anchor?.isConnected).toBe(true);
+    expect(revoke).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(999));
+    expect(anchor?.isConnected).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(anchor?.isConnected).toBe(false);
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:synthetic-aggregate");
   });
 });

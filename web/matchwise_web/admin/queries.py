@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 
 from ..db import metadata_transaction
-from ..db.schema import events, interviews, surveys
+from ..db.schema import AGENT_EVENT_TYPES, ERROR_CODES, events, interviews, surveys
 from .models import Cell, ContentStatus, Dashboard, Filters, Plan, Table
 
 # UUIDs are used only inside the query process for distinct counts and pairing.
@@ -52,6 +52,14 @@ def bounds(filters: Filters) -> tuple[datetime, datetime]:
     )
 
 
+def _event_error_code(row: Mapping[str, Any]) -> str | None:
+    kind = row["type"]
+    if kind == "error":
+        code = row["props"].get("code")
+        return code if isinstance(code, str) and code in ERROR_CODES else None
+    return kind if isinstance(kind, str) and kind in AGENT_EVENT_TYPES else None
+
+
 @dataclass(frozen=True)
 class Snapshot:
     interviews: Sequence[Mapping[str, Any]]
@@ -62,6 +70,8 @@ class Snapshot:
     plan_minutes: float = 0
     plan_measured: int = 0
     plan_unknown: int = 0
+    error_interviews: Sequence[Mapping[str, Any]] = ()
+    represented_errors: frozenset[tuple[object, str]] = frozenset()
 
 
 class AdminStore:
@@ -87,10 +97,44 @@ class AdminStore:
             )
             event_scope = sa.and_(events.c.ts >= start, events.c.ts < end)
             survey_scope = sa.and_(surveys.c.created_at >= start, surveys.c.created_at < end)
+            error_scope = sa.and_(
+                interviews.c.error_code.is_not(None),
+                interviews.c.ended_at >= start,
+                interviews.c.ended_at < end,
+            )
             if specialty is not None:
                 matching = sa.select(interviews.c.id).where(interviews.c.specialty_id == specialty)
                 event_scope = sa.and_(event_scope, events.c.interview_id.in_(matching))
                 survey_scope = sa.and_(survey_scope, surveys.c.interview_id.in_(matching))
+                error_scope = sa.and_(error_scope, interviews.c.specialty_id == specialty)
+            error_rows = list(
+                connection.execute(
+                    sa.select(
+                        interviews.c.id,
+                        interviews.c.error_code,
+                        interviews.c.ended_at,
+                    ).where(error_scope)
+                ).mappings()
+            )
+            # Match across all event dates, not only the selected period. A
+            # delayed event must not duplicate a lifecycle fallback in another
+            # period. The candidate interview IDs remain bounded by end date.
+            represented_rows = connection.execute(
+                sa.select(
+                    events.c.interview_id,
+                    events.c.type,
+                    events.c.props,
+                ).where(
+                    events.c.interview_id.in_({row["id"] for row in error_rows}),
+                    events.c.type.in_(("error", *AGENT_EVENT_TYPES)),
+                )
+            ).mappings()
+            represented = frozenset(
+                (row["interview_id"], code)
+                for row in represented_rows
+                if (code := _event_error_code(dict(row))) is not None
+                and row["props"].get("count", 1) > 0
+            )
             event_rows = list(
                 connection.execute(
                     sa.select(
@@ -160,6 +204,8 @@ class AdminStore:
                 minutes,
                 measured,
                 unknown,
+                error_interviews=[dict(row) for row in error_rows],
+                represented_errors=represented,
             )
 
 
@@ -272,7 +318,7 @@ def aggregate(
                     _average(row["duration_sec"] for row in terminal),
                     len(terminal),
                 ),
-                ("All interviewers busy", busy, len(observed)),
+                ("All interviewers busy", busy if filters.specialty is None else None, None),
                 ("Audio-only fallback rate", _rate(fallbacks, len(started)), len(started)),
                 (
                     "Report undelivered interviews",
@@ -289,7 +335,8 @@ def aggregate(
             "Lifecycle counts come from current interview state, including "
             "refunds and abandonment. "
             "Rates are fractions (0–1). Completion includes active starts in its denominator. "
-            "Average duration uses terminal starts; undelivered uses distinct affected interviews.",
+            "Average duration uses terminal starts; undelivered uses distinct affected interviews. "
+            "Busy is a count with no rate denominator; its specialty attribution is unavailable.",
         )
     )
     daily: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
@@ -368,11 +415,13 @@ def aggregate(
         survey_groups[row["context"]].append(row)
     rating_rows: list[tuple[Cell, ...]] = []
     for context in ("pre_interview", "post_report", "coming_soon"):
+        group = survey_groups[context]
         for field in ("usefulness", "realism", "confidence_before", "confidence_after"):
-            values = [row[field] for row in survey_groups[context] if row[field] is not None]
-            rating_rows.append(
-                (context, field, _average(values), len(values), len(survey_groups[context]))
-            )
+            if context == "coming_soon" and filters.specialty is not None:
+                rating_rows.append((context, field, None, None, None))
+                continue
+            values = [row[field] for row in group if row[field] is not None]
+            rating_rows.append((context, field, _average(values), len(values), len(group)))
     tables.append(
         _table(
             "surveys",
@@ -381,6 +430,7 @@ def aggregate(
             rating_rows,
             "Submission-date cohort. Omitted ratings remain missing; each mean "
             "uses only its answered sample. "
+            "Coming-soon survey attribution is unavailable under a specialty filter. "
             "Survey collection (#36) is not implemented by this dashboard.",
         )
     )
@@ -433,9 +483,13 @@ def aggregate(
     pay_rows: list[tuple[Cell, ...]] = []
     band_rows: list[tuple[Cell, ...]] = []
     for context, group in sorted(survey_groups.items()):
+        unavailable = context == "coming_soon" and filters.specialty is not None
         pay = Counter(row["would_pay"] or "unanswered" for row in group)
         denominator = len(group) - pay["unanswered"]
         for choice in ("yes", "maybe", "no", "unanswered"):
+            if unavailable:
+                pay_rows.append((context, choice, None, None, None))
+                continue
             pay_rows.append(
                 (
                     context,
@@ -447,7 +501,14 @@ def aggregate(
             )
         bands = Counter(row["price_band"] or "unanswered" for row in group)
         for choice in ("5", "10", "15", "20_plus", "wont_pay", "unanswered"):
-            band_rows.append((context, choice, bands[choice], len(group)))
+            band_rows.append(
+                (
+                    context,
+                    choice,
+                    None if unavailable else bands[choice],
+                    None if unavailable else len(group),
+                )
+            )
     tables.append(
         _table(
             "willingness",
@@ -455,7 +516,7 @@ def aggregate(
             ("Context", "Answer", "Count", "Answered denominator", "Share"),
             pay_rows,
             "Yes and maybe are reported separately; willingness (yes) uses only "
-            "non-omitted answers.",
+            "non-omitted answers. Coming-soon values are unavailable under a specialty filter.",
         )
     )
     tables.append(
@@ -464,7 +525,8 @@ def aggregate(
             "Price bands",
             ("Context", "USD band", "Count", "Submissions"),
             band_rows,
-            "Optional choices, separated by context. No payment or market-price inference.",
+            "Optional choices, separated by context. No payment or market-price inference. "
+            "Coming-soon values are unavailable under a specialty filter.",
         )
     )
     cost_columns = (
@@ -548,43 +610,40 @@ def aggregate(
         )
     )
     errors: Counter[tuple[str, str]] = Counter()
-    recorded: set[tuple[object, str]] = set()
+    recorded = set(data.represented_errors)
     for row in observed:
-        kind = row["type"]
-        code = row["props"].get("code") if kind == "error" else kind
-        if kind == "error" or kind in {
-            "start_failed",
-            "context_lost",
-            "provider_error",
-            "client_disconnected",
-            "invalid_control",
-            "report_undelivered",
-            "report_unavailable",
-            "cleanup_failed",
-        }:
+        code = _event_error_code(row)
+        if code is not None and row["props"].get("count", 1) > 0:
             errors[(row["ts"].astimezone(UTC).date().isoformat(), code)] += row["props"].get(
                 "count", 1
             )
             recorded.add((row["interview_id"], code))
-    for row in rows:
+    start, end = bounds(filters)
+    for row in data.error_interviews:
         code = row["error_code"]
-        if code and (row["id"], code) not in recorded:
-            timestamp = row["ended_at"] or row["reserved_at"]
+        timestamp = row["ended_at"]
+        if code and start <= timestamp < end and (row["id"], code) not in recorded:
             errors[(timestamp.astimezone(UTC).date().isoformat(), code)] += 1
+    for row in rows:
         if row["avatar_mode"] == "audio_only_fallback":
             errors[
                 (row["reserved_at"].astimezone(UTC).date().isoformat(), "audio_only_fallback")
             ] += 1
+    error_values: list[tuple[Cell, ...]] = [
+        (day, code, count) for (day, code), count in sorted(errors.items())
+    ]
+    if filters.specialty is not None:
+        error_values.append((None, "unattributed", None))
     tables.append(
         _table(
             "errors",
             "Errors and fallbacks",
             ("UTC date", "Code", "Occurrences"),
-            ((day, code, count) for (day, code), count in sorted(errors.items())),
-            "Events use their event date. Lifecycle errors/fallbacks use the "
-            "reservation cohort, with "
-            "matching error events counted once. Agent retry counters are "
-            "cumulative, not additive retries.",
+            error_values,
+            "Events use event dates. Lifecycle errors use end dates, independently of reservation "
+            "dates, only when no matching event exists in any period. Fallbacks use reservation "
+            "dates. Cumulative event counters count once. With a specialty filter, unlinked error "
+            "coverage is unavailable and is shown separately from interview-linked counts.",
         )
     )
     tables.append(

@@ -103,6 +103,9 @@ def test_inclusive_day_specialty_empty_and_partial_period_filters(postgres_engin
     tables = {table.id: table for table in result.tables}
     assert tables["funnel"].rows[0][1] is None
     assert tables["coming_soon"].rows[0][1] is None
+    assert ("All interviewers busy", None, None) in tables["usage"].rows
+    assert tables["errors"].rows == ((None, "unattributed", None),)
+    assert all(row[3:] == (None, None) for row in tables["surveys"].rows if row[0] == "coming_soon")
     assert tables["costs"].rows == ((1, 1, 1, 0, 2.0, 2.0, 2.0, 2.0),)
     empty = store.load(Filters(start=date(2026, 12, 1), end=date(2026, 12, 1)), None)
     assert not empty.interviews and not empty.events and not empty.surveys
@@ -129,6 +132,45 @@ def test_prior_pre_survey_pairs_without_expanding_post_submission_filter(
         if table.id == "confidence"
     )
     assert table.rows == ((1, 3.0, 2.0, -1.0, 0),)
+
+
+def test_error_end_dates_and_global_event_match_cross_periods(postgres_engine: Engine) -> None:
+    _seed(postgres_engine)
+    failed = synthetic_snapshot().interviews[1]
+    with postgres_engine.begin() as connection:
+        connection.execute(
+            interviews.update()
+            .where(interviews.c.id == failed["id"])
+            .values(ended_at=failed["ended_at"] + timedelta(days=1))
+        )
+        connection.execute(
+            events.update()
+            .where(
+                events.c.interview_id == failed["id"],
+                events.c.type == "error",
+            )
+            .values(ts=failed["ended_at"] + timedelta(days=2))
+        )
+
+    def error_rows(day: int) -> tuple[tuple[str | int | float | None, ...], ...]:
+        filters = Filters(start=date(2026, 11, day), end=date(2026, 11, day))
+        data = AdminStore(postgres_engine).load(filters, None)
+        dashboard = aggregate(
+            data, filters, instruction_version=VERSION, content_status="unknown", plan=None
+        )
+        return next(table.rows for table in dashboard.tables if table.id == "errors")
+
+    first, second, third = error_rows(1), error_rows(2), error_rows(3)
+    assert all(row[1] != "provider_error" for row in first + second)
+    assert third == (("2026-11-03", "provider_error", 4),)
+    # Without an event, an interview reserved earlier still contributes exactly
+    # one lifecycle error in its end period, independent of reservation cohort.
+    with postgres_engine.begin() as connection:
+        connection.execute(
+            events.delete().where(events.c.interview_id == failed["id"], events.c.type == "error")
+        )
+    assert ("2026-11-02", "provider_error", 1) in error_rows(2)
+    assert all(row[1] != "provider_error" for row in error_rows(1) + error_rows(3))
 
 
 def _users(engine: Engine) -> tuple[UUID, str, UUID, str]:

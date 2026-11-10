@@ -272,13 +272,20 @@ function DashboardView({
       const blob = await client.export(data.filters, abort?.signal);
       if (abort?.signal.aborted) return;
       const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "shortcoat-aggregates.csv";
+      link.hidden = true;
+      document.body.appendChild(link);
       try {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "shortcoat-aggregates.csv";
         link.click();
       } finally {
-        URL.revokeObjectURL(url);
+        // Safari can cancel a download if its anchor or URL disappears in
+        // the initiating task. Keep both alive briefly, then release them.
+        window.setTimeout(() => {
+          link.remove();
+          URL.revokeObjectURL(url);
+        }, 1000);
       }
     } catch (cause) {
       if (!abort?.signal.aborted) failure(cause);
