@@ -786,6 +786,12 @@ export function SetupJourney({
             controller={interview}
             onBack={abandon}
             simulated={!!sampleStatement}
+            reportOptions={{
+              specialty:
+                config.specialties.find((item) => item.id === draft.specialty)
+                  ?.name ?? "Interview",
+              features: config.features,
+            }}
           />
         ) : (
           <section className="journey-panel">

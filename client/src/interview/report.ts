@@ -660,6 +660,7 @@ export interface ReportReceiver {
 export function createReportReceiver(
   transport: Pick<InterviewTransport, "subscribe" | "acknowledgeReport">,
   binding: StartResponse,
+  onInvalid: () => void = () => undefined,
 ): ReportReceiver {
   let current: ReportEnvelope | null = null;
   let disposed = false;
@@ -695,6 +696,7 @@ export function createReportReceiver(
     try {
       envelope = parseReportEnvelope(message.text);
     } catch {
+      if (!current) onInvalid();
       return; // Invalid reports are never retained or acknowledged.
     }
     if (

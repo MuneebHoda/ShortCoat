@@ -22,6 +22,7 @@ for (const name of scripts) {
   }
   if (
     content.includes("SHORTCOAT_INTERVIEW_BROWSER_FIXTURE") ||
+    content.includes("SHORTCOAT_REPORT_BROWSER_FIXTURE") ||
     content.includes("SHORTCOAT_ADMIN_SYNTHETIC_PREVIEW") ||
     content.includes("synthetic-v1+1234abcd") ||
     content.includes("SHORTCOAT_SETUP_DEVELOPMENT_DEMO") ||

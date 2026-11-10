@@ -9,6 +9,8 @@ import {
 
 import type { InterviewController } from "./controller";
 import { VoicePresence } from "../ui/VoicePresence";
+import { ReportView } from "../report/ReportView";
+import type { ReportOptions } from "../report/model";
 import "./studio.css";
 
 function useInterview(controller: InterviewController) {
@@ -148,10 +150,12 @@ export function InterviewView({
   controller,
   onBack,
   simulated = false,
+  reportOptions,
 }: {
   controller: InterviewController;
   onBack: () => void;
   simulated?: boolean;
+  reportOptions?: ReportOptions;
 }) {
   const state = useInterview(controller);
   const [interviewerCaptions, setInterviewerCaptions] = useState(true);
@@ -255,6 +259,30 @@ export function InterviewView({
   function cancelEnd(): void {
     setConfirmEnd(false);
     endButton.current?.focus();
+  }
+
+  if (ended && controller.reports) {
+    return (
+      <>
+        <div className="studio-ended-panel">
+          <h2
+            tabIndex={-1}
+            ref={(node) => {
+              node?.focus();
+            }}
+          >
+            Thank you for practicing.
+          </h2>
+          <p className="studio-activity" role="status">
+            Interview ended
+          </p>
+        </div>
+        <ReportView controller={controller.reports} options={reportOptions} />
+        <button className="button button-outline" onClick={onBack}>
+          Leave report and return to setup
+        </button>
+      </>
+    );
   }
 
   return (

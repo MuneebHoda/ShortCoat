@@ -7,6 +7,8 @@
     "node": ">=24.15.0 <25"
   },
   "scripts": {
+    "pretypecheck": "patch-package --error-on-fail",
+    "prebuild": "patch-package --error-on-fail",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/check-production-build.mjs",
     "preview": "vite preview --host 127.0.0.1",
@@ -19,6 +21,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@react-pdf/renderer": "4.9.0",
     "livekit-client": "2.23.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -30,6 +33,7 @@
     "@livekit/throws-transformer": "0.1.8",
     "@playwright/test": "1.64.1",
     "@testing-library/react": "16.3.3",
+    "@types/fontkit": "2.0.9",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -41,6 +45,8 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.7",
     "jsdom": "30.1.3",
+    "patch-package": "8.0.1",
+    "pdfjs-dist": "6.5.438",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
