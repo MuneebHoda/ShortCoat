@@ -12,6 +12,7 @@ from matchwise_core.interview_contracts import ContextDispatch, ContextEnvelope,
 
 from .config import AgentSettings
 from .controls import InterviewRuntime
+from .latency import LatencyCollector, attach_latency
 from .privacy import configure_sdk_privacy, sdk_log_guard
 from .room_controls import create_bound_runtime, start_bound_session
 from .runtime import (
@@ -22,6 +23,7 @@ from .runtime import (
     require_development_audio,
     sdk_environment,
 )
+from .usage import UsageCollector, attach_usage, error_events
 from .web_client import AgentWebClient, BoundLifecycleClient
 
 
@@ -46,6 +48,9 @@ async def run_bound_session(
     failure: AudioRuntimeError | None = None
     cancelled = False
     context: ContextEnvelope | None = None
+    usage: UsageCollector | None = None
+    latency: LatencyCollector | None = None
+    started_at = time.monotonic()
     with sdk_environment(settings), sdk_log_guard():
         try:
             ctx.init_recording(
@@ -64,9 +69,11 @@ async def run_bound_session(
                 )
             )
             del dispatch
-            lifecycle = BoundLifecycleClient(client, context)
+            lifecycle = BoundLifecycleClient(client, context, close_client=False)
             configure_sdk_privacy()
             session = _build_audio_session(settings, resources, provider_recovery=True)
+            usage = attach_usage(session)
+            latency = attach_latency(session)
 
             @session.on("close")
             def on_close(_event: CloseEvent) -> None:
@@ -144,12 +151,41 @@ async def run_bound_session(
                             await asyncio.gather(*tasks, return_exceptions=True)
                     except (Exception, asyncio.CancelledError):
                         failure = AudioRuntimeError("cleanup_failed")
-                for close in (resources.aclose, client.aclose):
+                # Closing the SDK session flushes its final numeric STT/TTS/LLM
+                # measurements. Keep the HTTP client alive until that snapshot
+                # has been projected and posted, including on cleanup failure.
+                try:
+                    async with asyncio.timeout(10):
+                        await resources.aclose()
+                except (Exception, asyncio.CancelledError):
+                    failure = AudioRuntimeError("cleanup_failed")
+                if runtime is not None and usage is not None and latency is not None:
+                    # The owner retains the HTTP client until this final cumulative
+                    # snapshot. Retries reuse identical totals, never usage deltas.
                     try:
-                        async with asyncio.timeout(10):
-                            await close()
+                        value = usage.request(
+                            ctx.job.id,
+                            time.monotonic() - started_at,
+                            runtime.coordinator,
+                            latency,
+                            live_provider=settings.llm_live_provider,
+                            live_model=settings.llm_live_model,
+                        )
+                        async with asyncio.timeout(31):
+                            await client.usage(runtime.interview_id, value)
+                        for event in error_events(
+                            runtime.interview_id, ctx.job.id, runtime.coordinator
+                        ):
+                            async with asyncio.timeout(31):
+                                await client.event(event)
                     except (Exception, asyncio.CancelledError):
-                        failure = AudioRuntimeError("cleanup_failed")
+                        # Usage delivery is best effort; no raw failure is retained/logged.
+                        pass
+                try:
+                    async with asyncio.timeout(10):
+                        await client.aclose()
+                except (Exception, asyncio.CancelledError):
+                    failure = AudioRuntimeError("cleanup_failed")
 
             cleanup = asyncio.create_task(close_owned())
             while not cleanup.done():

@@ -124,8 +124,9 @@ _token_keys = ("inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteToke
 _usage_checks = [_exact_keys("usage", ("live", "setup", "report"))]
 for _purpose in ("live", "setup", "report"):
     _object = f"(usage->'{_purpose}')"
-    _usage_checks.append(_exact_keys(_object, _token_keys))
-    _usage_checks.extend(_json_integer(f"({_object}->'{key}')") for key in _token_keys)
+    _known = [_exact_keys(_object, _token_keys)]
+    _known.extend(_json_integer(f"({_object}->'{key}')") for key in _token_keys)
+    _usage_checks.append(f"({_object} = 'null'::jsonb OR (" + " AND ".join(_known) + "))")
 USAGE_CHECK = "usage IS NULL OR (" + " AND ".join(_usage_checks) + ")"
 
 _median = "(timings->'medianEndToFirstAudioSeconds')"

@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from matchwise_core.config import ConfigurationError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .analytics.contracts import EVENT_BODY_BYTES
 from .auth.inputs import AUTH_BODY_BYTES
 from .config import WebSettings, canonical_origin
 from .cv.limits import INGEST_TIMEOUT_SECONDS, MAX_OPERATION_BYTES, MAX_REQUEST_BYTES
@@ -55,6 +56,7 @@ _FAILURES: Final[dict[Failure, tuple[int, bytes]]] = {
 # Exact paths precede prefixes (ending in "/"). Each value is that route
 # family's existing approved bound; no new limit is introduced here.
 BODY_LIMITS: Final[tuple[tuple[str, int], ...]] = (
+    ("/api/events", EVENT_BODY_BYTES),
     ("/api/cv/parse", MAX_REQUEST_BYTES),
     ("/api/cv/", MAX_OPERATION_BYTES),
     ("/api/auth/", AUTH_BODY_BYTES),

@@ -68,9 +68,9 @@ class TokenCounts(MetadataModel):
 
 
 class UsageMetadata(MetadataModel):
-    live: TokenCounts
-    setup: TokenCounts
-    report: TokenCounts
+    live: TokenCounts | None
+    setup: TokenCounts | None
+    report: TokenCounts | None
 
 
 class TimingMetadata(MetadataModel):

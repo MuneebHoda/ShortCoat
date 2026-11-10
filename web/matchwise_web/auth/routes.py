@@ -1,6 +1,7 @@
 """Small, same-origin HTTP surface; credentials travel only in secure cookies."""
 
 from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -18,6 +19,9 @@ from .cookies import (
 from .errors import AuthCode, AuthError, fail_auth
 from .inputs import AUTH_BODY_BYTES, LogoutInput
 from .service import AuthService, require_same_origin
+
+if TYPE_CHECKING:
+    from ..analytics.service import AnalyticsService
 
 _ERRORS: dict[AuthCode, tuple[int, str]] = {
     "invalid_credentials": (401, "That email and code don't match an invited account."),
@@ -115,8 +119,27 @@ def add_auth_routes(application: FastAPI) -> None:
             visitor = service.codec().visitor(
                 read_cookie(request, VISITOR_COOKIE), read_cookie(request, VISITOR_PROOF_COOKIE)
             )
+            analytics: AnalyticsService | None = getattr(
+                request.app.state, "analytics_service", None
+            )
+            if analytics is not None:
+                try:
+                    await analytics.server_event(visitor.id, None, "sign_in_attempt")
+                except Exception:
+                    pass  # Metadata availability cannot change the authentication outcome.
             raw = await _read(request)
             result = await run_in_threadpool(service.login, raw, visitor)
+            if analytics is not None:
+                try:
+                    principal = await run_in_threadpool(
+                        service.current, result.cookie.get_secret_value()
+                    )
+                    if principal is not None:
+                        await analytics.server_event(
+                            visitor.id, principal.user_id, "sign_in_success"
+                        )
+                except Exception:
+                    pass  # Only identifiers cross the analytics boundary; never credentials.
             response = _reply({"authenticated": True, "isAdmin": result.is_admin})
             response.set_cookie(
                 SESSION_COOKIE,

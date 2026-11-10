@@ -19,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .allowance.routes import add_allowance_routes
 from .allowance.service import AllowanceService
+from .analytics.routes import add_analytics_routes
+from .analytics.service import AnalyticsService
 from .auth.routes import add_auth_routes
 from .auth.service import AuthService
 from .config import WebSettings
@@ -58,6 +60,7 @@ def create_app(
     auth_service_factory: Callable[[WebSettings], AuthService] | None = None,
     allowance_service_factory: Callable[[WebSettings], AllowanceService] | None = None,
     cv_service_factory: Callable[[WebSettings], CvService] | None = None,
+    analytics_service_factory: Callable[[WebSettings], AnalyticsService] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -102,6 +105,14 @@ def create_app(
                 startup.push_async_callback(allowance.aclose)
             if service is not None:
                 startup.push_async_callback(service.aclose)
+            analytics = (
+                analytics_service_factory(settings)
+                if analytics_service_factory is not None
+                else AnalyticsService.from_settings(settings)
+            )
+            application.state.analytics_service = analytics
+            if analytics is not None:
+                startup.push_async_callback(run_in_threadpool, analytics.close)
             planner = (
                 build_setup_planner(settings, instructions) if cv_service_factory is None else None
             )
@@ -115,7 +126,13 @@ def create_app(
             startup.push_async_callback(cv.aclose)
             if interview_service_factory is None:
                 service = build_interview_service(
-                    settings, instructions, auth, allowance, cv, interview_client_factory
+                    settings,
+                    instructions,
+                    auth,
+                    allowance,
+                    cv,
+                    interview_client_factory,
+                    analytics=analytics,
                 )
                 if service is not None:
                     startup.push_async_callback(service.aclose)
@@ -159,8 +176,12 @@ def create_app(
                             if planner is not None:
                                 await planner.aclose()
                         finally:
-                            if auth is not None:
-                                await run_in_threadpool(auth.close)
+                            try:
+                                if auth is not None:
+                                    await run_in_threadpool(auth.close)
+                            finally:
+                                if analytics is not None:
+                                    await run_in_threadpool(analytics.close)
 
     application = FastAPI(
         title="Matchwise API",
@@ -187,6 +208,7 @@ def create_app(
 
     add_development_audio_route(application, development_audio_client_factory)
     add_auth_routes(application)
+    add_analytics_routes(application)
     add_allowance_routes(application)
     add_cv_routes(application)
     add_interview_routes(application)

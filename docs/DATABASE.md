@@ -53,9 +53,11 @@ development specialty, and General Surgery still requires #24's authorized pack.
 There are exactly three JSONB columns, each protected by PostgreSQL CHECKs and
 typed input validation:
 
-- `interviews.usage`: exactly `live`, `setup`, `report`; each contains exactly
+- `interviews.usage`: exactly `live`, `setup`, `report`; each known purpose contains exactly
   `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, all
-  nonnegative integer counters compatible with #31's handoff.
+  nonnegative integer counters compatible with #31's handoff. Issue #40's
+  `0004_partial_usage` migration permits null for an unobserved purpose, keeping
+  unknown distinct from measured zero without adding arbitrary fields.
 - `interviews.timings`: exactly `turns`, `medianEndToFirstAudioSeconds`,
   `p90EndToFirstAudioSeconds`. Zero turns has null measurements; positive turns
   requires finite nonnegative measurements with p90 at least the median. No raw
@@ -65,8 +67,9 @@ typed input validation:
   `count`. Unknown keys, nested content, free-form strings and unknown types fail.
 
 Unknown usage/timings and estimated cost remain SQL NULL, not fabricated zero
-estimates or untyped JSON null. #40 owns analytics ingestion, public event mapping,
-additional property contracts and price-table handling. Extending these allowlists
+estimates or an untyped top-level JSON null. [Analytics ingestion](ANALYTICS.md)
+defines #40's public event mapping, cumulative retry semantics and price-table
+handling. Extending these allowlists
 requires a reviewed schema/input change and migration; no generic escape field is
 provided.
 

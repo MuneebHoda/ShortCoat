@@ -171,7 +171,8 @@ def test_event_metadata_has_no_generic_string_properties() -> None:
 def test_usage_and_timings_match_only_the_supported_numeric_shapes() -> None:
     tokens = {"inputTokens": 1, "outputTokens": 2, "cacheReadTokens": 0, "cacheWriteTokens": 0}
     usage = {purpose: dict(tokens) for purpose in ("live", "setup", "report")}
-    assert UsageMetadata.parse(json.dumps(usage)).live.inputTokens == 1
+    parsed = UsageMetadata.parse(json.dumps(usage)).live
+    assert parsed is not None and parsed.inputTokens == 1
     for value in (CANARY, True, -1, 1.5):
         invalid = {"live": tokens | {"inputTokens": value}, "setup": tokens, "report": tokens}
         with pytest.raises(MetadataError) as failure:
