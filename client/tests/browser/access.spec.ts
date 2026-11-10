@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import type { Allowance } from "../../src/access/api";
 import type { PublicConfig } from "../../src/config/client";
+import { readAnalyticsType } from "./analytics";
 import { useStaticGraphics } from "./graphics";
 
 // Access tests assert sign-in, allowance and privacy flows, never 3D
@@ -57,6 +58,7 @@ type Scenario = {
   waitLogin?: Promise<void>;
   waitAllowance?: Promise<void>;
   calls: { path: string; method: string }[];
+  events: string[];
 };
 
 function gate() {
@@ -76,6 +78,7 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
     allowanceStatus: 200,
     failLoginNetwork: false,
     calls: [],
+    events: [],
     ...initial,
   };
   await page.route("**/api/**", async (route) => {
@@ -84,7 +87,10 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
     scenario.calls.push({ path, method: request.method() });
     let status = 200;
     let json: unknown;
-    if (path === "/api/config") json = configuration;
+    if (path === "/api/events") {
+      scenario.events.push(readAnalyticsType(request));
+      json = { schemaVersion: 1, code: "accepted" };
+    } else if (path === "/api/config") json = configuration;
     else if (path === "/api/auth/me") {
       status = scenario.authenticated ? 200 : 401;
       json = scenario.authenticated
@@ -174,8 +180,10 @@ async function expectHold(page: Page) {
 
 function expectNoStart(scenario: Scenario) {
   expect(
-    scenario.calls.some(({ path }) =>
-      /interview\/start|privacy|acknowledge|consent|events|survey/.test(path),
+    scenario.calls.some(
+      ({ path }) =>
+        path !== "/api/events" &&
+        /interview\/start|privacy|acknowledge|consent|events|survey/.test(path),
     ),
   ).toBe(false);
 }
@@ -217,6 +225,32 @@ test("landing explains invited practice and accurate AI limits without fabricate
   await expect(page.getByText(/Pilot access is by invitation/)).toBeVisible();
   await page.getByRole("link", { name: "Pilot sign-in" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  expectNoStart(scenario);
+});
+
+test("navigation sends only content-free milestones and the setup preview stays uncounted", async ({
+  page,
+}) => {
+  const scenario = await installApi(page);
+  const analyticsBodies: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/events")
+      analyticsBodies.push(request.postData() ?? "");
+  });
+  await page.goto("/setup");
+  await expect(page.getByText("Synthetic setup preview.")).toBeVisible();
+  await expect.poll(() => scenario.events).toEqual(["visit"]);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByLabel("Invited email", { exact: true })).toBeEnabled();
+  await signIn(page);
+  await expectHold(page);
+  await expect.poll(() => scenario.events).toEqual(["visit", "visit"]);
+  await page.getByRole("link", { name: "Coming soon", exact: true }).click();
+  await expect
+    .poll(() => scenario.events)
+    .toEqual(["visit", "visit", "coming_soon_viewed"]);
+  for (const marker of [syntheticEmail, syntheticCode, privateDetail])
+    expect(analyticsBodies.join(" ")).not.toContain(marker);
   expectNoStart(scenario);
 });
 

@@ -70,6 +70,8 @@ def _uuid(value: UUID) -> UUID:
 def _wire[Model: WireModel](value: Model, model: type[Model]) -> Model:
     failed = False
     try:
+        # Validate Python values before JSON can turn an invalid bool count into 1.
+        value = model.model_validate(value.model_dump(warnings="error"))
         result = model.from_json(
             value.model_dump_json(by_alias=True, warnings="error"), max_bytes=16384
         )

@@ -43,7 +43,7 @@ function recordingClient() {
 }
 
 describe("actual journey navigation analytics", () => {
-  it("records a visit and only the declared setup and coming-soon route milestones", () => {
+  it("records a visit and coming-soon milestone without counting the setup preview", () => {
     const client = recordingClient();
     render(<Journey client={client} />);
     expect(client.emit.mock.calls).toEqual([["visit"]]);
@@ -52,11 +52,7 @@ describe("actual journey navigation analytics", () => {
     fireEvent.click(screen.getByRole("link", { name: "Coming soon" }));
     fireEvent.click(screen.getByRole("link", { name: "Report placeholder" }));
 
-    expect(client.emit.mock.calls).toEqual([
-      ["visit"],
-      ["setup_started"],
-      ["coming_soon_viewed"],
-    ]);
+    expect(client.emit.mock.calls).toEqual([["visit"], ["coming_soon_viewed"]]);
   });
 
   it("does not emit while mock or demo analytics are disabled", () => {
@@ -74,7 +70,7 @@ describe("actual journey navigation analytics", () => {
     );
     expect(client.emit).not.toHaveBeenCalled();
     view.rerender(<Journey client={client} enabled initialPath="/setup" />);
-    expect(client.emit.mock.calls).toEqual([["visit"], ["setup_started"]]);
+    expect(client.emit.mock.calls).toEqual([["visit"]]);
   });
 
   it("re-emits only visit after sign-in so the server controls identity linkage", () => {
@@ -97,7 +93,7 @@ describe("actual journey navigation analytics", () => {
         <Journey client={client} initialPath="/setup" />
       </StrictMode>,
     );
-    expect(client.emit.mock.calls).toEqual([["visit"], ["setup_started"]]);
+    expect(client.emit.mock.calls).toEqual([["visit"]]);
   });
 
   it("never emits page text, form input, URL queries or decorative interactions", () => {
@@ -109,7 +105,7 @@ describe("actual journey navigation analytics", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decorative preview" }));
     fireEvent.click(screen.getByRole("link", { name: "Change query" }));
 
-    expect(client.emit.mock.calls).toEqual([["visit"], ["setup_started"]]);
+    expect(client.emit.mock.calls).toEqual([["visit"]]);
     expect(JSON.stringify(client.emit.mock.calls)).not.toContain(privateCanary);
   });
 });

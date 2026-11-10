@@ -34,9 +34,12 @@ _CANARY = "synthetic private CV transcript report content"
 
 
 @pytest.mark.parametrize("invalid", [True, -1.0, float("nan"), _CANARY])
-def test_invalid_usage_is_rejected_before_a_database_connection(invalid: object) -> None:
+@pytest.mark.parametrize("field", ["stt_seconds", "cv_question_count"])
+def test_invalid_usage_is_rejected_before_a_database_connection(
+    field: str, invalid: object
+) -> None:
     engine = Mock(spec=Engine)
-    value = _usage("synthetic-job").model_copy(update={"stt_seconds": invalid})
+    value = _usage("synthetic-job").model_copy(update={field: invalid})
     with pytest.raises(MetadataError) as caught:
         AnalyticsStore(engine).usage(uuid4(), value)
     engine.begin.assert_not_called()

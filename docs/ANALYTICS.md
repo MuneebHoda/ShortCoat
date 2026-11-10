@@ -48,7 +48,9 @@ raw peer addresses never enter analytics storage. This limit is not a distribute
 rate-limit guarantee; the existing single-process platform boundary still applies.
 
 The browser emits only real API-backed navigation/authentication milestones.
-Mock previews and decorative landing interactions emit nothing. Its bounded
+Mock previews and decorative landing interactions emit nothing. The current
+synthetic setup preview does not emit `setup_started`; the real setup entry must
+emit it when that API-backed flow is wired. Its bounded
 memory queue makes one bounded best-effort attempt and never uses browser storage.
 Report placeholders do not claim that a report was viewed or downloaded.
 
