@@ -334,6 +334,24 @@ def test_email_quota_survives_missing_and_forged_visitor_identifiers(
         assert _login(client).status_code == 429
 
 
+def test_forwarded_client_headers_cannot_reset_or_split_sign_in_quotas(
+    postgres_engine: Engine,
+) -> None:
+    # Issue #37: quotas key on the signed visitor proof and email hash, never on
+    # client-supplied address headers, so rotating them earns no extra attempts.
+    application, _, _ = _application(postgres_engine, Clock())
+    with TestClient(application, base_url=_ORIGIN) as client:
+        for index in range(5):
+            spoofed = f"198.51.100.{index}"
+            forged = {
+                "X-Forwarded-For": spoofed,
+                "X-Real-IP": spoofed,
+                "Forwarded": f"for={spoofed}",
+            }
+            assert _login(client, code="AAAA-AAAA", headers=forged).status_code == 401
+        assert _login(client, headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 429
+
+
 def test_visitor_quota_is_independent_of_email_and_resists_raw_uuid_changes(
     postgres_engine: Engine,
 ) -> None:

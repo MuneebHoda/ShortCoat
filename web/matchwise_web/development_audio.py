@@ -44,6 +44,8 @@ class LiveKitClient(Protocol):
 
 ClientFactory = Callable[[WebSettings], LiveKitClient]
 ErrorCode = Literal["disabled", "invalid_grants", "start_failed", "cleanup_failed"]
+# The development start request is an empty JSON object.
+DEVELOPMENT_AUDIO_BODY_BYTES = 64
 
 
 class DevelopmentAudioError(RuntimeError):
@@ -284,7 +286,7 @@ def add_development_audio_route(
         body = b""
         async for chunk in request.stream():
             body += chunk
-            if len(body) > 64:
+            if len(body) > DEVELOPMENT_AUDIO_BODY_BYTES:
                 return reply(400, {"detail": "An empty JSON object is required."})
         try:
             _EmptyStartRequest.model_validate_json(body)

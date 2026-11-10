@@ -25,6 +25,9 @@ from ..config import WebSettings
 from .ports import InterviewError, Principal
 from .service import InterviewService
 
+# Existing browser start/end and agent internal JSON bound.
+INTERVIEW_BODY_BYTES = 16384
+
 
 class _EphemeralResponse(JSONResponse):
     def __init__(
@@ -98,10 +101,10 @@ async def _read[Model: WireModel](request: Request, model: type[Model]) -> Model
     chunk = b""
     try:
         async for chunk in request.stream():
-            if len(chunk) > 16384 - len(body):
+            if len(chunk) > INTERVIEW_BODY_BYTES - len(body):
                 raise InterviewError("invalid_message")
             body.extend(chunk)
-        return model.from_json(bytes(body), max_bytes=16384)
+        return model.from_json(bytes(body), max_bytes=INTERVIEW_BODY_BYTES)
     finally:
         body.clear()
         chunk = b""
@@ -110,9 +113,20 @@ async def _read[Model: WireModel](request: Request, model: type[Model]) -> Model
 def _service_auth(request: Request) -> None:
     settings: WebSettings = request.app.state.settings
     configured = settings.agent_shared_secret
-    supplied = request.headers.get("authorization", "")
-    if configured is None or not hmac.compare_digest(
-        supplied.encode("utf-8"), f"Bearer {configured.get_secret_value()}".encode()
+    supplied = request.headers.getlist("authorization")
+    # Server-to-server calls carry no browser context. Browsers always attach
+    # Fetch Metadata (and Origin on POST), so a page cannot use a leaked secret.
+    browser = any(
+        name.lower() == "origin" or name.lower().startswith("sec-fetch-")
+        for name in request.headers
+    )
+    if (
+        configured is None
+        or browser
+        or len(supplied) != 1
+        or not hmac.compare_digest(
+            supplied[0].encode("utf-8"), f"Bearer {configured.get_secret_value()}".encode()
+        )
     ):
         raise InterviewError("unauthorized")
 
