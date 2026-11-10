@@ -144,8 +144,15 @@ class WebSettings(RuntimeSettings):
             self.require("anthropic_api_key")
             self.check_llm("setup", "claude-haiku-5-5")
         if self.price_table_json is not None:
-            # No machine-readable cost-table contract exists yet; issue #40 owns it.
-            raise ConfigurationError("PRICE_TABLE_JSON", "unverified_contract")
+            from .analytics.pricing import PriceTable
+
+            invalid_price = False
+            try:
+                PriceTable.from_json(self.price_table_json.get_secret_value(), max_bytes=32768)
+            except Exception:
+                invalid_price = True
+            if invalid_price:
+                raise ConfigurationError("PRICE_TABLE_JSON", "invalid_value")
         if self.database_url is not None:
             valid = False
             try:

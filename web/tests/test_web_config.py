@@ -126,7 +126,6 @@ def test_web_invalid_settings_fail_with_safe_location(setting: str, value: str, 
         ("LLM_SETUP_PROVIDER", "openai"),
         ("LLM_SETUP_MODEL", "unknown-model"),
         ("AUTH_MODE", "email_link"),
-        ("PRICE_TABLE_JSON", '{"invented_contract": 1}'),
     ],
 )
 def test_unverified_web_contracts_are_rejected(setting: str, value: str) -> None:

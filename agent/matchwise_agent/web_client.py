@@ -197,11 +197,14 @@ class AgentWebClient:
 class BoundLifecycleClient:
     """Use only after successful consumption and validation of the context envelope."""
 
-    def __init__(self, client: AgentWebClient, context: ContextEnvelope) -> None:
+    def __init__(
+        self, client: AgentWebClient, context: ContextEnvelope, *, close_client: bool = True
+    ) -> None:
         self._client = client
         self._interview_id = context.interview_id
         self._job_id = context.job_id
         self._instruction_version = context.instruction_version
+        self._close_client = close_client
 
     async def progress(self, event: Literal["started", "progress"], elapsed_seconds: float) -> None:
         await self._client.progress(
@@ -234,4 +237,5 @@ class BoundLifecycleClient:
         await self._client.end(self._interview_id, value)
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        if self._close_client:
+            await self._client.aclose()

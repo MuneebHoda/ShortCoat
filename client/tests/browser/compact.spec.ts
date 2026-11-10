@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { PublicConfig } from "../../src/config/client";
+import { readAnalyticsType } from "./analytics";
 import { useStaticGraphics } from "./graphics";
 
 // Compact layout tests measure sections, targets and clipping, never 3D
@@ -47,6 +48,7 @@ async function open(page: Page, path: string, heading: string) {
   const requests: string[] = [];
   const external: string[] = [];
   const errors: string[] = [];
+  const events: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname.startsWith("/api/")) requests.push(url.pathname);
@@ -60,7 +62,10 @@ async function open(page: Page, path: string, heading: string) {
   );
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === "/api/config")
+    if (pathname === "/api/events") {
+      events.push(readAnalyticsType(route.request()));
+      await route.fulfill({ json: { schemaVersion: 1, code: "accepted" } });
+    } else if (pathname === "/api/config")
       await route.fulfill({ json: configuration });
     else if (pathname === "/api/auth/me")
       await route.fulfill({
@@ -93,15 +98,26 @@ async function open(page: Page, path: string, heading: string) {
     : page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/api/auth/me",
       );
+  const mock = path.includes("demo=1") || path.includes("mock=1");
+  const initialEvent = mock
+    ? undefined
+    : page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/events",
+      );
   await page.goto(path);
   await session;
+  if (initialEvent) await (await initialEvent).finished();
   await expect(
     page.getByRole("heading", { level: 1, name: heading }),
   ).toBeVisible();
+  if (!mock) await expect.poll(() => events).toEqual(["visit"]);
   const bootstrap = requests.slice();
   expect(
-    bootstrap.every((path) => ["/api/config", "/api/auth/me"].includes(path)),
+    bootstrap.every((path) =>
+      ["/api/config", "/api/auth/me", "/api/events"].includes(path),
+    ),
   ).toBe(true);
+  expect(events).toEqual(mock ? [] : ["visit"]);
   if (path.includes("demo=1")) expect(bootstrap).toEqual([]);
   await page.evaluate(() => {
     const blocked = (kind: string): never => {
@@ -124,6 +140,7 @@ async function open(page: Page, path: string, heading: string) {
   });
   return async () => {
     expect(requests).toEqual(bootstrap);
+    expect(events).toEqual(mock ? [] : ["visit"]);
     expect(external).toEqual([]);
     expect(errors).toEqual([]);
     expect(

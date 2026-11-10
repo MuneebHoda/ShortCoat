@@ -32,6 +32,7 @@ InstructionVersion = Annotated[
     str, Field(min_length=10, max_length=80, pattern=r"^[A-Za-z0-9._-]+\+[0-9a-f]{8}$")
 ]
 Count = Annotated[int, Field(ge=0, le=9007199254740991)]
+ItemIdentifier = Annotated[str, Field(max_length=128, pattern=r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$")]
 Seconds = Annotated[float, Field(ge=0, le=86400, allow_inf_nan=False)]
 EndReason = Literal["completed", "user_ended", "hard_stop", "error"]
 ControlMethod = Literal["mw.pause", "mw.resume", "mw.mute", "mw.unmute", "mw.end"]
@@ -408,19 +409,36 @@ class TimingSummary(WireModel):
 
 
 class UsageRequest(WireModel):
+    """Cumulative job totals; null token purposes have not been measured."""
+
     schema_version: Literal[1]
     job_id: Identifier
-    live_tokens: TokenUsage
-    setup_tokens: TokenUsage
-    report_tokens: TokenUsage
+    live_tokens: TokenUsage | None
+    setup_tokens: TokenUsage | None
+    report_tokens: TokenUsage | None
     stt_seconds: Seconds
     tts_seconds: Seconds
     agent_minutes: Annotated[float, Field(ge=0, le=1440, allow_inf_nan=False)]
     report_delivered: bool
     timings: TimingSummary | None = None
+    asked_item_ids: Annotated[tuple[ItemIdentifier, ...], Field(max_length=64)] = ()
+    cv_question_count: Annotated[int, Field(ge=0, le=1_000_000)] = 0
+    red_flag_asked: bool = False
+    live_provider: Literal["anthropic"] | None = None
+    live_model: Literal["claude-haiku-5-5"] | None = None
+
+    @model_validator(mode="after")
+    def unique_questions(self) -> Self:
+        if len(self.asked_item_ids) != len(set(self.asked_item_ids)):
+            raise ValueError("duplicate_identifiers")
+        if (self.live_provider is None) != (self.live_model is None):
+            raise ValueError("incomplete_model_identity")
+        return self
 
 
 class EventRequest(WireModel):
+    """Cumulative occurrences for this interview/job/code, safe to retry."""
+
     schema_version: Literal[1]
     interview_id: UUID4
     job_id: Identifier

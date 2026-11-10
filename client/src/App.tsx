@@ -44,6 +44,11 @@ import {
   PrivacyHoldView,
   ComingSoonView,
 } from "./access/views";
+import {
+  createAnalyticsClient,
+  type AnalyticsClient,
+} from "./analytics/client";
+import { NavigationAnalytics } from "./analytics/NavigationAnalytics";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -506,13 +511,18 @@ function Application({
   interviewController,
   pilotClient,
   developmentJourney,
+  analyticsClient,
 }: {
   configClient?: ConfigClient;
   interviewController?: InterviewController;
   pilotClient?: PilotClient;
   developmentJourney?: DevelopmentJourney;
+  analyticsClient?: AnalyticsClient;
 }) {
   const [client] = useState(() => configClient ?? createConfigClient());
+  const [analytics] = useState(
+    () => analyticsClient ?? createAnalyticsClient(),
+  );
   const [pilot] = useState(() =>
     createPilotController(pilotClient ?? createPilotClient()),
   );
@@ -584,17 +594,24 @@ function Application({
   }
 
   return (
-    <ApplicationShell
-      key={snapshot.lifecycle}
-      config={config}
-      clientKind={client.kind}
-      interviewController={
-        snapshot.lifecycle === 0 ? interviewController : undefined
-      }
-      pilot={pilot}
-      snapshot={snapshot}
-      developmentJourney={developmentJourney}
-    />
+    <>
+      <NavigationAnalytics
+        client={analytics}
+        enabled={client.kind === "http" && !config.features.mockMode}
+        signedIn={snapshot.session !== null}
+      />
+      <ApplicationShell
+        key={snapshot.lifecycle}
+        config={config}
+        clientKind={client.kind}
+        interviewController={
+          snapshot.lifecycle === 0 ? interviewController : undefined
+        }
+        pilot={pilot}
+        snapshot={snapshot}
+        developmentJourney={developmentJourney}
+      />
+    </>
   );
 }
 

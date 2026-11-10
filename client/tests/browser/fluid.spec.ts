@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PublicConfig } from "../../src/config/client";
+import { readAnalyticsType } from "./analytics";
 
 // This suite exercises real WebGL. First paint compiles shaders and builds the
 // environment map, which software rendering on GPU-less CI runners can finish
@@ -36,6 +37,7 @@ const configuration: PublicConfig = {
 async function open(page: Page) {
   const requests: { url: string; method: string; type: string }[] = [];
   const errors: string[] = [];
+  const events: string[] = [];
   page.on("request", (request) =>
     requests.push({
       url: request.url(),
@@ -77,7 +79,11 @@ async function open(page: Page) {
   });
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === "/api/config") await route.fulfill({ json: configuration });
+    if (path === "/api/events") {
+      events.push(readAnalyticsType(route.request()));
+      await route.fulfill({ json: { schemaVersion: 1, code: "accepted" } });
+    } else if (path === "/api/config")
+      await route.fulfill({ json: configuration });
     else if (path === "/api/auth/me")
       await route.fulfill({
         status: 401,
@@ -96,12 +102,14 @@ async function open(page: Page) {
       name: "Find your voice before interview day.",
     }),
   ).toBeVisible();
+  await expect.poll(() => events).toEqual(["visit"]);
   const initialApi = requests.filter((request) =>
     new URL(request.url).pathname.startsWith("/api/"),
   );
   const initialCount = requests.length;
   return async () => {
     expect(errors).toEqual([]);
+    expect(events).toEqual(["visit"]);
     expect(
       requests.filter((request) =>
         new URL(request.url).pathname.startsWith("/api/"),

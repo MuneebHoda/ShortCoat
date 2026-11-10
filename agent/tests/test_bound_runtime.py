@@ -11,6 +11,7 @@ import httpx2
 import pytest
 from live_fixtures import make_instructions
 from livekit.agents import AgentSession, JobContext
+from livekit.agents.voice.events import SessionUsageUpdatedEvent
 from matchwise_agent import bound_runtime
 from matchwise_agent.config import AgentSettings
 from matchwise_agent.controls import InterviewRuntime, LifecycleSink
@@ -21,6 +22,7 @@ from pydantic import SecretStr
 from test_audio_runtime import ENV
 from test_controls import make_runtime, ready, request
 from test_room_controls import context
+from test_usage import sdk_usage
 
 
 @pytest.mark.parametrize("lost_context", [False, True])
@@ -126,6 +128,15 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
         def build(
             settings: AgentSettings, resources: AsyncExitStack, *, provider_recovery: bool = False
         ) -> AgentSession[None]:
+            async def flush() -> None:
+                observed.append("sdk_close")
+                final = sdk_usage(130)
+                final.model_usage[1] = final.model_usage[1].model_copy(
+                    update={"audio_duration": 17.5}
+                )
+                events["session_usage_updated"](SessionUsageUpdatedEvent(usage=final))
+
+            resources.push_async_callback(flush)
             return cast(AgentSession[None], Session())
 
         def runtime(*args: Any, **kwargs: Any) -> InterviewRuntime:
@@ -152,6 +163,7 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
             return h.runtime
 
         async def start(*args: Any) -> None:
+            events["session_usage_updated"](SessionUsageUpdatedEvent(usage=sdk_usage()))
             await ready(h)
             h.clock.advance(300.001)
             await h.runtime.control(
@@ -167,6 +179,18 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
                 return httpx2.Response(200, content=envelope.model_dump_json(by_alias=True))
             if message.url.path.endswith("/end"):
                 observed.append("end_accepted")
+            if message.url.path.endswith("/usage"):
+                from matchwise_core.interview_contracts import UsageRequest
+
+                value = UsageRequest.from_json(message.content)
+                assert value.stt_seconds == 17.5 and value.tts_seconds == 3.25
+                assert value.setup_tokens is None and value.report_tokens is None
+                assert value.live_tokens is not None and value.live_tokens.input_tokens == 80
+                assert value.live_provider == "anthropic"
+                assert value.live_model == "claude-haiku-5-5"
+                assert b"SYNTHETIC_PRIVATE_PROVIDER_CONTENT" not in message.content
+                assert not client._client.is_closed
+                observed.append("usage")
             return httpx2.Response(200, json={"schemaVersion": 1, "accepted": True})
 
         monkeypatch.setattr(bound_runtime, "asyncio", ShutdownAsyncio())
@@ -212,7 +236,14 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
             await bound_runtime.run_bound_session(
                 cast(JobContext, ctx), AgentSettings.from_environment(ENV), instructions, client
             )
-        assert observed == ["final_progress", "end", "end_accepted", "client_close"]
+        assert observed == [
+            "final_progress",
+            "end",
+            "end_accepted",
+            "sdk_close",
+            "usage",
+            "client_close",
+        ]
         assert client._client.is_closed and h.runtime.coordinator.closed
 
     asyncio.run(scenario())

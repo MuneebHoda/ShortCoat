@@ -6,6 +6,7 @@ from matchwise_core.instructions import InstructionSets
 from matchwise_core.interview_contracts import EventRequest, UsageRequest
 
 from ..allowance.service import AllowanceService
+from ..analytics.service import AnalyticsService
 from ..auth.service import AuthService
 from ..config import WebSettings
 from ..cv.service import CvService
@@ -32,6 +33,8 @@ def build_interview_service(
     allowance: AllowanceService | None,
     cv: CvService,
     client_factory: ClientFactory | None = None,
+    *,
+    analytics: AnalyticsService | None = None,
 ) -> InterviewService | None:
     if (
         auth is None
@@ -52,7 +55,8 @@ def build_interview_service(
         identity=auth,
         allowance=allowance,
         dispatch=LiveKitDispatch(settings, client_factory or create_livekit_client),
-        metadata=NonpersistentMetadata(),
+        metadata=analytics if analytics is not None else NonpersistentMetadata(),
+        analytics=analytics,
         setup=ReviewedSetupAdapter(cv, instructions),
         capacity=settings.max_concurrent_interviews,
     )

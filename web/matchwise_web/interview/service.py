@@ -7,6 +7,7 @@ from contextlib import AsyncExitStack
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from random import SystemRandom
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from fastapi import Request
@@ -37,6 +38,9 @@ from .ports import (
     SetupPort,
 )
 from .tickets import PreparedContext, TicketStore
+
+if TYPE_CHECKING:
+    from ..analytics.service import AnalyticsService
 
 
 async def _safe_await[T](operation: Awaitable[T]) -> T:
@@ -83,6 +87,7 @@ class InterviewService:
         allowance: AllowancePort,
         dispatch: DispatchPort,
         metadata: MetadataSink,
+        analytics: "AnalyticsService | None" = None,
         setup: SetupPort | None = None,
         capacity: int = 5,
         clock: Callable[[], float] = time.monotonic,
@@ -94,6 +99,7 @@ class InterviewService:
         self.allowance = allowance
         self.dispatch = dispatch
         self.metadata = metadata
+        self.analytics = analytics
         self.setup = setup
         self._wall_clock = wall_clock
         self._rng = rng if rng is not None else SystemRandom()
@@ -161,6 +167,23 @@ class InterviewService:
                 selection, self.instructions.specialties[request.specialty], self.instructions.core
             )
             await self.allowance.selected(record.interview_id, selection.random_item_ids)
+            if self.analytics is not None:
+                await self.analytics.prepared(
+                    record.interview_id,
+                    request,
+                    selection,
+                    http_request=http_request,
+                    program_tailored=bool(
+                        reviewed.context.program_name or reviewed.context.program_notes
+                    ),
+                    cv_provided=bool(
+                        reviewed.evaluator_inputs and reviewed.evaluator_inputs.cv_text
+                    ),
+                    personal_statement_provided=bool(
+                        reviewed.evaluator_inputs
+                        and reviewed.evaluator_inputs.personal_statement_text
+                    ),
+                )
             prepared = PreparedContext(
                 record.interview_id,
                 record.instruction_version,
@@ -222,6 +245,11 @@ class InterviewService:
             await self._abort(record, "start_failed")
             if cancelled:
                 raise asyncio.CancelledError("interview: start_cancelled")
+            if error_code == "capacity_unavailable" and self.analytics is not None:
+                try:
+                    await self.analytics.busy(http_request, owner.user_id)
+                except Exception:
+                    pass  # Preserve the original allowance/capacity error.
             raise InterviewError(error_code)
         assert response is not None
         return response
@@ -242,6 +270,11 @@ class InterviewService:
                 cancelled = True
             except Exception:
                 failed = True
+            if self.analytics is not None:
+                try:
+                    await asyncio.wait_for(self.analytics.lifecycle(record.interview_id), 10)
+                except Exception:
+                    pass  # Reservation failure may precede creation of a metadata row.
             return failed, cancelled
 
         # Repeated request cancellation must not interrupt reservation release.
@@ -294,6 +327,12 @@ class InterviewService:
                 if record.terminal:
                     raise InterviewError("context_unavailable")
                 if request.instruction_version != record.instruction_version:
+                    if self.analytics is not None:
+                        await _safe_await(
+                            self.analytics.instruction(
+                                request.interview_id, request.job_id, request.instruction_version
+                            )
+                        )
                     raise InterviewError("incompatible")
                 prepared = self._tickets.peek(request.interview_id, request.ticket)
                 if prepared.session_key is not None and not await _safe_await(
@@ -303,6 +342,12 @@ class InterviewService:
                     raise InterviewError("unauthorized")
                 # Bind first. No subsequent await separates destructive take and response creation.
                 await _safe_await(self.allowance.bind_job(request.interview_id, request.job_id))
+                if self.analytics is not None:
+                    await _safe_await(
+                        self.analytics.instruction(
+                            request.interview_id, request.job_id, request.instruction_version
+                        )
+                    )
                 if prepared.session_key is not None and not await _safe_await(
                     self.identity.session_valid(record.owner_id, prepared.session_key)
                 ):
@@ -320,11 +365,17 @@ class InterviewService:
 
     async def progress(self, interview_id: UUID, value: ProgressRequest) -> None:
         record = await self._bound(interview_id, value.job_id)
+        if self.analytics is not None:
+            await _safe_await(
+                self.analytics.instruction(interview_id, value.job_id, value.instruction_version)
+            )
         if value.instruction_version != record.instruction_version:
             raise InterviewError("incompatible")
         if not record.job_id:
             raise InterviewError("context_unavailable")
         await _safe_await(self.allowance.progress(interview_id, value))
+        if self.analytics is not None:
+            await _safe_await(self.analytics.lifecycle(interview_id))
 
     async def end(self, interview_id: UUID, value: EndRequest) -> None:
         record = await self._bound(interview_id, value.job_id)
@@ -333,6 +384,8 @@ class InterviewService:
         await _safe_await(self.allowance.end(interview_id, value))
         if value.error_code == "context_lost":
             await _safe_await(self.dispatch.cleanup(record))
+        if self.analytics is not None:
+            await _safe_await(self.analytics.lifecycle(interview_id))
 
     async def usage(self, interview_id: UUID, value: UsageRequest) -> None:
         await self._bound(interview_id, value.job_id)

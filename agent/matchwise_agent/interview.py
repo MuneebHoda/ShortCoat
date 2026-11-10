@@ -25,7 +25,14 @@ from matchwise_core.selection import (
 
 from .control import Control, ControlParser, OutputGuard, ParsedReply
 from .live_llm import LiveInterviewLLM
-from .prompts import ConversationTurn, LiveModelAdapter, ModelPort, StudentContext, build_prompt
+from .prompts import (
+    ConversationTurn,
+    LiveModelAdapter,
+    ModelMetrics,
+    ModelPort,
+    StudentContext,
+    build_prompt,
+)
 from .speech import LiveKitSpeech, SpeechPort
 from .state import Action, Clock, InterviewState, Transition, start_interview, transition
 
@@ -240,6 +247,11 @@ class InterviewCoordinator:
     @property
     def metrics(self) -> CoordinatorMetrics:
         return self._metrics
+
+    @property
+    def model_metrics(self) -> tuple[ModelMetrics, ...]:
+        """Numeric completions only; prompts and provider objects stay private."""
+        return self._model.metrics if isinstance(self._model, LiveModelAdapter) else ()
 
     @property
     def ready(self) -> bool:
