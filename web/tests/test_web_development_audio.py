@@ -37,6 +37,8 @@ PRODUCTION_ENV = DEV_ENV | {
     "ADMIN_EMAILS": "admin@synthetic.invalid",
     "AGENT_SHARED_SECRET": "synthetic-shared-secret",
     "ANTHROPIC_API_KEY": "synthetic-anthropic-secret",
+    # Issue #37: production requires its explicit browser origin.
+    "PUBLIC_ORIGIN": "https://shortcoat.synthetic.invalid",
 }
 
 

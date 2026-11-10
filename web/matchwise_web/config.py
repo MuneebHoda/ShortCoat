@@ -1,5 +1,7 @@
 """Web settings, including policy constants rather than authentication behavior."""
 
+import re
+from ipaddress import ip_address
 from typing import Literal, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -7,8 +9,50 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from matchwise_core.config import ConfigurationError, OptionalSecret, RuntimeSettings
 from pydantic import Field, field_validator, model_validator
 
+_DNS_NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*")
+
+
+def canonical_origin(value: str, setting: str) -> str:
+    """Return `scheme://host[:port]` or raise a value-free configuration error."""
+    result: str | None = None
+    try:
+        url = urlsplit(value)
+        host = url.hostname or ""
+        literal = False
+        try:
+            ip_address(host)
+            literal = True
+        except ValueError:
+            pass
+        if (
+            value.isascii()
+            and not any(char.isspace() or char == "\\" for char in value)
+            and url.scheme in {"http", "https"}
+            and (literal or _DNS_NAME.fullmatch(host) is not None)
+            and url.username is None
+            and url.password is None
+            and url.path in {"", "/"}
+            and not url.query
+            and not url.fragment
+            and not url.netloc.endswith(":")
+            and (url.port is None or 1 <= url.port <= 65535)
+        ):
+            default = 443 if url.scheme == "https" else 80
+            shown = f"[{host}]" if ":" in host else host
+            port = "" if url.port in {None, default} else f":{url.port}"
+            result = f"{url.scheme}://{shown}{port}"
+    except ValueError:
+        pass
+    if result is None:
+        raise ConfigurationError(setting, "invalid_value")
+    return result
+
 
 class WebSettings(RuntimeSettings):
+    # The browser-visible origin behind any TLS-terminating proxy. When set, the
+    # same-origin check compares against it instead of request scheme/Host, so
+    # forwarded headers never select a trusted origin. Required in production.
+    public_origin: str | None = Field(default=None, repr=False)
     app_name: str = Field(default="ShortCoat", min_length=1, repr=False)
     persona_name: str = Field(default="Dr. Morgan", min_length=1, repr=False)
     port: int = Field(default=5000, ge=1, le=65535)
@@ -43,6 +87,16 @@ class WebSettings(RuntimeSettings):
     eye_tracking_enabled: bool = True
     price_table_json: OptionalSecret = Field(default=None, repr=False)
     timezone: str = Field(default="America/Chicago", repr=False)
+
+    @field_validator("public_origin", mode="before")
+    @classmethod
+    def blank_origin(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_origin")
+    @classmethod
+    def valid_origin(cls, value: str | None) -> str | None:
+        return None if value is None else canonical_origin(value, "PUBLIC_ORIGIN")
 
     @field_validator("app_name", "persona_name")
     @classmethod
@@ -79,6 +133,13 @@ class WebSettings(RuntimeSettings):
 
     @model_validator(mode="after")
     def check_web(self) -> Self:
+        if self.app_env == "production":
+            # Production must name its browser origin; it never infers one from
+            # proxy-controlled scheme/Host values, and it is served only over TLS.
+            self.require("public_origin")
+            assert self.public_origin is not None
+            if not self.public_origin.startswith("https://"):
+                raise ConfigurationError("PUBLIC_ORIGIN", "unsafe_mode")
         if self.setup_planner_enabled:
             self.require("anthropic_api_key")
             self.check_llm("setup", "claude-haiku-5-5")

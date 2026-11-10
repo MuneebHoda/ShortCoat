@@ -13,12 +13,11 @@ from starlette.types import Receive, Scope, Send
 from .auth import authenticate
 from .errors import CvError, fail_cv
 from .ingestion import _receive, _request_headers
-from .limits import INGEST_TIMEOUT_SECONDS
+from .limits import INGEST_TIMEOUT_SECONDS, MAX_OPERATION_BYTES
 from .service import CvService
 from .store import Reservation
 
 _HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache", "Vary": "Cookie"}
-_OPERATION_BYTES = 64 * 1024
 _FACT_ID: TypeAdapter[str] = TypeAdapter(FactId)
 
 
@@ -57,10 +56,10 @@ async def _operation(request: Request, *, removal: bool = False) -> tuple[UUID, 
         media_type, parameters, length = _request_headers(request)
         if media_type != b"application/json" or parameters not in ({}, {b"charset": b"utf-8"}):
             fail_cv("unsupported_format")
-        if length is not None and length > _OPERATION_BYTES:
+        if length is not None and length > MAX_OPERATION_BYTES:
             fail_cv("resource_limit")
         async with asyncio.timeout(INGEST_TIMEOUT_SECONDS):
-            received = await _receive(request, raw.extend, _OPERATION_BYTES)
+            received = await _receive(request, raw.extend, MAX_OPERATION_BYTES)
         if length is not None and length != received:
             fail_cv("invalid_request")
 
