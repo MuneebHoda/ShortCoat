@@ -1,4 +1,4 @@
-# Evidence-backed report validation (#12)
+# Evidence-backed report validation (#12) and evaluation (#35)
 
 This server-only package implements validation and deterministic math for
 `ItemResult`, `ScoreSheet` and `Feedback` from
@@ -11,7 +11,7 @@ compute speech metrics or persist content.
 `ReportContext` contains immutable, bounded, private inputs: asked-item metadata,
 completed/incomplete student and interviewer segments, the existing validated
 `Domains` configuration, optional original `EvaluatorInputs`, and explicitly
-authorized source facts. It is not a browser/wire model. Future #35 owns adapting
+authorized source facts. It is not a browser/wire model. The #35 adapter (below) adapts
 agent history and original documents into these inputs.
 
 Evidence quotes use `{segmentId, text}` internally. Each quote must literally
@@ -85,20 +85,63 @@ report content. Check availability before generation in #35. Fewer than two
 supported strongest/weakest entries and null unsupported model answers/scores are
 permitted. Cancellation remains cancellation, not fallback success.
 
-There is no I/O, logging, global content cache or provider call in this package.
-Parsed output is bounded to 512 KiB; private source inputs and per-request indexes
+Validation performs no I/O, logging, global content caching or provider calls.
+Only the #35 evaluator below calls the caller-owned gateway. Parsed output is bounded to 512 KiB; private source inputs and per-request indexes
 have separate bounds. Representations and public failures omit content and discard
 private arguments from their own failure frames. Owners must release the context,
 validator and outcomes at job completion; this does not promise physical memory
 zeroization. Browser delivery, acknowledgement/cleanup, PDF and storage boundaries
 remain #39/#44 and the existing approved lifetimes.
 
+## End-of-interview evaluation (#35)
+
+`ReportEvaluator(gateway, EvaluatorPrompts(core, specialty), concurrency=…)`
+orchestrates evaluation through the existing #29 `Gateway` and the validators
+above. It is memory-only and makes no live calls unless an owner injects it.
+
+- **Routing.** Only asked items with completed student segments are evaluated.
+  Each ITEM request carries that item's segments, its read-only rubric entry
+  from the validated instruction snapshot, and the original CV/statement plus
+  authorized source facts as `untrustedData`. Program notes, measured delivery
+  and camera support enter only the single SYNTHESIS request. Unanswered,
+  incomplete and drawn-but-unasked items are never sent.
+- **Prompts.** One stable system block (evaluator instructions, anchors, domains
+  and fixed rules) is shared by every mode so the adapter's existing prompt cache
+  applies. `warm_up(deadline=…)` sends only static content during wind-down.
+- **Bounds.** ITEM calls run with caller-chosen concurrency (1–64), then one
+  SYNTHESIS call. Each call keeps the gateway's own per-unit deadline and single
+  repair; the caller's absolute deadline also bounds queued items, repairs and
+  synthesis together. There is no outer retry.
+- **Fallback.** A failed or mis-attributed ITEM, an expired deadline or a failed
+  SYNTHESIS returns `fallback(validated_items)` (`validation_failed`, keeping
+  only revalidated items). Zero completed answers give `insufficient_evidence`;
+  lost state gives `unavailable`; no model call is made in either case.
+- **Measurements.** `DeliveryMetrics` and camera support are passed through by
+  code in `EvaluationResult`. Model output cannot replace them, and an attempt
+  to add measured values fails validation.
+- **Attribution.** `EvaluationResult.calls` holds one `EvaluationCall` per call
+  (phase, provider, model, status, attempts, elapsed seconds, token usage). It
+  contains no item IDs, prompts, results or exception text.
+- **Cancellation.** Task cancellation or the optional `cancelled` event cancels
+  every pending worker and raises `CancelledError`; no partial result is
+  returned.
+
+The agent adapter `matchwise_agent.report_evaluation` converts a
+`TerminalSnapshot` into a `ReportContext`, using only code-authorized asked IDs
+and finalized history. `EvaluationConsumer` implements the existing
+`ReportConsumer` interface (`create_bound_runtime(report_consumer=…)`). It hands
+the result to an injected `receive(result, lease)` callable and always disposes
+the lease. Runtime shutdown cancels it. Wiring it into the live worker, choosing
+the concurrency and deadline values, report transport/ACK (#39), UI/PDF (#44) and
+persisted analytics remain separate approved work. Source facts are split from
+the original documents into sentence/line clauses, capped at the context limit.
+
 ## Synthetic verification
 
 From the repository root, with the locked workspace installed:
 
 ```sh
-uv run --all-packages --locked pytest core/tests/test_report_context.py core/tests/test_report_gateway.py core/tests/test_report_references.py core/tests/test_report_scoring.py core/tests/test_report_validation.py
+uv run --all-packages --locked pytest core/tests/test_report_context.py core/tests/test_report_gateway.py core/tests/test_report_references.py core/tests/test_report_scoring.py core/tests/test_report_validation.py core/tests/test_report_evaluation.py agent/tests/test_report_evaluation_adapter.py
 uv run --all-packages --locked pytest --cov --cov-report=term-missing --cov-report=xml
 ```
 
