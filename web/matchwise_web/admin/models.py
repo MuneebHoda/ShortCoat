@@ -19,7 +19,11 @@ class Filters(WireModel):
 
     @model_validator(mode="after")
     def bounded_period(self) -> Self:
-        if self.end < self.start or self.end - self.start > timedelta(days=365):
+        if (
+            self.end == date.max
+            or self.end < self.start
+            or self.end - self.start > timedelta(days=365)
+        ):
             raise ValueError("invalid_period")
         return self
 

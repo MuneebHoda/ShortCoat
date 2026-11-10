@@ -219,7 +219,7 @@ export function createAdminClient(): AdminClient {
         invalid();
       const result = await read(response);
       return csv
-        ? new Blob([result], { type: "text/csv;charset=utf-8" })
+        ? new Blob(["\ufeff", result], { type: "text/csv;charset=utf-8" })
         : parseWireJSON(result, 2 * 1024 * 1024);
     } catch (error) {
       if (init.signal?.aborted)

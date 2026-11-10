@@ -116,6 +116,14 @@ describe("admin API boundary", () => {
       specialty: "general-surgery",
     });
     expect(result).toBeInstanceOf(Blob);
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () =>
+        reject(new Error("Could not inspect synthetic CSV"));
+      reader.readAsArrayBuffer(result);
+    });
+    expect([...new Uint8Array(bytes).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(fetcher.mock.calls[0][0]).toBe(
       "/api/admin/export.csv?start=2026-11-01&end=2026-11-03&specialty=general-surgery",
     );

@@ -158,6 +158,7 @@ def test_invalid_or_uninvited_tool_inputs_never_echo_or_log_content(
         "specialty=other",
         "email=private",
         "start=2026-11-01&start=2026-11-02",
+        "start=9999-12-31&end=9999-12-31",
     ],
 )
 def test_bad_filters_fail_before_queries(
