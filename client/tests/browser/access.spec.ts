@@ -2,6 +2,13 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import type { Allowance } from "../../src/access/api";
 import type { PublicConfig } from "../../src/config/client";
+import { useStaticGraphics } from "./graphics";
+
+// Access tests assert sign-in, allowance and privacy flows, never 3D
+// rendering; see graphics.ts.
+test.beforeEach(async ({ page }) => {
+  await useStaticGraphics(page);
+});
 
 const configuration: PublicConfig = {
   appName: "ShortCoat",

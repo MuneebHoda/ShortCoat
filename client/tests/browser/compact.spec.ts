@@ -7,6 +7,13 @@ import {
 } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { PublicConfig } from "../../src/config/client";
+import { useStaticGraphics } from "./graphics";
+
+// Compact layout tests measure sections, targets and clipping, never 3D
+// rendering; see graphics.ts.
+test.beforeEach(async ({ page }) => {
+  await useStaticGraphics(page);
+});
 
 const styles = ["Traditional", "Behavioral", "Situational/Ethics"];
 const scenes = ["Prompt", "Example response", "Reflection"];
