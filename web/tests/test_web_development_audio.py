@@ -101,9 +101,10 @@ def synthetic_public_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
         main,
         "load_instruction_sets",
         lambda *args, **kwargs: SimpleNamespace(
+            instruction_version="synthetic-v1+1234abcd",
             public_specialties=(
                 PublicSpecialty(id="internal-medicine", name="Internal Medicine", status="active"),
-            )
+            ),
         ),
     )
 

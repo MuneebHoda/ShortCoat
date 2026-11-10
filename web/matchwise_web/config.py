@@ -86,6 +86,8 @@ class WebSettings(RuntimeSettings):
     max_concurrent_interviews: int = Field(default=5, ge=1, le=5)
     eye_tracking_enabled: bool = True
     price_table_json: OptionalSecret = Field(default=None, repr=False)
+    admin_plan_json: OptionalSecret = Field(default=None, repr=False)
+    admin_content_status: Literal["unknown", "draft", "reviewed"] = "unknown"
     timezone: str = Field(default="America/Chicago", repr=False)
 
     @field_validator("public_origin", mode="before")
@@ -133,6 +135,16 @@ class WebSettings(RuntimeSettings):
 
     @model_validator(mode="after")
     def check_web(self) -> Self:
+        if self.admin_plan_json is not None:
+            from .admin.models import Plan
+
+            invalid_plan = False
+            try:
+                Plan.from_json(self.admin_plan_json.get_secret_value(), max_bytes=2048)
+            except Exception:
+                invalid_plan = True
+            if invalid_plan:
+                raise ConfigurationError("ADMIN_PLAN_JSON", "invalid_value")
         if self.app_env == "production":
             # Production must name its browser origin; it never infers one from
             # proxy-controlled scheme/Host values, and it is served only over TLS.

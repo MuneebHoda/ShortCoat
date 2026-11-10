@@ -21,6 +21,7 @@ _WINDOW = timedelta(days=30)
 _ABANDON = timedelta(seconds=180)
 _LOCK = (1936224116, 1634495607)
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _utc_now() -> datetime:
@@ -188,6 +189,46 @@ class AllowanceStore:
         with self._transaction() as (connection, now):
             self._owner(connection, owner)
             return self._status(connection, owner, now)
+
+    def issue_grant(self, request_id: UUID, recipient_hash: str, actor_id: str) -> None:
+        """Issue exactly one grant per action; the HTTP caller must require admin.
+
+        The existing grant primary key is the durable idempotency key. No new
+        accounting rule or raw email is introduced. Replays remain idempotent
+        after the grant has been consumed, including across server restarts.
+        """
+        identifier, actor = _uuid(request_id), _uuid(actor_id)
+        if (
+            identifier.version != 4
+            or type(recipient_hash) is not str
+            or _HASH.fullmatch(recipient_hash) is None
+        ):
+            fail_allowance("invalid_message")
+        with self._transaction() as (connection, now):
+            recipient = connection.execute(
+                select(users.c.id).where(users.c.email_hash == recipient_hash)
+            ).scalar_one_or_none()
+            actor_hash = connection.execute(
+                select(users.c.email_hash).where(users.c.id == actor)
+            ).scalar_one_or_none()
+            if recipient is None or actor_hash is None:
+                fail_allowance("invalid_message")
+            previous = (
+                connection.execute(
+                    select(grants).where(grants.c.id == identifier).with_for_update()
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if previous is not None:
+                if previous["user_id"] != recipient or previous["granted_by_hash"] != actor_hash:
+                    fail_allowance("invalid_message")
+                return
+            connection.execute(
+                grants.insert().values(
+                    id=identifier, user_id=recipient, granted_by_hash=actor_hash, created_at=now
+                )
+            )
 
     def reserve(self, record: InterviewRecord) -> None:
         owner, identifier = _uuid(record.owner_id), _uuid(record.interview_id)

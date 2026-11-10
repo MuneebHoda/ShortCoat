@@ -49,6 +49,7 @@ import {
   type AnalyticsClient,
 } from "./analytics/client";
 import { NavigationAnalytics } from "./analytics/NavigationAnalytics";
+import { AdminDashboard } from "./admin/AdminDashboard";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -461,11 +462,7 @@ function ApplicationShell({
             <Route
               path="/admin"
               element={
-                <PreviewPage
-                  step="Staff area"
-                  title="A place for the pilot team."
-                  description="Administrative tools are being prepared. No account information, usage data, or administrative actions are available on this page."
-                />
+                <AdminDashboard preview={clientKind === "development-mock"} />
               }
             />
             <Route

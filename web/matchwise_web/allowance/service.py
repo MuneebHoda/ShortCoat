@@ -85,6 +85,9 @@ class AllowanceService:
     async def read(self, owner_id: str) -> AllowanceStatus:
         return await self._call(lambda: self.store.read(owner_id))
 
+    async def issue_grant(self, request_id: UUID, recipient_hash: str, actor_id: str) -> None:
+        await self._call(lambda: self.store.issue_grant(request_id, recipient_hash, actor_id))
+
     async def reserve(self, record: InterviewRecord) -> None:
         await self._call(lambda: self.store.reserve(record))
 

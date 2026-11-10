@@ -1,0 +1,111 @@
+.admin-page {
+  max-width: 100%;
+  min-width: 0;
+}
+.admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.admin-filters label,
+.admin-tools form {
+  display: grid;
+  gap: 0.5rem;
+}
+.admin-page input,
+.admin-page select {
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  border: 1px solid #9baec1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #18334c;
+}
+.admin-page button {
+  min-height: 2.75rem;
+  padding: 0.55rem 1rem;
+  font: inherit;
+  border: 1px solid #627e9c;
+  border-radius: 0.5rem;
+  background: #f4f8fc;
+  color: #18334c;
+  cursor: pointer;
+}
+.admin-page button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.admin-page :focus-visible {
+  outline: 3px solid #346dba;
+  outline-offset: 3px;
+}
+.admin-banner {
+  padding: 1rem;
+  border-left: 4px solid #b77914;
+  background: #fff5d9;
+  color: #573c13;
+}
+.admin-panels {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 2rem;
+}
+.admin-panels section {
+  min-width: 0;
+}
+.admin-note {
+  max-width: 80ch;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.admin-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid #d3deea;
+  border-radius: 0.6rem;
+}
+.admin-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.admin-page th,
+.admin-page td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.8rem;
+  border-bottom: 1px solid #d3deea;
+  overflow-wrap: anywhere;
+}
+.admin-page th {
+  background: #eaf1f8;
+  color: #18334c;
+}
+.admin-page td {
+  min-width: 8rem;
+}
+.admin-page tr:last-child td {
+  border-bottom: 0;
+}
+.admin-tools {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d3deea;
+}
+.admin-tools form {
+  margin: 1.5rem 0;
+  max-width: 32rem;
+}
+.admin-meta code {
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .admin-page button,
+  .admin-scroll {
+    border-color: ButtonText;
+  }
+}
