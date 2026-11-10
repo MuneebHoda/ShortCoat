@@ -17,6 +17,8 @@ from matchwise_core.instructions import (
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from .admin.routes import add_admin_routes
+from .admin.service import AdminService
 from .allowance.routes import add_allowance_routes
 from .allowance.service import AllowanceService
 from .analytics.routes import add_analytics_routes
@@ -61,6 +63,7 @@ def create_app(
     allowance_service_factory: Callable[[WebSettings], AllowanceService] | None = None,
     cv_service_factory: Callable[[WebSettings], CvService] | None = None,
     analytics_service_factory: Callable[[WebSettings], AnalyticsService] | None = None,
+    admin_service_factory: Callable[[WebSettings], AdminService] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -113,6 +116,16 @@ def create_app(
             application.state.analytics_service = analytics
             if analytics is not None:
                 startup.push_async_callback(run_in_threadpool, analytics.close)
+            admin = (
+                admin_service_factory(settings)
+                if admin_service_factory is not None
+                else AdminService.from_settings(settings, instructions.instruction_version)
+                if settings.database_url is not None
+                else None
+            )
+            application.state.admin_service = admin
+            if admin is not None:
+                startup.push_async_callback(run_in_threadpool, admin.close)
             planner = (
                 build_setup_planner(settings, instructions) if cv_service_factory is None else None
             )
@@ -180,8 +193,12 @@ def create_app(
                                 if auth is not None:
                                     await run_in_threadpool(auth.close)
                             finally:
-                                if analytics is not None:
-                                    await run_in_threadpool(analytics.close)
+                                try:
+                                    if analytics is not None:
+                                        await run_in_threadpool(analytics.close)
+                                finally:
+                                    if admin is not None:
+                                        await run_in_threadpool(admin.close)
 
     application = FastAPI(
         title="Matchwise API",
@@ -208,6 +225,7 @@ def create_app(
 
     add_development_audio_route(application, development_audio_client_factory)
     add_auth_routes(application)
+    add_admin_routes(application)
     add_analytics_routes(application)
     add_allowance_routes(application)
     add_cv_routes(application)

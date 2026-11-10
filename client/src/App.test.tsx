@@ -95,7 +95,7 @@ const routes = [
   ["/report", "Room to reflect and grow."],
   ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
-  ["/admin", "A place for the pilot team."],
+  ["/admin", "Pilot dashboard"],
 ];
 
 describe("application routes", () => {
@@ -267,6 +267,9 @@ describe("application routes", () => {
           screen.getByRole("button", { name: "Continue to format" }),
         );
         expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+      } else if (path === "/admin") {
+        expect(document.querySelectorAll('input[type="date"]')).toHaveLength(2);
+        expect(document.querySelector('input[type="email"]')).toBeNull();
       } else if (path !== "/sign-in")
         expect(document.querySelector("input")).toBeNull();
       expect(document.querySelector("video, audio, iframe")).toBeNull();

@@ -1,0 +1,286 @@
+{
+  "schemaVersion": 1,
+  "filters": {
+    "start": "2026-11-01",
+    "end": "2026-11-03",
+    "specialty": null
+  },
+  "instructionVersion": "synthetic-v1+1234abcd",
+  "contentStatus": "draft",
+  "tables": [
+    {
+      "id": "funnel",
+      "title": "Pilot funnel",
+      "columns": ["Stage", "Count", "Unit"],
+      "rows": [
+        ["Visitors", 3, "distinct visitors"],
+        ["Signed in", 3, "distinct users"],
+        ["Started setup", 2, "distinct visitors"],
+        ["Started an interview", 3, "interviews"],
+        ["Completed", 2, "interviews"],
+        ["Downloaded report", 1, "interviews"],
+        ["Signed in but never started", 1, "distinct users as of period end"]
+      ],
+      "note": "Event milestones use their UTC event date; interview cohorts use reservation date. Never started excludes any prior observed start through period end. Pre-interview milestones have no specialty attribution and are unavailable with that filter. Stages have different units; these are not attributed conversion probabilities."
+    },
+    {
+      "id": "usage",
+      "title": "Usage overview",
+      "columns": ["Metric", "Value", "Denominator / samples"],
+      "rows": [
+        ["Reservations", 4, 4],
+        ["Started", 3, 4],
+        ["Currently counted", 2, 4],
+        ["Completed", 2, 3],
+        ["Ended early", 0, 4],
+        ["Failed", 1, 4],
+        ["Abandoned", 0, 4],
+        ["Completion rate", 0.6666666666666666, 3],
+        ["Average duration seconds", 700.0, 3],
+        ["All interviewers busy", 1, 12],
+        ["Audio-only fallback rate", 0.3333333333333333, 3],
+        ["Report undelivered interviews", 1, null]
+      ],
+      "note": "Lifecycle counts come from current interview state, including refunds and abandonment. Rates are fractions (0–1). Completion includes active starts in its denominator. Average duration uses terminal starts; undelivered uses distinct affected interviews."
+    },
+    {
+      "id": "daily",
+      "title": "Usage over time",
+      "columns": ["UTC date", "Reservations", "Started", "Completed"],
+      "rows": [
+        ["2026-11-01", 2, 2, 1],
+        ["2026-11-02", 2, 1, 1]
+      ],
+      "note": "Only observed dates are listed. Missing dates have no reservations, not missing measurements."
+    },
+    {
+      "id": "specialties",
+      "title": "Specialty demand",
+      "columns": ["Choice", "Reservations", "All reservations"],
+      "rows": [
+        ["general-surgery", 1, 4],
+        ["internal-medicine", 3, 4]
+      ],
+      "note": "Multi-style interviews appear in each selected style; style counts can overlap. Unknown is explicit."
+    },
+    {
+      "id": "styles",
+      "title": "Style demand",
+      "columns": ["Choice", "Reservations", "All reservations"],
+      "rows": [
+        ["behavioral", 1, 4],
+        ["traditional", 4, 4]
+      ],
+      "note": "Multi-style interviews appear in each selected style; style counts can overlap. Unknown is explicit."
+    },
+    {
+      "id": "coming_soon",
+      "title": "Coming-soon specialty demand",
+      "columns": ["Specialty", "Distinct tap milestones"],
+      "rows": [["unattributed", 1]],
+      "note": "Approved ingestion stores empty properties for specialty taps; their target is unavailable. No specialty is inferred from a later interview. These are deduplicated milestones, not all taps."
+    },
+    {
+      "id": "surveys",
+      "title": "Survey ratings",
+      "columns": ["Context", "Rating", "Mean", "Answered", "Submissions"],
+      "rows": [
+        ["pre_interview", "usefulness", null, 0, 2],
+        ["pre_interview", "realism", null, 0, 2],
+        ["pre_interview", "confidence_before", 2.5, 2, 2],
+        ["pre_interview", "confidence_after", null, 0, 2],
+        ["post_report", "usefulness", 4.0, 2, 3],
+        ["post_report", "realism", 3.0, 2, 3],
+        ["post_report", "confidence_before", null, 0, 3],
+        ["post_report", "confidence_after", 3.0, 3, 3],
+        ["coming_soon", "usefulness", null, 0, 1],
+        ["coming_soon", "realism", null, 0, 1],
+        ["coming_soon", "confidence_before", null, 0, 1],
+        ["coming_soon", "confidence_after", null, 0, 1]
+      ],
+      "note": "Submission-date cohort. Omitted ratings remain missing; each mean uses only its answered sample. Survey collection (#36) is not implemented by this dashboard."
+    },
+    {
+      "id": "confidence",
+      "title": "Paired confidence",
+      "columns": [
+        "Pairs",
+        "Before mean",
+        "After mean",
+        "Mean change",
+        "Post interviews without an unambiguous pair"
+      ],
+      "rows": [[2, 2.5, 3.0, 0.5, 1]],
+      "note": "Same user and interview, exactly one pre-interview and one post-report submission, in time order. Post-report submissions are in the filter period; their prior pre-survey may precede it. Duplicates, missing links and omitted values are excluded, never guessed."
+    },
+    {
+      "id": "willingness",
+      "title": "Willingness to pay",
+      "columns": [
+        "Context",
+        "Answer",
+        "Count",
+        "Answered denominator",
+        "Share"
+      ],
+      "rows": [
+        ["coming_soon", "yes", 0, 1, 0.0],
+        ["coming_soon", "maybe", 0, 1, 0.0],
+        ["coming_soon", "no", 1, 1, 1.0],
+        ["coming_soon", "unanswered", 0, 1, null],
+        ["post_report", "yes", 1, 2, 0.5],
+        ["post_report", "maybe", 1, 2, 0.5],
+        ["post_report", "no", 0, 2, 0.0],
+        ["post_report", "unanswered", 1, 2, null],
+        ["pre_interview", "yes", 0, 0, null],
+        ["pre_interview", "maybe", 0, 0, null],
+        ["pre_interview", "no", 0, 0, null],
+        ["pre_interview", "unanswered", 2, 0, null]
+      ],
+      "note": "Yes and maybe are reported separately; willingness (yes) uses only non-omitted answers."
+    },
+    {
+      "id": "price_bands",
+      "title": "Price bands",
+      "columns": ["Context", "USD band", "Count", "Submissions"],
+      "rows": [
+        ["coming_soon", "5", 1, 1],
+        ["coming_soon", "10", 0, 1],
+        ["coming_soon", "15", 0, 1],
+        ["coming_soon", "20_plus", 0, 1],
+        ["coming_soon", "wont_pay", 0, 1],
+        ["coming_soon", "unanswered", 0, 1],
+        ["post_report", "5", 0, 3],
+        ["post_report", "10", 1, 3],
+        ["post_report", "15", 0, 3],
+        ["post_report", "20_plus", 1, 3],
+        ["post_report", "wont_pay", 0, 3],
+        ["post_report", "unanswered", 1, 3],
+        ["pre_interview", "5", 0, 2],
+        ["pre_interview", "10", 0, 2],
+        ["pre_interview", "15", 0, 2],
+        ["pre_interview", "20_plus", 0, 2],
+        ["pre_interview", "wont_pay", 0, 2],
+        ["pre_interview", "unanswered", 2, 2]
+      ],
+      "note": "Optional choices, separated by context. No payment or market-price inference."
+    },
+    {
+      "id": "costs",
+      "title": "Estimated cost",
+      "columns": [
+        "Interviews",
+        "Completed",
+        "Known costs",
+        "Unknown costs",
+        "Known USD subtotal",
+        "Mean known USD",
+        "USD per interview",
+        "USD per completed interview"
+      ],
+      "rows": [[4, 2, 3, 1, 4.0, 1.3333333333333333, null, null]],
+      "note": "Stored USD estimates use the approved configured price table. Whole-cohort unit costs remain unknown if any cost is missing. Per completed interview divides all cohort cost by completions. Historical price-table versions are not archived by ingestion; these are not vendor invoices."
+    },
+    {
+      "id": "models",
+      "title": "Model comparison",
+      "columns": [
+        "Live provider",
+        "Live model",
+        "Report provider",
+        "Report model",
+        "Interviews",
+        "Completed",
+        "Known costs",
+        "Unknown costs",
+        "Known USD subtotal",
+        "Mean known USD",
+        "USD per interview",
+        "USD per completed interview",
+        "Started denominator",
+        "Completion rate",
+        "Usefulness mean",
+        "Usefulness sample",
+        "Realism mean",
+        "Realism sample",
+        "Median interview-median latency seconds",
+        "Latency sample"
+      ],
+      "rows": [
+        [
+          "anthropic",
+          "synthetic-live",
+          "anthropic",
+          "synthetic-report",
+          4,
+          2,
+          3,
+          1,
+          4.0,
+          1.3333333333333333,
+          null,
+          null,
+          3,
+          0.6666666666666666,
+          4.0,
+          2,
+          3.0,
+          2,
+          0.6,
+          3
+        ]
+      ],
+      "note": "Grouped by live/report model pair. Latency is the median of measured interview medians; pooled turn latency cannot be reconstructed from stored summaries. Survey samples require one unambiguous post-report submission in the filter period for an interview in the reservation cohort."
+    },
+    {
+      "id": "errors",
+      "title": "Errors and fallbacks",
+      "columns": ["UTC date", "Code", "Occurrences"],
+      "rows": [
+        ["2026-11-01", "audio_only_fallback", 1],
+        ["2026-11-01", "provider_error", 4],
+        ["2026-11-01", "report_undelivered", 2]
+      ],
+      "note": "Events use their event date. Lifecycle errors/fallbacks use the reservation cohort, with matching error events counted once. Agent retry counters are cumulative, not additive retries."
+    },
+    {
+      "id": "versions",
+      "title": "Instruction versions",
+      "columns": ["API version", "Agent version", "Interviews"],
+      "rows": [
+        ["synthetic-v1+1234abcd", "synthetic-v1+1234abcd", 3],
+        ["synthetic-v1+1234abcd", "unknown", 1]
+      ],
+      "note": "Version identifiers only. Unknown agent versions are not assumed to match. Faculty content is never returned."
+    },
+    {
+      "id": "plan",
+      "title": "LiveKit plan allowance",
+      "columns": [
+        "Period start UTC",
+        "Period end exclusive UTC",
+        "Owner verified on",
+        "Included minutes",
+        "Observed agent minutes",
+        "Measured interviews",
+        "Unmeasured interviews",
+        "Observed fraction",
+        "Warning"
+      ],
+      "rows": [
+        [
+          "2026-11-01",
+          "2026-12-01",
+          "2026-11-01",
+          40.0,
+          35,
+          3,
+          1,
+          null,
+          "80% warning"
+        ]
+      ],
+      "note": "Project-wide configured period, independent of date/specialty filters. Requires owner-verified account allowance; no vendor plan is assumed. Minutes are attributed by reservation date and are a lower bound; cross-period usage and external project use cannot be reconstructed. Unknown coverage suppresses the fraction, never a known lower-bound warning."
+    }
+  ]
+}
