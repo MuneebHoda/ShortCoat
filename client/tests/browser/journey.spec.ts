@@ -6,6 +6,13 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { sampleStatement } from "../fixtures/setup";
+import { useStaticGraphics } from "./graphics";
+
+// These journeys assert setup, studio controls, layout and privacy, never 3D
+// rendering; see graphics.ts.
+test.beforeEach(async ({ page }) => {
+  await useStaticGraphics(page);
+});
 
 async function privacyBoundary(page: Page) {
   const apiRequests: string[] = [];

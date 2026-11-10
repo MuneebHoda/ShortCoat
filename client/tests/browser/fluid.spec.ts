@@ -1,5 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PublicConfig } from "../../src/config/client";
+
+// This suite exercises real WebGL. First paint compiles shaders and builds the
+// environment map, which software rendering on GPU-less CI runners can finish
+// after the default 5-second expectation. Real graphics gets its own budget;
+// no readiness, privacy or disposal check is removed. Other suites keep the
+// default 20-second budget; graphics.ts covers tests that do not assert 3D.
+test.describe.configure({ timeout: 30_000 });
+const painted = (locator: Locator) =>
+  expect(locator).toHaveAttribute("data-renderer", "ready", {
+    timeout: 15_000,
+  });
 
 const configuration: PublicConfig = {
   appName: "ShortCoat",
@@ -145,7 +156,7 @@ test("3D sculpture has keyboard alternatives and remains presentation-only", asy
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const verify = await open(page);
-  await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
+  await painted(presence(page));
   await expect(page.locator("canvas")).toHaveCount(1);
   await expect(page.locator("canvas")).toHaveAttribute("aria-hidden", "true");
   for (const control of [
@@ -311,7 +322,7 @@ test("WebGL context loss keeps readable content and usable manual controls", asy
   page,
 }) => {
   const verify = await open(page);
-  await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
+  await painted(presence(page));
   const lost = await page.locator("canvas").evaluate((canvas) => {
     const context = (canvas as HTMLCanvasElement).getContext("webgl2");
     const extension = context?.getExtension("WEBGL_lose_context");
@@ -371,22 +382,19 @@ test("route changes dispose the old scene and never accumulate canvases", async 
   }
   const verify = await open(page);
   for (let visit = 0; visit < 3; visit += 1) {
-    await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
+    await painted(presence(page));
     await expect(page.locator("canvas")).toHaveCount(1);
     await singleOwnedContext(visit * 2 + 1);
     await page
       .getByRole("link", { name: "Practice setup", exact: true })
       .click();
     await expect(presence(page)).toHaveCount(0);
-    await expect(page.locator(".summary-presence")).toHaveAttribute(
-      "data-renderer",
-      "ready",
-    );
+    await painted(page.locator(".summary-presence"));
     await expect(page.locator("canvas")).toHaveCount(1);
     await singleOwnedContext(visit * 2 + 2);
     await leavePractice(page);
   }
-  await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
+  await painted(presence(page));
   await expect(page.locator("canvas")).toHaveCount(1);
   await singleOwnedContext(7);
   await verify();
@@ -397,7 +405,7 @@ test("mobile sculpture permits natural vertical scrolling and pointer cancellati
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const verify = await open(page);
-  await expect(presence(page)).toHaveAttribute("data-renderer", "ready");
+  await painted(presence(page));
   const surface = presence(page).locator(".sculpture-surface");
   await surface.scrollIntoViewIfNeeded();
   const bounds = await surface.boundingBox();

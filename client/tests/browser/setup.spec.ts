@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { PublicConfig } from "../../src/config/client";
+import { useStaticGraphics } from "./graphics";
 
 const configuration: PublicConfig = {
   appName: "ShortCoat",
@@ -154,6 +155,8 @@ test("unavailable specialties stay visible and disabled while synthetic Surgery 
 test("local changes and submit make no content request, storage write or media request", async ({
   page,
 }) => {
+  // This privacy test does not assert 3D rendering; see graphics.ts.
+  await useStaticGraphics(page);
   await openSetup(page);
   // Finish the optional first-party graphics bootstrap before measuring interactions.
   const presence = page.locator(".setup-summary .voice-presence");

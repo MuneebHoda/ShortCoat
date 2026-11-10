@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { PublicConfig } from "../../src/config/client";
+import { useStaticGraphics } from "./graphics";
 
 const configuration: PublicConfig = {
   appName: "ShortCoat",
@@ -152,22 +153,6 @@ async function fits(page: Page) {
 }
 const scene = (page: Page, name: string) =>
   page.locator(".studio-scene").getByRole("heading", { name, exact: true });
-
-async function useStaticGraphics(page: Page) {
-  // Fake-clock timeline tests must not replay hundreds of GPU frames. Exercise
-  // the supported SVG capability path here; fluid.spec.ts tests real graphics.
-  // Motion remains enabled, so all sample timers and controls stay unchanged.
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      ...args
-    ) {
-      if (args[0] === "webgl" || args[0] === "webgl2") return null;
-      return original.apply(this, args);
-    } as typeof original;
-  });
-}
 
 test("public landing modes and manual sample stay local and show illustrative feedback", async ({
   page,
