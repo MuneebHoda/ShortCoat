@@ -128,9 +128,13 @@ Session cookies never authorize internal routes. The agent's client sends only
 
 ## Failures and logs
 
-- Unhandled exceptions return the fixed `500`. They are logged as
-  `request_failed error_type=<ClassName>` and not re-raised, so server traceback
-  logging can't record exception text.
+- Unhandled exceptions before any reply starts return the fixed `500`. They are
+  logged as `request_failed error_type=<ClassName>` and not re-raised, so server
+  traceback logging can't record exception text.
+- A failure after the reply has started can't be answered, so it propagates
+  unchanged and the server sees the failed delivery. Routes that stream private
+  replies, such as interview start and context handoff, raise only fixed,
+  cause-free codes there, after their cleanup has run.
 - FastAPI's default `422` echoes rejected input. It is replaced with a fixed
   `invalid_request` reply.
 - While the app runs, a filter on the `uvicorn.access` logger removes query

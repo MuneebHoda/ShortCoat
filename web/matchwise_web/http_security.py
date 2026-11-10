@@ -212,10 +212,15 @@ class RequestBoundaryMiddleware:
 
 
 class ContentFreeErrorMiddleware:
-    """Answer unhandled failures with a fixed body; log only the exception type.
+    """Answer failures before any reply with a fixed body; log only the type.
 
-    The exception is not re-raised: server traceback logging would otherwise
+    Such an exception is not re-raised: server traceback logging would otherwise
     record exception text that may contain request or applicant content.
+
+    A failure after the response has started cannot be answered. It propagates
+    unchanged so the server observes the failed delivery; routes that stream
+    private replies raise only fixed, cause-free codes there (for example
+    ``InterviewError("start_failed")`` after their cleanup has run).
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -237,12 +242,13 @@ class ContentFreeErrorMiddleware:
         try:
             await self.app(scope, receive, tracking_send)
         except Exception as error:
+            if started:
+                raise
             failed = type(error).__name__
         if failed is None:
             return
         _LOGGER.error("request_failed error_type=%s", failed)
-        if not started:
-            await _reply(send, "unavailable")
+        await _reply(send, "unavailable")
 
 
 async def validation_failure(request: Request, error: Exception) -> JSONResponse:

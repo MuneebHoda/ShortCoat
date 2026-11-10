@@ -25,6 +25,7 @@ from matchwise_web.http_security import (
     NO_BODY_LIMIT,
     AccessLogRedaction,
     ContentFreeErrorMiddleware,
+    RequestBoundaryError,
     RequestBoundaryMiddleware,
     SecurityHeadersMiddleware,
     body_limit,
@@ -384,7 +385,7 @@ def test_a_client_disconnect_mid_body_is_passed_to_the_route_unchanged() -> None
     assert sent[0]["status"] == 503 and sent[1]["body"] == b'{"code":"route_unavailable"}'
 
 
-def test_a_route_failing_after_its_own_reply_is_logged_without_a_second_reply(
+def test_a_route_failing_after_its_own_reply_propagates_without_a_second_reply(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     class RepliesThenRaises:
@@ -404,11 +405,32 @@ def test_a_route_failing_after_its_own_reply_is_logged_without_a_second_reply(
     stack = ContentFreeErrorMiddleware(RequestBoundaryMiddleware(RepliesThenRaises()))
     receive, _ = _source(b"x" * (AUTH_BODY_BYTES + 1), b"more")
     caplog.set_level(logging.ERROR)
-    asyncio.run(stack(_scope("/api/auth/code"), receive, send))
+    # A started reply can't be replaced, so the server must observe the failure.
+    with pytest.raises(RequestBoundaryError):
+        asyncio.run(stack(_scope("/api/auth/code"), receive, send))
     assert [message["status"] for message in sent] == [400]
-    assert [r.getMessage() for r in caplog.records] == [
-        "request_failed error_type=RequestBoundaryError"
-    ]
+    assert caplog.records == []
+
+
+def test_a_lost_private_delivery_reaches_the_server_through_the_full_stack() -> None:
+    # Mirrors the composed #31 contract without a database: when the body send
+    # fails after the reply started, the route's failure must not be swallowed.
+    app = create_app(environ=MOCK_ENV)
+
+    @app.get("/api/synthetic-delivery")
+    async def delivery() -> dict[str, str]:
+        return {"private": CANARY}
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body":
+            raise RuntimeError("synthetic lost delivery")
+
+    scope = {**_scope("/api/synthetic-delivery"), "method": "GET"}
+    with pytest.raises(RuntimeError, match="synthetic lost delivery"):
+        asyncio.run(app(scope, receive, send))
 
 
 # ---------------------------------------------------------------------------
