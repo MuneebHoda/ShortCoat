@@ -17,12 +17,14 @@ from matchwise_core.interview_contracts import (
     InterviewStatus,
     TypedInput,
 )
+from matchwise_core.report.delivery import REPORT_ACK_METHOD, REPORT_TOPIC, ReportAckResult
 from matchwise_core.selection import RandomSource
 
 from .controls import ControlError, InterviewRuntime, LifecycleSink
 from .interview import InterviewCoordinator, coordinator_from_session
 from .lifecycle import ReportConsumer
 from .prompts import ConversationTurn, ModelPort, StudentContext
+from .report_delivery import ReportDeliveryError
 from .speech import SpeechPort
 from .state import Clock
 from .structured_agent import StructuredInterviewAgent
@@ -84,6 +86,7 @@ class LiveKitControlTransport:
         self._closed = False
         self._shutdown = False
         self._segments = 0
+        self._report_ack: Callable[[str, str], ReportAckResult] | None = None
 
     def bind(self, runtime: InterviewRuntime) -> None:
         if self._runtime is not None or runtime.interview_id != self._interview_id:
@@ -220,6 +223,36 @@ class LiveKitControlTransport:
             attributes=caption.attributes,
         )
 
+    async def send_report(self, text: str, attributes: dict[str, str]) -> None:
+        if self._closed:
+            raise ControlError("unavailable")
+        await self._room.local_participant.send_text(
+            text,
+            topic=REPORT_TOPIC,
+            destination_identities=[self._student_identity],
+            attributes=attributes,
+        )
+
+    def student_present(self) -> bool:
+        return not self._closed and self._student_identity in self._room.remote_participants
+
+    def bind_report_ack(self, handler: Callable[[str, str], ReportAckResult]) -> None:
+        """Route `mw.reportAck` to one delivery owner; its sender is checked there first."""
+        if self._closed or self._report_ack is not None:
+            raise ControlError("invalid_message")
+        self._report_ack = handler
+
+        async def handle(data: rtc.RpcInvocationData) -> str:
+            current = self._report_ack
+            if current is None or self._closed:
+                raise rtc.RpcError(2000, "Interview is unavailable.")
+            try:
+                return current(data.payload, data.caller_identity).model_dump_json(by_alias=True)
+            except ReportDeliveryError as error:
+                raise rtc.RpcError(2001, str(error)) from None
+
+        self._room.local_participant.register_rpc_method(REPORT_ACK_METHOD, handle)
+
     def input_enabled(self, value: bool) -> None:
         self._session.input.set_audio_enabled(value)
 
@@ -234,6 +267,9 @@ class LiveKitControlTransport:
         self._closed = True
         for method in _METHODS:
             self._room.local_participant.unregister_rpc_method(method)
+        if self._report_ack is not None:
+            self._report_ack = None
+            self._room.local_participant.unregister_rpc_method(REPORT_ACK_METHOD)
         self._room.unregister_text_stream_handler("lk.chat")
         self._room.off("participant_connected", self._connected)
         self._room.off("participant_disconnected", self._disconnected)

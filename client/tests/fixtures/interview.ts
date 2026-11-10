@@ -11,6 +11,7 @@ import {
   type TypedInput,
 } from "../../src/interview/protocol";
 import examples from "./interview_protocol.json";
+import type { ReportAck } from "../../src/interview/report";
 import type {
   InterviewMessage,
   InterviewTransport,
@@ -68,6 +69,8 @@ export class FakeInterviewTransport implements InterviewTransport {
   listeners = new Set<(event: TransportEvent) => void>();
   controls: { method: ControlMethod; request: ControlRequest }[] = [];
   typed: TypedInput[] = [];
+  reportAcks: ReportAck[] = [];
+  reportAckFailure = false;
   state = { ...initialStatus };
   operations: string[] = [];
   lostAck = false;
@@ -176,6 +179,11 @@ export class FakeInterviewTransport implements InterviewTransport {
       throw new Error("SYNTHETIC_PRIVATE_FAILURE");
     this.typed.push(input);
     if (this.typedFailure) throw new Error("SYNTHETIC_PRIVATE_FAILURE");
+  }
+  async acknowledgeReport(ack: ReportAck) {
+    this.reportAcks.push(ack);
+    if (this.reportAckFailure) throw new Error("SYNTHETIC_PRIVATE_FAILURE");
+    return JSON.stringify({ ...ack, code: "accepted" });
   }
   async dispose() {
     this.disposed = true;

@@ -17,9 +17,15 @@ import type {
   StartResponse,
   TypedInput,
 } from "./protocol";
+import {
+  REPORT_ACK_METHOD,
+  REPORT_ENVELOPE_MAX_BYTES,
+  REPORT_TOPIC,
+  type ReportAck,
+} from "./report";
 
 export type InterviewMessage = Readonly<{
-  topic: "mw.status" | "mw.error" | "lk.transcription";
+  topic: "mw.status" | "mw.error" | "lk.transcription" | typeof REPORT_TOPIC;
   identity: string;
   text: string;
   timestamp: number;
@@ -44,6 +50,8 @@ export interface InterviewTransport {
   subscribe(listener: (event: TransportEvent) => void): () => void;
   control(method: ControlMethod, request: ControlRequest): Promise<string>;
   sendTyped(input: TypedInput): Promise<void>;
+  /** Sent only after the whole report envelope has been validated (#39). */
+  acknowledgeReport(ack: ReportAck): Promise<string>;
   dispose(): Promise<void>;
 }
 
@@ -87,9 +95,18 @@ export function createLiveKitTransport(): InterviewTransport {
         timedOut = true;
         abort.abort();
       },
-      topic === "lk.transcription" ? 250_000 : 8_000,
+      topic === "lk.transcription"
+        ? 250_000
+        : topic === REPORT_TOPIC
+          ? 30_000
+          : 8_000,
     );
-    const byteLimit = topic === "lk.transcription" ? 32_768 : 4_096;
+    const byteLimit =
+      topic === "lk.transcription"
+        ? 32_768
+        : topic === REPORT_TOPIC
+          ? REPORT_ENVELOPE_MAX_BYTES
+          : 4_096;
     try {
       if (reader.info.size !== undefined && reader.info.size > byteLimit) {
         rejectStream();
@@ -126,7 +143,13 @@ export function createLiveKitTransport(): InterviewTransport {
     }
   }
 
-  for (const topic of ["mw.status", "mw.error", "lk.transcription"] as const) {
+  const topics = [
+    "mw.status",
+    "mw.error",
+    "lk.transcription",
+    REPORT_TOPIC,
+  ] as const;
+  for (const topic of topics) {
     room.registerTextStreamHandler(topic, (reader, participant) => {
       void receive(topic, reader, participant.identity);
     });
@@ -211,6 +234,15 @@ export function createLiveKitTransport(): InterviewTransport {
         responseTimeout: 5_000,
       });
     },
+    async acknowledgeReport(ack) {
+      if (!binding || disposed) throw new Error("Interview unavailable.");
+      return room.localParticipant.performRpc({
+        destinationIdentity: binding.agentIdentity,
+        method: REPORT_ACK_METHOD,
+        payload: JSON.stringify(ack),
+        responseTimeout: 5_000,
+      });
+    },
     async sendTyped(input) {
       if (!binding || disposed) throw new Error("Interview unavailable.");
       await room.localParticipant.sendText(input.text, {
@@ -231,7 +263,7 @@ export function createLiveKitTransport(): InterviewTransport {
       for (const read of reads) read.abort();
       reads.clear();
       listeners.clear();
-      for (const topic of ["mw.status", "mw.error", "lk.transcription"]) {
+      for (const topic of topics) {
         room.unregisterTextStreamHandler(topic);
       }
       disposal = (async () => {
