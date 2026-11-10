@@ -67,6 +67,13 @@ def _origin(value: str) -> tuple[str, str, int]:
     return result
 
 
+def _configured_origin(request: Request) -> str | None:
+    """The validated PUBLIC_ORIGIN setting, never a request or forwarded header."""
+    state = getattr(request.scope.get("app"), "state", None)
+    value = getattr(getattr(state, "settings", None), "public_origin", None)
+    return value if isinstance(value, str) else None
+
+
 def require_same_origin(request: Request) -> None:
     origins = request.headers.getlist("origin")
     sites = request.headers.getlist("sec-fetch-site")
@@ -77,7 +84,10 @@ def require_same_origin(request: Request) -> None:
         fail_auth("forbidden")
     if request.method not in {"GET", "HEAD", "OPTIONS"} and len(origins) != 1:
         fail_auth("forbidden")
-    if origins and _origin(origins[0]) != _origin(f"{request.url.scheme}://{hosts[0]}"):
+    # Behind a TLS-terminating proxy the configured public origin is authoritative;
+    # without it (development), the request's own scheme and Host define the origin.
+    expected = _configured_origin(request) or f"{request.url.scheme}://{hosts[0]}"
+    if origins and _origin(origins[0]) != _origin(expected):
         fail_auth("forbidden")
 
 

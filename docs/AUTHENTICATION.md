@@ -91,7 +91,10 @@ effective port, with no user information/path/query/fragment. Missing/null,
 duplicate, malformed and cross-origin values fail. Cross-site Fetch Metadata is
 rejected; forwarded headers cannot select a trusted origin. GET checks supplied
 Origin/Fetch Metadata while supporting ordinary same-origin GETs without Origin.
-Deployment/proxy canonical-origin configuration remains a separate release task.
+Issue #37 adds the canonical-origin setting: when `PUBLIC_ORIGIN` is configured
+(required, `https`, in production) the Origin is compared against it instead of the
+request scheme and Host, so a TLS-terminating proxy needs no forwarded-header trust.
+See [HTTP security](HTTP_SECURITY.md). Setting it on a deployment remains #48's task.
 
 SlowAPI's pinned fixed-window engine enforces **five attempts per fifteen minutes**
 independently for a trusted visitor key and keyed email identity. Its storage

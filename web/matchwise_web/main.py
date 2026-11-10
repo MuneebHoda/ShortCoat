@@ -1,12 +1,14 @@
 """Validate private startup configuration and expose only reviewed public metadata."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from matchwise_core.instructions import (
     DEVELOPMENT_SPECIALTIES,
     InstructionSets,
@@ -24,6 +26,15 @@ from .cv.planner import build_setup_planner
 from .cv.routes import add_cv_routes
 from .cv.service import CvService
 from .development_audio import ClientFactory, add_development_audio_route
+from .http_security import (
+    ACCESS_LOGGER,
+    AccessLogRedaction,
+    ContentFreeErrorMiddleware,
+    RequestBoundaryMiddleware,
+    SecurityHeadersMiddleware,
+    security_headers,
+    validation_failure,
+)
 from .interview.composition import build_interview_service
 from .interview.routes import add_interview_routes
 from .interview.service import InterviewService
@@ -58,6 +69,8 @@ def create_app(
             enabled_specialties=DEVELOPMENT_SPECIALTIES,
         )
         application.state.settings = settings
+        # Invalid header inputs (for example the LiveKit origin) fail startup.
+        application.state.security_headers = security_headers(settings)
         application.state.instructions = instructions
         application.state.public_config = build_public_config(
             settings, instructions.public_specialties
@@ -122,9 +135,12 @@ def create_app(
         if allowance is not None:
             maintenance.append(asyncio.create_task(allowance.maintain()))
         maintenance.append(asyncio.create_task(cv.maintain()))
+        access_redaction = AccessLogRedaction()
+        logging.getLogger(ACCESS_LOGGER).addFilter(access_redaction)
         try:
             yield
         finally:
+            logging.getLogger(ACCESS_LOGGER).removeFilter(access_redaction)
             for task in maintenance:
                 task.cancel()
             await asyncio.gather(*maintenance, return_exceptions=True)
@@ -147,8 +163,18 @@ def create_app(
                                 await run_in_threadpool(auth.close)
 
     application = FastAPI(
-        title="Matchwise API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="Matchwise API",
+        debug=False,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
     )
+    application.add_exception_handler(RequestValidationError, validation_failure)
+    # Last added is outermost: headers wrap error replies, which wrap the boundary.
+    application.add_middleware(RequestBoundaryMiddleware)
+    application.add_middleware(ContentFreeErrorMiddleware)
+    application.add_middleware(SecurityHeadersMiddleware)
 
     @application.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
