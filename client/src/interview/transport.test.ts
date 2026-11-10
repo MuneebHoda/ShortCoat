@@ -185,6 +185,64 @@ describe("pinned browser transport adapter", () => {
     expect(room.disconnect).toHaveBeenCalledTimes(2);
   });
 
+  it("reads a large report stream from the bound agent and acknowledges by RPC", async () => {
+    const transport = createLiveKitTransport();
+    const room = rooms[0];
+    await transport.connect(startResponse);
+    const events: TransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+    const body = "x".repeat(600_000); // Above every non-report topic limit.
+    const attributes = { "mw.deliveryId": "d" };
+    room.handlers.get("mw.report")!(stream([body, body], attributes), {
+      identity: startResponse.agentIdentity,
+    });
+    await settle();
+    expect(events).toEqual([
+      {
+        kind: "message",
+        message: {
+          topic: "mw.report",
+          identity: startResponse.agentIdentity,
+          text: body + body,
+          timestamp: 10,
+          attributes,
+        },
+      },
+    ]);
+    const ack = {
+      schemaVersion: 1 as const,
+      interviewId: startResponse.interviewId,
+      deliveryId: "33333333-3333-4333-8333-333333333333",
+    };
+    await transport.acknowledgeReport(ack);
+    expect(room.localParticipant.performRpc).toHaveBeenCalledWith({
+      destinationIdentity: startResponse.agentIdentity,
+      method: "mw.reportAck",
+      payload: JSON.stringify(ack),
+      responseTimeout: 5000,
+    });
+    await transport.dispose();
+    await expect(transport.acknowledgeReport(ack)).rejects.toThrow(
+      "Interview unavailable.",
+    );
+  });
+
+  it.each([
+    ["declared", [] as string[], 2_097_153],
+    ["streamed", ["x".repeat(1_048_576), "x".repeat(1_048_577)], undefined],
+  ])("rejects an oversized %s report stream", async (_kind, chunks, size) => {
+    const transport = createLiveKitTransport();
+    const room = rooms[0];
+    await transport.connect(startResponse);
+    const events: TransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+    room.handlers.get("mw.report")!(stream(chunks, {}, size), {
+      identity: startResponse.agentIdentity,
+    });
+    await settle();
+    expect(events).toEqual([{ kind: "failed" }]);
+  });
+
   it("registers canonical topics, limits subscriptions to bound agent audio and targets controls", async () => {
     const transport = createLiveKitTransport();
     const room = rooms[0];
@@ -194,6 +252,7 @@ describe("pinned browser transport adapter", () => {
       "mw.status",
       "mw.error",
       "lk.transcription",
+      "mw.report",
     ]);
     expect(room.connect).toHaveBeenCalledWith(
       startResponse.livekitUrl,

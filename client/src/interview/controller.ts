@@ -270,7 +270,7 @@ export function createInterviewController(options: {
           return;
         clearTimeout(typedTimer);
         update({ error: error.message, pending: null, typedPending: false });
-      } else {
+      } else if (message.topic === "lk.transcription") {
         const parsed = parseCaption({
           text: message.text,
           attributes: message.attributes,

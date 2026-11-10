@@ -34,6 +34,19 @@ async function started(transport = new FakeInterviewTransport()) {
 }
 
 describe("interview controller boundaries", () => {
+  it("leaves report streams to the report receiver instead of treating them as captions", async () => {
+    const { controller, transport } = await started();
+    const before = controller.snapshot();
+    transport.message("mw.report", "Synthetic report text.", undefined, {
+      "lk.segment_id": "report",
+      "lk.transcription_final": "true",
+      "mw.interviewId": interviewId,
+      "mw.speaker": "interviewer",
+      "mw.typed": "false",
+    });
+    expect(controller.snapshot()).toEqual(before);
+    expect(controller.snapshot().caption).toBeNull();
+  });
   it("shows a fixed closed-connection error without a terminal policy event or late captions", async () => {
     const { controller, transport } = await started();
     transport.caption("Synthetic current caption.");

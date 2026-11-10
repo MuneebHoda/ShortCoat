@@ -1,0 +1,785 @@
+{
+  "description": "Synthetic report-delivery wire examples shared by Python and TypeScript (#39). Envelope cases apply their changes to `envelope`.",
+  "envelope": {
+    "schemaVersion": 1,
+    "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+    "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "status": "complete",
+    "report": {
+      "scoreSheet": {
+        "domains": [
+          {
+            "id": "TEAM",
+            "score": 3.5,
+            "quotes": [
+              {
+                "segmentId": "turn_1",
+                "text": "I clarified the plan with my team"
+              }
+            ],
+            "itemsAsked": ["SYN-1"]
+          },
+          {
+            "id": "COMM",
+            "score": "NOT_ASSESSED",
+            "quotes": [],
+            "itemsAsked": []
+          }
+        ],
+        "global": {
+          "score": 3,
+          "label": "Synthetic label",
+          "justification": null
+        },
+        "weightedAverage": 3.5,
+        "flags": []
+      },
+      "feedback": {
+        "summary": {
+          "strongest": [
+            {
+              "domain": "TEAM",
+              "quote": {
+                "segmentId": "turn_1",
+                "text": "I clarified the plan with my team"
+              },
+              "why": "Concrete."
+            }
+          ],
+          "weakest": [],
+          "modelAnswer": null
+        },
+        "items": [
+          {
+            "itemId": "SYN-1",
+            "itemScore": 3.5,
+            "domainEvidence": [
+              {
+                "domain": "TEAM",
+                "score": 3.5,
+                "quotes": [
+                  {
+                    "segmentId": "turn_1",
+                    "text": "I clarified the plan with my team"
+                  }
+                ]
+              }
+            ],
+            "star": {
+              "situationTask": true,
+              "action": true,
+              "result": null,
+              "reflection": false,
+              "iStatements": true,
+              "oneExample": true
+            },
+            "answerSummary": "You described clarifying a plan.",
+            "whatWorked": ["Specific action."],
+            "whatToChange": ["State the result."],
+            "strongerAnswerOutline": ["Situation", "Action", "Result"],
+            "sampleAnswer": null,
+            "cvOpportunities": [
+              {
+                "source": "cv",
+                "ref": "cv_0",
+                "howToUse": "Mention the project."
+              }
+            ],
+            "flags": []
+          }
+        ],
+        "applicantQuestions": [
+          {
+            "question": "What support exists?",
+            "strength": "fair",
+            "why": "Generic.",
+            "betterAlternative": null
+          }
+        ],
+        "delivery": [
+          {
+            "metric": "pace",
+            "observation": "Measured pace shown.",
+            "tip": "Pause."
+          }
+        ],
+        "cameraPresence": null,
+        "flagsCoaching": [],
+        "practiceNext": ["One example.", "Your contribution.", "The result."],
+        "transcriptionCaveat": null
+      }
+    },
+    "items": [],
+    "delivery": {
+      "schemaVersion": 1,
+      "guide": {
+        "paceMinWpm": 120.0,
+        "paceMaxWpm": 160.0,
+        "fillerMaxPerMinute": 3.0,
+        "longPauseSeconds": 3.0,
+        "answerTypicalMinSeconds": 60.0,
+        "answerTypicalMaxSeconds": 150.0,
+        "answerFlagUnderSeconds": 30.0,
+        "answerFlagOverSeconds": 180.0
+      },
+      "summary": {
+        "answerCount": 2,
+        "spokenAnswerCount": 1,
+        "typedAnswerCount": 1,
+        "mixedAnswerCount": 0,
+        "pace": {
+          "status": "measured",
+          "wordsPerMinute": 18.46153846153846,
+          "answerCount": 1
+        },
+        "longPauses": {
+          "status": "measured",
+          "count": 1,
+          "longestSeconds": 4.5,
+          "answerCount": 1
+        },
+        "fillers": {
+          "status": "unavailable",
+          "reason": "not_preserved"
+        }
+      },
+      "answers": [
+        {
+          "answerId": 0,
+          "itemId": "SYN-1",
+          "inputMode": "spoken",
+          "responseStart": {
+            "status": "measured",
+            "seconds": 0.5,
+            "source": "vad_segments"
+          },
+          "answerLength": {
+            "status": "measured",
+            "seconds": 37.0,
+            "source": "vad_segments",
+            "guideFlag": null
+          },
+          "speakingDuration": {
+            "status": "measured",
+            "seconds": 32.5,
+            "source": "vad_segments"
+          },
+          "longPauses": {
+            "status": "measured",
+            "count": 1,
+            "longestSeconds": 4.5,
+            "source": "vad_segments"
+          },
+          "pace": {
+            "status": "measured",
+            "wordsPerMinute": 18.46153846153846,
+            "timingSource": "vad_segments",
+            "wordSource": "final_transcript"
+          },
+          "fillers": {
+            "status": "unavailable",
+            "reason": "not_preserved"
+          }
+        },
+        {
+          "answerId": 1,
+          "itemId": "SYN-2",
+          "inputMode": "typed",
+          "responseStart": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          },
+          "answerLength": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          },
+          "speakingDuration": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          },
+          "longPauses": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          },
+          "pace": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          },
+          "fillers": {
+            "status": "unavailable",
+            "reason": "typed_answer"
+          }
+        }
+      ]
+    },
+    "transcript": [
+      {
+        "id": "turn_0",
+        "speaker": "interviewer",
+        "itemId": "SYN-1",
+        "typed": false,
+        "text": "Tell me about a time you led a team."
+      },
+      {
+        "id": "turn_1",
+        "speaker": "student",
+        "itemId": "SYN-1",
+        "typed": false,
+        "text": "I clarified the plan with my team & checked <script>alert(\"x\")</script> — café 😀."
+      },
+      {
+        "id": "turn_2",
+        "speaker": "student",
+        "itemId": "SYN-2",
+        "typed": true,
+        "text": "Typed synthetic answer."
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "complete report with measured delivery and special characters",
+      "kind": "envelope",
+      "valid": true,
+      "changes": []
+    },
+    {
+      "name": "partial report",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "partial"
+        }
+      ]
+    },
+    {
+      "name": "insufficient evidence keeps transcript only",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "insufficient_evidence"
+        },
+        {
+          "path": ["report"],
+          "value": null
+        },
+        {
+          "path": ["transcript"],
+          "value": [
+            {
+              "id": "turn_0",
+              "speaker": "interviewer",
+              "itemId": "SYN-1",
+              "typed": false,
+              "text": "Tell me about a time you led a team."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "validation fallback carries revalidated items only",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "validation_failed"
+        },
+        {
+          "path": ["report"],
+          "value": null
+        },
+        {
+          "path": ["items"],
+          "value": [
+            {
+              "itemId": "SYN-1",
+              "itemScore": 3.5,
+              "domainEvidence": [
+                {
+                  "domain": "TEAM",
+                  "score": 3.5,
+                  "quotes": [
+                    {
+                      "segmentId": "turn_1",
+                      "text": "I clarified the plan with my team"
+                    }
+                  ]
+                }
+              ],
+              "star": {
+                "situationTask": true,
+                "action": true,
+                "result": null,
+                "reflection": false,
+                "iStatements": true,
+                "oneExample": true
+              },
+              "answerSummary": "You described clarifying a plan.",
+              "whatWorked": ["Specific action."],
+              "whatToChange": ["State the result."],
+              "strongerAnswerOutline": ["Situation", "Action", "Result"],
+              "sampleAnswer": null,
+              "cvOpportunities": [
+                {
+                  "source": "cv",
+                  "ref": "cv_0",
+                  "howToUse": "Mention the project."
+                }
+              ],
+              "flags": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "validation fallback with no items",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "validation_failed"
+        },
+        {
+          "path": ["report"],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "unavailable has no content",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "unavailable"
+        },
+        {
+          "path": ["report"],
+          "value": null
+        },
+        {
+          "path": ["delivery"],
+          "value": null
+        },
+        {
+          "path": ["transcript"],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "missing delivery metrics are allowed",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["delivery"],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "optional defaulted fields may be omitted",
+      "kind": "envelope",
+      "valid": true,
+      "changes": [
+        {
+          "path": ["report", "scoreSheet", "weightedAverage"],
+          "delete": true
+        },
+        {
+          "path": ["report", "feedback", "cameraPresence"],
+          "delete": true
+        },
+        {
+          "path": ["report", "feedback", "items", 0, "star"],
+          "delete": true
+        }
+      ]
+    },
+    {
+      "name": "quote references an unknown segment",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "report",
+            "scoreSheet",
+            "domains",
+            0,
+            "quotes",
+            0,
+            "segmentId"
+          ],
+          "value": "turn_9"
+        }
+      ]
+    },
+    {
+      "name": "quote references an interviewer segment",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "report",
+            "feedback",
+            "items",
+            0,
+            "domainEvidence",
+            0,
+            "quotes",
+            0,
+            "segmentId"
+          ],
+          "value": "turn_0"
+        }
+      ]
+    },
+    {
+      "name": "assessed status without report",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report"],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "report with non-assessed status",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "insufficient_evidence"
+        }
+      ]
+    },
+    {
+      "name": "complete report also carries loose items",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["items"],
+          "value": [
+            {
+              "itemId": "SYN-1",
+              "itemScore": 3.5,
+              "domainEvidence": [
+                {
+                  "domain": "TEAM",
+                  "score": 3.5,
+                  "quotes": [
+                    {
+                      "segmentId": "turn_1",
+                      "text": "I clarified the plan with my team"
+                    }
+                  ]
+                }
+              ],
+              "star": {
+                "situationTask": true,
+                "action": true,
+                "result": null,
+                "reflection": false,
+                "iStatements": true,
+                "oneExample": true
+              },
+              "answerSummary": "You described clarifying a plan.",
+              "whatWorked": ["Specific action."],
+              "whatToChange": ["State the result."],
+              "strongerAnswerOutline": ["Situation", "Action", "Result"],
+              "sampleAnswer": null,
+              "cvOpportunities": [
+                {
+                  "source": "cv",
+                  "ref": "cv_0",
+                  "howToUse": "Mention the project."
+                }
+              ],
+              "flags": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unavailable carries transcript",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "unavailable"
+        },
+        {
+          "path": ["report"],
+          "value": null
+        },
+        {
+          "path": ["delivery"],
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "unknown status",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["status"],
+          "value": "delivered"
+        }
+      ]
+    },
+    {
+      "name": "unknown top-level key",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["rubric"],
+          "value": "private"
+        }
+      ]
+    },
+    {
+      "name": "unknown nested key",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "feedback", "anchors"],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate transcript segment IDs",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["transcript", 2, "id"],
+          "value": "turn_1"
+        }
+      ]
+    },
+    {
+      "name": "typed interviewer segment",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["transcript", 0, "typed"],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "blank transcript text",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["transcript", 2, "text"],
+          "value": "   "
+        }
+      ]
+    },
+    {
+      "name": "score off the half-point grid",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "scoreSheet", "domains", 0, "score"],
+          "value": 3.3
+        }
+      ]
+    },
+    {
+      "name": "assessed domain without quotes",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "scoreSheet", "domains", 0, "quotes"],
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "practice plan is not three entries",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "feedback", "practiceNext"],
+          "value": ["One.", "Two."]
+        }
+      ]
+    },
+    {
+      "name": "global score is fractional",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "scoreSheet", "global", "score"],
+          "value": 3.5
+        }
+      ]
+    },
+    {
+      "name": "boolean is not a number",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["report", "feedback", "items", 0, "itemScore"],
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "schema version 2",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["schemaVersion"],
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "delivery ID is not a UUID4",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["deliveryId"],
+          "value": "delivery-1"
+        }
+      ]
+    },
+    {
+      "name": "missing delivery ID",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["deliveryId"],
+          "delete": true
+        }
+      ]
+    },
+    {
+      "name": "inconsistent measured pauses",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["delivery", "summary", "longPauses"],
+          "value": {
+            "status": "measured",
+            "count": 0,
+            "longestSeconds": 4.0,
+            "answerCount": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "unknown delivery unavailability reason",
+      "kind": "envelope",
+      "valid": false,
+      "changes": [
+        {
+          "path": ["delivery", "summary", "fillers", "reason"],
+          "value": "guessed"
+        }
+      ]
+    },
+    {
+      "name": "ack",
+      "kind": "ack",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      }
+    },
+    {
+      "name": "ack with extra content",
+      "kind": "ack",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "report": "x"
+      }
+    },
+    {
+      "name": "ack with invalid delivery ID",
+      "kind": "ack",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "x"
+      }
+    },
+    {
+      "name": "ack result",
+      "kind": "ackResult",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "code": "accepted"
+      }
+    },
+    {
+      "name": "ack result for a late ack",
+      "kind": "ackResult",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "code": "ended"
+      }
+    },
+    {
+      "name": "ack result with unknown code",
+      "kind": "ackResult",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+        "deliveryId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "code": "rejected"
+      }
+    }
+  ]
+}
