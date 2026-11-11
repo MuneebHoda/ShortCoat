@@ -1,5 +1,6 @@
 {
   "name": "shortcoat-client",
+  "packageManager": "npm@11.12.1",
   "version": "0.1.0",
   "private": true,
   "type": "module",

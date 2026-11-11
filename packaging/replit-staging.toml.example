@@ -1,0 +1,17 @@
+# Reference only: do not apply to workspace settings or publish under this issue.
+# The proposed topology is one Reserved VM, one web process, one bound worker.
+# The staging runner intentionally exits 2 until separately approved blockers
+# (worker, database ownership, access restrictions, privacy/E2E) are resolved.
+# Replace the revision and paths only through an approved immutable release flow.
+# No schema mutation belongs in build or run.
+[deployment]
+deploymentTarget = "vm"
+build = ["python", "-B", "-m", "scripts.release.install", "--release", "/approved/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--python", "/approved/python"]
+run = ["python", "-B", "-m", "scripts.release.run", "--release", "/approved/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging"]
+
+# Future approved web command binds 0.0.0.0:5000 with --workers 1.
+# Future approved worker command uses the same release with a distinct env map.
+# Only the web port is externally mapped; internal API authorization remains.
+[[ports]]
+localPort = 5000
+externalPort = 80

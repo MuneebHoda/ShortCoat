@@ -1,0 +1,220 @@
+"""Synthetic release integrity, packaging, configuration and rollback regressions."""
+
+import json
+import tarfile
+import zipfile
+from pathlib import Path
+
+import pytest
+from matchwise_agent.config import AgentSettings
+from matchwise_agent.runtime import AudioRuntimeError, require_development_audio
+from matchwise_core.config import ConfigurationError
+from test_agent_config import LIVE_ENV
+
+from scripts.release import build, preflight, rollback, run
+from scripts.release.build import check_public_assets, deterministic_tar, schema_head
+from scripts.release.common import ReleaseError, clean_environment, digest
+from scripts.release.install import install_commands
+from scripts.release.manifest import Manifest, compatible, payload_files, save_manifest, verify
+from scripts.release.smoke import unpack_wheels
+from scripts.release.supervisor import process_environment
+
+
+def release(root: Path, sha: str = "a" * 40) -> Manifest:
+    root.mkdir()
+    (root / "synthetic.txt").write_text("Synthetic public test payload.")
+    value = Manifest(
+        git_sha=sha,
+        source_epoch=1,
+        instruction_version="synthetic+12345678",
+        schema_revision="synthetic_revision",
+        tools={"python": "3.12.12", "uv": "0.13.7", "node": "24.15.0", "npm": "11.12.1"},
+        dependency_lock="b" * 64,
+        locked_dependencies=["synthetic==1"],
+        files=payload_files(root),
+    )
+    save_manifest(root, value)
+    return value
+
+
+def test_integrity_checks_expected_sha_extra_files_and_tampering(tmp_path: Path) -> None:
+    root = tmp_path / "release"
+    expected = release(root)
+    assert verify(root, "a" * 40) == expected
+    with pytest.raises(ReleaseError, match="integrity"):
+        verify(root, "c" * 40)
+    (root / "extra.txt").write_text("unexpected")
+    with pytest.raises(ReleaseError, match="integrity"):
+        verify(root, "a" * 40)
+    (root / "extra.txt").unlink()
+    (root / "synthetic.txt").write_text("altered")
+    with pytest.raises(ReleaseError, match="integrity"):
+        verify(root, "a" * 40)
+
+
+@pytest.mark.parametrize("bad_path", ["../escape", "/absolute", "x/../y", ".env", "x\\y"])
+def test_manifest_rejects_unsafe_paths(tmp_path: Path, bad_path: str) -> None:
+    root = tmp_path / "release"
+    value = release(root).model_dump(mode="json")
+    value["files"] = {bad_path: "b" * 64}
+    (root / "manifest.json").write_text(json.dumps(value))
+    with pytest.raises(ReleaseError):
+        verify(root, "a" * 40)
+
+
+def test_symlinks_and_unknown_manifest_fields_fail(tmp_path: Path) -> None:
+    root = tmp_path / "release"
+    value = release(root)
+    (root / "leak").symlink_to(root / "synthetic.txt")
+    with pytest.raises(ReleaseError):
+        verify(root, "a" * 40)
+    (root / "leak").unlink()
+    changed = value.model_dump(mode="json") | {"secret": "synthetic-private"}
+    (root / "manifest.json").write_text(json.dumps(changed))
+    with pytest.raises(ReleaseError):
+        verify(root, "a" * 40)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("schema_revision", "different"),
+        ("instruction_version", "different+12345678"),
+        ("dependency_lock", "c" * 64),
+        ("configuration_version", 2),
+        ("context_protocol", 3),
+        ("public_protocol", 2),
+        ("report_protocol", 2),
+    ],
+)
+def test_rollback_rejects_incompatible_contracts(
+    tmp_path: Path, field: str, value: str | int
+) -> None:
+    current = release(tmp_path / "release")
+    with pytest.raises(ReleaseError, match="incompatible"):
+        compatible(current, current.model_copy(update={field: value}))
+
+
+def test_archive_is_stable_across_directories_and_mtimes(tmp_path: Path) -> None:
+    one, two = tmp_path / "one", tmp_path / "two"
+    release(one)
+    release(two)
+    deterministic_tar(one, tmp_path / "one.tar", 100)
+    deterministic_tar(two, tmp_path / "two.tar", 100)
+    assert digest(tmp_path / "one.tar") == digest(tmp_path / "two.tar")
+    with tarfile.open(tmp_path / "one.tar") as archive:
+        assert all(member.uid == 0 and member.mtime == 100 for member in archive)
+
+
+def test_public_assets_reject_private_source_canary_without_echo(tmp_path: Path) -> None:
+    dist, packs = tmp_path / "dist", tmp_path / "packs"
+    dist.mkdir()
+    packs.mkdir()
+    canary = "SYNTHETIC_PRIVATE_CANARY_" * 8
+    (packs / "fake.md").write_text(canary)
+    (dist / "index.html").write_text("Synthetic public shell.")
+    check_public_assets(dist, packs)
+    (dist / "bundle.js").write_text(canary)
+    with pytest.raises(ReleaseError) as error:
+        check_public_assets(dist, packs)
+    assert canary not in str(error.value)
+
+
+def test_unsafe_wheel_paths_are_rejected(tmp_path: Path) -> None:
+    (tmp_path / "wheels").mkdir()
+    with zipfile.ZipFile(tmp_path / "wheels/fake.whl", "w") as archive:
+        archive.writestr("../escape", "synthetic")
+    with pytest.raises(ReleaseError, match="unsafe_wheel"):
+        unpack_wheels(tmp_path, tmp_path / "site")
+    assert not (tmp_path / "escape").exists()
+
+
+def test_install_forces_same_version_workspace_replacement(tmp_path: Path) -> None:
+    (tmp_path / "wheels").mkdir()
+    for role in ("core", "web", "agent"):
+        (tmp_path / f"wheels/matchwise_{role}-0.1.0-py3-none-any.whl").touch()
+    commands = install_commands(tmp_path, "/synthetic/python")
+    assert "--require-hashes" in commands[0]
+    assert "--reinstall" in commands[1]
+    assert "--no-deps" in commands[1]
+
+
+def test_process_credentials_are_separated_and_not_inherited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "synthetic-untrusted-url")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-untrusted-key")
+    assert "DATABASE_URL" not in clean_environment()
+    assert "ANTHROPIC_API_KEY" not in clean_environment()
+    values = {
+        "SESSION_SECRET": "synthetic-web",
+        "SONIOX_API_KEY": "synthetic-worker",
+        "AGENT_SHARED_SECRET": "synthetic-shared",
+        "UNAPPROVED": "synthetic",
+    }
+    web, worker = process_environment("web", values), process_environment("worker", values)
+    assert "SONIOX_API_KEY" not in web and "SESSION_SECRET" not in worker
+    assert "AGENT_SHARED_SECRET" in web and "AGENT_SHARED_SECRET" in worker
+    assert "UNAPPROVED" not in web and "UNAPPROVED" not in worker
+
+
+def test_original_worker_production_and_loopback_guards_remain() -> None:
+    settings = AgentSettings.from_environment(LIVE_ENV | {"APP_ENV": "production"})
+    with pytest.raises(AudioRuntimeError, match="disabled"):
+        require_development_audio(settings)
+    with pytest.raises(ConfigurationError):
+        AgentSettings.from_environment(
+            LIVE_ENV | {"APP_ENV": "production", "WEB_API_BASE_URL": "http://127.0.0.1:5000"}
+        )
+
+
+def test_schema_head_uses_reviewed_annotated_revisions() -> None:
+    assert schema_head(Path(__file__).parents[1]) == "0004_partial_usage"
+
+
+def test_rollback_rehearsal_restores_previous_compatible_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current, previous = tmp_path / "current", tmp_path / "previous"
+    release(current, "a" * 40)
+    release(previous, "b" * 40)
+    observed: list[tuple[Path, str]] = []
+    monkeypatch.setattr(rollback, "smoke", lambda path, sha: observed.append((path, sha)))
+    rollback.rehearse(current, "a" * 40, previous, "b" * 40)
+    assert observed == [(current, "a" * 40), (previous, "b" * 40)]
+    assert not current.is_symlink() and not previous.is_symlink()
+
+
+def test_staging_entrypoints_refuse_before_starting_children(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    args = ["command", "--release", str(root), "--expected-sha", "a" * 40]
+    monkeypatch.setattr("sys.argv", args + ["--staging"])
+    assert preflight.main() == 2
+    monkeypatch.setattr("sys.argv", args + ["--profile", "staging"])
+    assert run.main() == 2
+
+
+def test_toolchain_mismatch_stops_before_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "packaging").mkdir()
+    (tmp_path / "client").mkdir()
+    pins = {"python": "3.12", "uv": "0.13.7", "node": "24.15.0", "npm": "11.12.1"}
+    (tmp_path / "packaging/toolchain.json").write_text(json.dumps(pins))
+    (tmp_path / "client/package.json").write_text('{"packageManager":"npm@11.12.1"}')
+    outputs = {"uv": "uv 0.13.4", "node": "v24.15.0", "npm": "11.12.1"}
+    monkeypatch.setattr(build, "command", lambda argv, cwd: outputs[argv[0]])
+    with pytest.raises(ReleaseError, match="toolchain_mismatch"):
+        build.check_tools(tmp_path)
+
+
+def test_checkout_mismatch_refuses_to_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(build, "command", lambda argv, cwd: "b" * 40)
+    with pytest.raises(ReleaseError, match="checkout_mismatch"):
+        build.build(tmp_path, "a" * 40, tmp_path / "output")
+    assert not (tmp_path / "output").exists()
