@@ -1,4 +1,32 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function startWithMicrophone(page: Page) {
+  await page.getByRole("button", { name: "Start interview" }).click();
+  // controller.start awaits native capture/publication with a 15-second bound.
+  // Synchronize on that contract before asserting the room's rendered content.
+  // Poll only safe fixture state so a failure identifies the pending phase.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const { state, publications, violations } =
+            window.interviewHarness.snapshot();
+          return {
+            stage: state.stage,
+            microphone: state.microphone?.status ?? null,
+            publications,
+            violations,
+          };
+        }),
+      { timeout: 15_000, message: "Native microphone startup must complete" },
+    )
+    .toEqual({
+      stage: "active",
+      microphone: "active",
+      publications: [{ kind: "audio", source: "microphone" }],
+      violations: [],
+    });
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/tests/browser/interview.html");
@@ -7,10 +35,29 @@ test.beforeEach(async ({ page }) => {
   ).toBeVisible();
 });
 
+test("interview startup waits for a delayed native microphone", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const capture = navigator.mediaDevices.getUserMedia.bind(
+      navigator.mediaDevices,
+    );
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      return capture(constraints);
+    };
+  });
+  await startWithMicrophone(page);
+  await expect(
+    page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
+  ).toBeVisible();
+  await page.evaluate(() => window.interviewHarness.dispose());
+});
+
 test("actual interview view uses shared protocol, real microphone controller and safe captions", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await startWithMicrophone(page);
   await expect(
     page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible();
