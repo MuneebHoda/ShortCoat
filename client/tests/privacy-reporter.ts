@@ -7,10 +7,25 @@ import type {
   TestResult,
 } from "@playwright/test/reporter";
 
-/** Fixed outcomes only: assertion errors, attachments and stdout can contain content. */
+const REQUIRED_SPECS = [
+  "access.spec.ts",
+  "setup.spec.ts",
+  "media.spec.ts",
+  "interview.spec.ts",
+  "report.spec.ts",
+  "privacy.spec.ts",
+];
+
+/**
+ * Fail-closed privacy gate that runs alongside the standard "line" reporter.
+ * Skips, expected failures, interruptions and (under CI) missing critical spec
+ * files all fail the run. Failure details are left to the line reporter: all
+ * browser fixtures are synthetic, and hiding them makes CI undiagnosable.
+ */
 export default class PrivacyReporter implements Reporter {
   private passed = 0;
   private failed = 0;
+  private readonly missing: string[] = [];
 
   private readonly requireFullSuite = Boolean(process.env.CI);
 
@@ -23,15 +38,8 @@ export default class PrivacyReporter implements Reporter {
           test.location.file.replaceAll("\\", "/").split("/").at(-1),
         ),
     );
-    for (const required of [
-      "access.spec.ts",
-      "setup.spec.ts",
-      "media.spec.ts",
-      "interview.spec.ts",
-      "report.spec.ts",
-      "privacy.spec.ts",
-    ])
-      if (!files.has(required)) this.failed++;
+    for (const required of REQUIRED_SPECS)
+      if (!files.has(required)) this.missing.push(required);
   }
 
   printsToStdio() {
@@ -45,9 +53,16 @@ export default class PrivacyReporter implements Reporter {
   }
 
   async onEnd(result: FullResult): Promise<{ status: FullResult["status"] }> {
-    const status = this.failed || !this.passed ? "failed" : result.status;
+    const status =
+      this.failed || this.missing.length || !this.passed
+        ? "failed"
+        : result.status;
+    if (this.missing.length)
+      console.log(
+        `Browser privacy gate: required spec files not collected: ${this.missing.join(", ")}.`,
+      );
     console.log(
-      `Browser privacy gate: ${this.passed} passed, ${this.failed} failed or omitted; ${status}.`,
+      `Browser privacy gate: ${this.passed} passed, ${this.failed} failed, skipped or expected to fail; ${status}.`,
     );
     return { status };
   }

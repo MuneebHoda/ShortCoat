@@ -1,4 +1,4 @@
-"""Negative controls for the gate itself, using only deliberately synthetic leaks."""
+"""Negative controls for the privacy gate itself."""
 
 import os
 import subprocess
@@ -26,7 +26,7 @@ def test_gate_rejects_skipped_and_expected_failure_privacy_flows(
     if xfail:
         values["wasxfail"] = "synthetic"
     gate.pytest_runtest_logreport(cast(pytest.TestReport, SimpleNamespace(**values)))
-    assert gate.omitted
+    assert gate.omitted == {REQUIRED[0]}
 
 
 def test_critical_membership_does_not_depend_on_parameter_content() -> None:
@@ -37,7 +37,7 @@ def test_critical_membership_does_not_depend_on_parameter_content() -> None:
 def test_deselecting_a_critical_flow_fails_gate() -> None:
     gate = PrivacyGate()
     gate.pytest_deselected([cast(pytest.Item, SimpleNamespace(nodeid=REQUIRED[0] + "::test_flow"))])
-    assert gate.omitted
+    assert gate.omitted == {REQUIRED[0]}
 
 
 def test_default_run_requires_all_implemented_privacy_suites() -> None:
@@ -46,18 +46,17 @@ def test_default_run_requires_all_implemented_privacy_suites() -> None:
         config=SimpleNamespace(invocation_params=SimpleNamespace(args=("--cov",))), items=[]
     )
     gate.pytest_collection_finish(cast(pytest.Session, session))
-    assert gate.omitted
+    assert gate.omitted == set(REQUIRED)
 
 
 @pytest.mark.parametrize("behavior", ["fail", "skip", "xfail"])
-def test_real_pytest_gate_fails_without_retaining_payload(tmp_path: Path, behavior: str) -> None:
+def test_real_pytest_gate_fails_and_keeps_diagnostics(tmp_path: Path, behavior: str) -> None:
     root = Path(__file__).resolve().parents[1]
     suite = tmp_path / "tests/test_privacy_boundaries.py"
     suite.parent.mkdir()
-    payload = "SYNTHETIC_PRIVATE_NEGATIVE_LOG_CANARY"
+    reason = "SYNTHETIC_DIAGNOSTIC_REASON"
     suite.write_text(
-        f'import pytest\ndef test_canary():\n    print("{payload}")\n'
-        f'    pytest.{behavior}("{payload}")\n',
+        f'import pytest\ndef test_canary():\n    pytest.{behavior}("{reason}")\n',
         encoding="utf-8",
     )
     result = subprocess.run(
@@ -68,6 +67,7 @@ def test_real_pytest_gate_fails_without_retaining_payload(tmp_path: Path, behavi
             "-p",
             "scripts.privacy_gate",
             "-q",
+            "-rA",
             str(suite.relative_to(tmp_path)),
         ],
         cwd=tmp_path,
@@ -77,4 +77,9 @@ def test_real_pytest_gate_fails_without_retaining_payload(tmp_path: Path, behavi
         timeout=30,
     )
     assert result.returncode == 1
-    assert payload not in result.stdout + result.stderr
+    output = result.stdout + result.stderr
+    # Failure details stay visible so CI failures can be diagnosed.
+    assert reason in output
+    if behavior != "fail":
+        assert "Privacy gate failed" in output
+        assert "  tests/test_privacy_boundaries.py" in output

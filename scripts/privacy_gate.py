@@ -1,8 +1,11 @@
-"""Fail closed on omitted privacy flows; suppress private failure diagnostics."""
+"""Fail closed when an implemented privacy flow is skipped, deselected or omitted.
 
-from collections.abc import Generator
+Failure diagnostics are left intact: every critical suite uses synthetic data
+only, and hiding assertion or setup errors would make CI failures (including a
+missing disposable PostgreSQL server) impossible to diagnose.
+"""
+
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -30,13 +33,18 @@ REQUIRED = (
 )
 
 
+def suite(nodeid: str) -> str:
+    """The static file part of a node id; parameter values are never reported."""
+    return nodeid.split("::", 1)[0].replace("\\", "/")
+
+
 def critical(nodeid: str) -> bool:
-    return nodeid.split("::", 1)[0].replace("\\", "/") in REQUIRED
+    return suite(nodeid) in REQUIRED
 
 
 class PrivacyGate:
     def __init__(self) -> None:
-        self.omitted = False
+        self.omitted: set[str] = set()
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         # Focused developer runs are supported. The normal no-path CI invocation
@@ -47,17 +55,15 @@ class PrivacyGate:
             if not str(arg).startswith("-")
         ):
             return
-        collected = {item.nodeid.split("::", 1)[0].replace("\\", "/") for item in session.items}
-        if not set(REQUIRED) <= collected:
-            self.omitted = True
+        collected = {suite(item.nodeid) for item in session.items}
+        self.omitted.update(set(REQUIRED) - collected)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if critical(report.nodeid) and (report.skipped or hasattr(report, "wasxfail")):
-            self.omitted = True
+            self.omitted.add(suite(report.nodeid))
 
     def pytest_deselected(self, items: list[pytest.Item]) -> None:
-        if any(critical(item.nodeid) for item in items):
-            self.omitted = True
+        self.omitted.update(suite(item.nodeid) for item in items if critical(item.nodeid))
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
         if self.omitted:
@@ -65,30 +71,12 @@ class PrivacyGate:
             reporter = session.config.pluginmanager.get_plugin("terminalreporter")
             if reporter is not None:
                 reporter.write_line(
-                    "Privacy gate failed: an implemented critical flow was omitted."
+                    "Privacy gate failed: implemented critical flows were skipped, "
+                    "expected to fail, deselected or not collected:"
                 )
+                for path in sorted(self.omitted):
+                    reporter.write_line(f"  {path}")
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(PrivacyGate(), "privacy-no-omissions")
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(
-    item: pytest.Item, call: pytest.CallInfo[Any]
-) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    report = yield
-    if critical(report.nodeid):
-        # Pytest's assertion rewriting and captured logs may echo the very leak
-        # being detected. CI retains only the static file/test name and outcome.
-        report.sections = []
-        report.nodeid = report.nodeid.split("[", 1)[0]
-        if hasattr(report, "wasxfail"):
-            report.wasxfail = "Privacy flow must not be expected to fail."
-        if report.skipped:
-            report.longrepr = (report.nodeid.split("::", 1)[0], 0, "Privacy flow omitted.")
-        elif report.failed:
-            report.longrepr = (
-                "Privacy regression failed or omitted; private diagnostics suppressed."
-            )
-    return report

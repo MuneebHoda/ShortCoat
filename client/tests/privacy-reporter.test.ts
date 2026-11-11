@@ -13,13 +13,15 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("requires all critical browser suites in CI", async () => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
+it("requires all critical browser suites in CI and names the missing ones", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   vi.stubEnv("CI", "true");
   const reporter = new PrivacyReporter();
   reporter.onBegin(
     {} as FullConfig,
-    { allTests: () => [] } as unknown as Suite,
+    {
+      allTests: () => [{ location: { file: "C:\\x\\report.spec.ts" } }],
+    } as unknown as Suite,
   );
   reporter.onTestEnd(
     { expectedStatus: "passed" } as TestCase,
@@ -28,6 +30,9 @@ it("requires all critical browser suites in CI", async () => {
   expect(await reporter.onEnd({ status: "passed" } as FullResult)).toEqual({
     status: "failed",
   });
+  const printed = JSON.stringify(log.mock.calls);
+  expect(printed).toContain("privacy.spec.ts");
+  expect(printed).not.toContain("report.spec.ts");
 });
 
 it.each(["failed", "skipped", "timedOut", "interrupted"] as const)(

@@ -2,6 +2,9 @@
 
 The owner authorized local implementation on November 11, 2026, with no GitHub
 push or PR creation until review with Claude Code and explicit confirmation.
+After that review, logging was revised so logs stay diagnosable without
+content: route templates and allowlisted exception class names are logged, and
+test-failure diagnostics are no longer suppressed (see below).
 The implementation is on `agent/46-privacy-boundaries`, based on locally available
 `origin/main` commit `7149ed6`. The previous #44 checkout and its local changes
 are preserved.
@@ -15,18 +18,21 @@ report/PDF memory ownership; #40 and #36 restrict analytics and survey metadata.
 The new work adds an enforced cross-layer regression set and closes two HTTP
 diagnostic leaks. It does not replace those feature tests.
 
-* Access records now contain only an allowlisted HTTP method and numeric status.
-  Query removal alone was insufficient: a path, method, address, structured extra
-  or cached exception text could contain private content. Unknown record shapes
-  are discarded. Route and client-address information are intentionally absent.
-  Fixed placeholders preserve Uvicorn's five-field formatter contract; regression
-  tests use the actual `AccessFormatter`, not only a generic logging formatter.
+* Access records are written by the application, not uvicorn. Each carries an
+  allowlisted method, the matched route template (for example
+  `/api/setup/{setup_id}`, or `[unrouted]`), protocol version and status, in
+  uvicorn's five-field format; the client-address slot is a fixed `-`. Query
+  removal alone was insufficient: the raw path, client address or headers could
+  contain private content, so uvicorn's own records are dropped. Regression tests
+  use the actual `AccessFormatter`.
 * Before response start, unexpected failures still return the existing fixed 500
-  response and log only `request_failed`. Exception class names are no longer
-  treated as safe metadata. After response start, a cause-free
-  `ResponseDeliveryError("response_delivery_failed")` propagates, so the server
-  observes lost delivery without logging the private transport exception. Cleanup
-  still runs; the existing composed delivery tests retain their state assertions.
+  response and log `request_failed error_type=<class> route=<template>`. After
+  response start, `response_delivery_failed` is logged with the same fields and
+  a cause-free `ResponseDeliveryError("response_delivery_failed")` propagates, so
+  the server observes lost delivery without the private transport exception.
+  A class name is logged only for statically defined classes in allowlisted
+  packages; runtime-built or foreign classes log `[unlisted]`. Cleanup still
+  runs; the existing composed delivery tests retain their state assertions.
   Cancellation remains cancellation, but its message and exception chain are
   sanitized as well.
 * The synthetic HTTP-to-interview journey now uses the actual report envelope and
@@ -56,19 +62,21 @@ The existing CI commands discover the changes without workflow edits:
 
 * Root `conftest.py` loads `scripts.privacy_gate`. A normal full pytest invocation
   must collect every listed implemented privacy suite. Skips, expected failures,
-  and deselection of critical tests make the run fail. Missing PostgreSQL remains
-  an error, never a skip. Explicit file/node targets support focused local runs.
-* Critical Python failure reports suppress assertion values, captured output and
-  exception details; negative controls verify that deliberate private diagnostic
-  canaries do not reach pytest output. Test outcomes remain failures.
+  and deselection of critical tests make the run fail, and the gate lists the
+  affected suite files. Missing PostgreSQL remains an error, never a skip.
+  Explicit file/node targets support focused local runs.
+* Python failure reports are not altered. All critical suites use synthetic data
+  only, and suppressing assertion and setup errors (for example, a missing
+  disposable PostgreSQL server) made CI failures undiagnosable.
 * `npm run build` runs the scanner's negative controls and scans the actual Vite
   output. Build rejection messages are fixed strings.
-* Playwright uses a content-free reporter: only counts and status are printed;
-  skipped/expected failures are failures. Existing trace/video/screenshot settings
-  remain off. Its unit tests prove that error payloads are not printed. This
-  reporter also requires the access/setup/media/interview/report/privacy suites
-  when `CI` is set. Local explicit file targets remain supported. Custom commands
-  overriding the reporter are not an independent enforcement boundary.
+* Playwright runs the standard `line` reporter alongside a privacy reporter.
+  `line` names failing tests and shows their errors (fixtures are synthetic).
+  The privacy reporter treats skipped/expected failures as failures and, when
+  `CI` is set, requires the access/setup/media/interview/report/privacy suites
+  and names any that were not collected. Existing trace/video/screenshot
+  settings remain off. Local explicit file targets remain supported. Custom
+  commands overriding the reporters are not an independent enforcement boundary.
 
 No new dependency, telemetry destination, persistent content store, vendor access,
 retention change or deployment is introduced. The browser PDF is the deliberate
@@ -143,6 +151,18 @@ to the required Linux runner. WSL is not installed and no Docker/PostgreSQL
 server command is available. None of these tests were weakened, skipped or
 replaced with SQLite. A complete green Linux run is still required; the failed
 Windows run does not establish that every failing case would pass on Linux.
+
+### Post-review rerun (logging revision)
+
+| Command/check | Observed result |
+| --- | --- |
+| `ruff check`, `ruff format --check` (core web agent scripts tests conftest.py) | Passed, 239 files. |
+| `mypy --platform linux core web agent scripts tests` | Passed, 236 files. |
+| Focused pytest: privacy gate/boundaries, interview flow, report delivery, HTTP security, DB inputs | **201 passed.** |
+| Web suites that inspect logs (CV, setup gateway, auth security, admin, analytics, surveys, config, dev audio, allowance) | 274 passed, 0 failed; 75 setup errors, all from missing local PostgreSQL. |
+| `npx vitest run` | **739 passed.** |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed, including scanner negative controls. |
+| `CI=true npm run test:browser` | **101 passed**; line reporter and privacy gate both reported. |
 
 Review all added files as well as the tracked diff. The implementation touches
 HTTP diagnostics and their tests, the composed interview test, pytest and browser

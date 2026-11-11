@@ -35,25 +35,54 @@ def test_cancellation_propagates_without_private_transport_details() -> None:
 
 
 @pytest.mark.parametrize("slot", range(5))
-def test_access_records_project_only_allowlisted_metadata(slot: int) -> None:
+def test_uvicorn_access_records_never_pass_whatever_they_contain(slot: int) -> None:
     args: list[object] = ["127.0.0.1", "POST", "/api/events", "1.1", 400]
     args[slot] = CANARY
     record = logging.LogRecord(ACCESS_LOGGER, logging.INFO, __file__, 1, CANARY, tuple(args), None)
-    record.private = CANARY
-    record.stack_info = CANARY
-    record.exc_text = CANARY
-    allowed = AccessLogRedaction().filter(record)
-    if slot == 4:
-        assert not allowed
-    else:
-        assert allowed
-        assert CANARY not in repr(record.__dict__)
-        assert set(record.args or ()) <= {"POST", "OTHER", 400, "[redacted]", "-"}
-        formatted = AccessFormatter(
-            fmt='%(client_addr)s - "%(request_line)s" %(status_code)s', use_colors=False
-        ).format(record)
-        assert CANARY not in formatted
-        assert "400" in formatted
+    assert AccessLogRedaction().filter(record) is False
+
+
+def test_application_access_records_fit_uvicorns_formatter_without_content(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(environ={"MOCK_MODE": "true"})
+
+    @app.post("/api/synthetic-private/{value}")
+    async def private(value: str) -> dict[str, bool]:
+        return {"ok": True}
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Message) -> None:
+        pass
+
+    caplog.set_level(logging.INFO, logger=ACCESS_LOGGER)
+    asyncio.run(
+        app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "https",
+                "path": f"/api/synthetic-private/{CANARY}",
+                "raw_path": f"/api/synthetic-private/{CANARY}".encode(),
+                "query_string": f"q={CANARY}".encode(),
+                "headers": [(b"user-agent", CANARY.encode())],
+                "client": (CANARY, 1),
+            },
+            receive,
+            send,
+        )
+    )
+    [record] = [r for r in caplog.records if r.name == ACCESS_LOGGER]
+    assert AccessLogRedaction().filter(record) is True
+    formatted = AccessFormatter(
+        fmt='%(client_addr)s - "%(request_line)s" %(status_code)s', use_colors=False
+    ).format(record)
+    assert formatted == '- - "POST /api/synthetic-private/{value} HTTP/1.1" 200 OK'
+    assert CANARY not in repr(record.__dict__)
 
 
 @pytest.mark.parametrize("started", [False, True])
