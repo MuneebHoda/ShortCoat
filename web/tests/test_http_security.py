@@ -23,13 +23,15 @@ from matchwise_web.http_security import (
     ACCESS_LOGGER,
     BODY_READ_SECONDS,
     NO_BODY_LIMIT,
+    UNLISTED,
     AccessLogRedaction,
     ContentFreeErrorMiddleware,
-    RequestBoundaryError,
     RequestBoundaryMiddleware,
+    ResponseDeliveryError,
     SecurityHeadersMiddleware,
     body_limit,
     content_security_policy,
+    error_type,
     livekit_origins,
     permissions_policy,
 )
@@ -406,10 +408,14 @@ def test_a_route_failing_after_its_own_reply_propagates_without_a_second_reply(
     receive, _ = _source(b"x" * (AUTH_BODY_BYTES + 1), b"more")
     caplog.set_level(logging.ERROR)
     # A started reply can't be replaced, so the server must observe the failure.
-    with pytest.raises(RequestBoundaryError):
+    with pytest.raises(ResponseDeliveryError, match="response_delivery_failed"):
         asyncio.run(stack(_scope("/api/auth/code"), receive, send))
     assert [message["status"] for message in sent] == [400]
-    assert caplog.records == []
+    # No router ran in this bare stack, so the route is unrouted.
+    assert [r.getMessage() for r in caplog.records] == [
+        "response_delivery_failed "
+        "error_type=matchwise_web.http_security.RequestBoundaryError route=[unrouted]"
+    ]
 
 
 def test_a_lost_private_delivery_reaches_the_server_through_the_full_stack() -> None:
@@ -429,7 +435,7 @@ def test_a_lost_private_delivery_reaches_the_server_through_the_full_stack() -> 
             raise RuntimeError("synthetic lost delivery")
 
     scope = {**_scope("/api/synthetic-delivery"), "method": "GET"}
-    with pytest.raises(RuntimeError, match="synthetic lost delivery"):
+    with pytest.raises(RuntimeError, match="response_delivery_failed"):
         asyncio.run(app(scope, receive, send))
 
 
@@ -922,7 +928,85 @@ def test_unhandled_failures_are_fixed_and_logged_without_content(
     assert all(name in response.headers for name in SECURITY_HEADERS)
     assert CANARY not in response.text and CANARY not in caplog.text
     assert "Traceback" not in caplog.text
-    assert any(r.getMessage() == "request_failed error_type=ValueError" for r in caplog.records)
+    assert any(
+        r.getMessage() == "request_failed error_type=ValueError route=/api/synthetic-failure"
+        for r in caplog.records
+    )
+
+
+def test_error_types_name_only_statically_defined_classes() -> None:
+    class Local(RuntimeError):
+        pass
+
+    dynamic = type(CANARY, (RuntimeError,), {"__module__": "matchwise_web.http_security"})
+    assert error_type(ValueError(CANARY)) == "ValueError"
+    assert error_type(asyncio.CancelledError()) == "asyncio.exceptions.CancelledError"
+    assert error_type(AuthError("unauthorized")) == "matchwise_web.auth.errors.AuthError"
+    assert error_type(ResponseDeliveryError()) == (
+        "matchwise_web.http_security.ResponseDeliveryError"
+    )
+    # Defined in a test module, nested in a function, or built at runtime.
+    assert error_type(Local()) == UNLISTED
+    assert error_type(dynamic()) == UNLISTED
+    assert error_type(type(CANARY, (RuntimeError,), {})()) == UNLISTED
+
+
+def _access_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == ACCESS_LOGGER]
+
+
+def test_access_records_carry_the_route_template_never_the_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(environ=MOCK_ENV)
+
+    @app.get("/api/synthetic-items/{item_id}")
+    async def item(item_id: str) -> dict[str, bool]:
+        return {"ok": True}
+
+    caplog.set_level(logging.INFO, logger=ACCESS_LOGGER)
+    with TestClient(app) as client:
+        assert client.get(f"/api/synthetic-items/{CANARY}?q={CANARY}").status_code == 200
+        assert client.get(f"/api/{CANARY}-missing").status_code == 404
+        assert client.request("PROPFIND", "/api/health").status_code == 405
+        assert client.get(
+            "/api/health", headers={"user-agent": CANARY, "x-forwarded-for": CANARY}
+        ).is_success
+    assert _access_lines(caplog) == [
+        '- - "GET /api/synthetic-items/{item_id} HTTP/1.1" 200',
+        '- - "GET [unrouted] HTTP/1.1" 404',
+        '- - "OTHER /api/health HTTP/1.1" 405',
+        '- - "GET /api/health HTTP/1.1" 200',
+    ]
+    assert CANARY not in caplog.text and "testclient" not in caplog.text
+
+
+def test_boundary_rejections_and_failures_are_counted_in_access_records(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(environ=MOCK_ENV)
+
+    @app.post("/api/synthetic-failure/{part}")
+    async def failure(part: str) -> None:
+        raise ValueError(CANARY)
+
+    @app.post("/api/synthetic-upload/{part}")
+    async def upload(part: str, request: Request) -> dict[str, bool]:
+        await request.body()  # No body contract: the boundary replaces this reply.
+        return {"ok": True}
+
+    caplog.set_level(logging.INFO)
+    with TestClient(app) as client:
+        too_large = client.post(f"/api/synthetic-upload/{CANARY}", content=CANARY.encode())
+        failed = client.post(f"/api/synthetic-failure/{CANARY}")
+    assert (too_large.status_code, failed.status_code) == (413, 500)
+    assert _access_lines(caplog) == [
+        '- - "POST /api/synthetic-upload/{part} HTTP/1.1" 413',
+        '- - "POST /api/synthetic-failure/{part} HTTP/1.1" 500',
+    ]
+    # The test client's own httpx2 logger records its request URL; it isn't the server.
+    server = [r.getMessage() for r in caplog.records if not r.name.startswith("httpx")]
+    assert server and not any(CANARY in line for line in server)
 
 
 def test_framework_validation_errors_do_not_echo_input() -> None:
@@ -953,11 +1037,13 @@ def _access_record(path: str) -> logging.LogRecord:
     )
 
 
-def test_access_log_records_drop_query_strings() -> None:
+def test_uvicorn_access_records_are_dropped_in_favor_of_application_records() -> None:
     record = _access_record(f"/api/auth/code?code={CANARY}&email=student@example.invalid")
-    assert AccessLogRedaction().filter(record) is True
-    assert record.getMessage() == '127.0.0.1:50000 - "POST /api/auth/code HTTP/1.1" 400'
+    assert AccessLogRedaction().filter(record) is False
     unknown = logging.LogRecord(ACCESS_LOGGER, logging.INFO, __file__, 1, "%s", (CANARY,), None)
+    assert AccessLogRedaction().filter(unknown) is False
+    # A forged marker value that is not exactly True does not pass either.
+    unknown.matchwise_access = "yes"
     assert AccessLogRedaction().filter(unknown) is False
 
 

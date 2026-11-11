@@ -32,6 +32,7 @@ from .cv.service import CvService
 from .development_audio import ClientFactory, add_development_audio_route
 from .http_security import (
     ACCESS_LOGGER,
+    AccessLogMiddleware,
     AccessLogRedaction,
     ContentFreeErrorMiddleware,
     RequestBoundaryMiddleware,
@@ -224,10 +225,12 @@ def create_app(
         lifespan=lifespan,
     )
     application.add_exception_handler(RequestValidationError, validation_failure)
-    # Last added is outermost: headers wrap error replies, which wrap the boundary.
+    # Last added is outermost: the access record sees every final status; headers
+    # wrap error replies, which wrap the boundary.
     application.add_middleware(RequestBoundaryMiddleware)
     application.add_middleware(ContentFreeErrorMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(AccessLogMiddleware)
 
     @application.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
