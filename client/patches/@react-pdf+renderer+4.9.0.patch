@@ -1,0 +1,132 @@
+diff --git a/node_modules/@react-pdf/renderer/lib/react-pdf.browser.d.ts b/node_modules/@react-pdf/renderer/lib/react-pdf.browser.d.ts
+index d6d9eaa..828bc32 100644
+--- a/node_modules/@react-pdf/renderer/lib/react-pdf.browser.d.ts
++++ b/node_modules/@react-pdf/renderer/lib/react-pdf.browser.d.ts
+@@ -24,9 +24,9 @@ declare class ReactPDF {
+   static default: typeof ReactPDF;
+ }
+ 
+-export = ReactPDF;
++export default ReactPDF;
++
+ 
+-declare namespace ReactPDF {
+   interface Styles {
+     [key: string]: Style;
+   }
+@@ -812,13 +812,13 @@ declare namespace ReactPDF {
+     callback?: (output: NodeJS.ReadableStream, _filePath: string) => any,
+   ) => Promise<NodeJS.ReadableStream>;
+ 
+-  const render: typeof renderToFile;
++  declare const render: typeof renderToFile;
+ 
+   /**
+    * Render document into a nodejs buffer
+    * @platform node
+    */
+   export const renderToBuffer: (
+-    document: React.ReactElement<ReactPDF.DocumentProps>,
++    document: React.ReactElement<DocumentProps>,
+   ) => Promise<Buffer>;
+-}
++
+diff --git a/node_modules/@react-pdf/renderer/lib/react-pdf.browser.min.d.ts b/node_modules/@react-pdf/renderer/lib/react-pdf.browser.min.d.ts
+index d6d9eaa..828bc32 100644
+--- a/node_modules/@react-pdf/renderer/lib/react-pdf.browser.min.d.ts
++++ b/node_modules/@react-pdf/renderer/lib/react-pdf.browser.min.d.ts
+@@ -24,9 +24,9 @@ declare class ReactPDF {
+   static default: typeof ReactPDF;
+ }
+ 
+-export = ReactPDF;
++export default ReactPDF;
++
+ 
+-declare namespace ReactPDF {
+   interface Styles {
+     [key: string]: Style;
+   }
+@@ -812,13 +812,13 @@ declare namespace ReactPDF {
+     callback?: (output: NodeJS.ReadableStream, _filePath: string) => any,
+   ) => Promise<NodeJS.ReadableStream>;
+ 
+-  const render: typeof renderToFile;
++  declare const render: typeof renderToFile;
+ 
+   /**
+    * Render document into a nodejs buffer
+    * @platform node
+    */
+   export const renderToBuffer: (
+-    document: React.ReactElement<ReactPDF.DocumentProps>,
++    document: React.ReactElement<DocumentProps>,
+   ) => Promise<Buffer>;
+-}
++
+diff --git a/node_modules/@react-pdf/renderer/lib/react-pdf.d.ts b/node_modules/@react-pdf/renderer/lib/react-pdf.d.ts
+index d6d9eaa..828bc32 100644
+--- a/node_modules/@react-pdf/renderer/lib/react-pdf.d.ts
++++ b/node_modules/@react-pdf/renderer/lib/react-pdf.d.ts
+@@ -24,9 +24,9 @@ declare class ReactPDF {
+   static default: typeof ReactPDF;
+ }
+ 
+-export = ReactPDF;
++export default ReactPDF;
++
+ 
+-declare namespace ReactPDF {
+   interface Styles {
+     [key: string]: Style;
+   }
+@@ -812,13 +812,13 @@ declare namespace ReactPDF {
+     callback?: (output: NodeJS.ReadableStream, _filePath: string) => any,
+   ) => Promise<NodeJS.ReadableStream>;
+ 
+-  const render: typeof renderToFile;
++  declare const render: typeof renderToFile;
+ 
+   /**
+    * Render document into a nodejs buffer
+    * @platform node
+    */
+   export const renderToBuffer: (
+-    document: React.ReactElement<ReactPDF.DocumentProps>,
++    document: React.ReactElement<DocumentProps>,
+   ) => Promise<Buffer>;
+-}
++
+diff --git a/node_modules/@react-pdf/renderer/lib/react-pdf.min.d.ts b/node_modules/@react-pdf/renderer/lib/react-pdf.min.d.ts
+index d6d9eaa..828bc32 100644
+--- a/node_modules/@react-pdf/renderer/lib/react-pdf.min.d.ts
++++ b/node_modules/@react-pdf/renderer/lib/react-pdf.min.d.ts
+@@ -24,9 +24,9 @@ declare class ReactPDF {
+   static default: typeof ReactPDF;
+ }
+ 
+-export = ReactPDF;
++export default ReactPDF;
++
+ 
+-declare namespace ReactPDF {
+   interface Styles {
+     [key: string]: Style;
+   }
+@@ -812,13 +812,13 @@ declare namespace ReactPDF {
+     callback?: (output: NodeJS.ReadableStream, _filePath: string) => any,
+   ) => Promise<NodeJS.ReadableStream>;
+ 
+-  const render: typeof renderToFile;
++  declare const render: typeof renderToFile;
+ 
+   /**
+    * Render document into a nodejs buffer
+    * @platform node
+    */
+   export const renderToBuffer: (
+-    document: React.ReactElement<ReactPDF.DocumentProps>,
++    document: React.ReactElement<DocumentProps>,
+   ) => Promise<Buffer>;
+-}
++

@@ -1,4 +1,9 @@
 import type { MicrophoneSnapshot } from "../media";
+import {
+  createReportController,
+  type ReportController,
+} from "../report/controller";
+import { createReportEvents, type ReportEvents } from "../report/events";
 import { StartError, type InterviewStartClient } from "./api";
 import {
   parseControlAck,
@@ -41,6 +46,7 @@ export type InterviewSnapshot = Readonly<{
 }>;
 
 export interface InterviewController {
+  readonly reports?: ReportController;
   snapshot(): InterviewSnapshot;
   subscribe(listener: () => void): () => void;
   start(event: Event): Promise<boolean>;
@@ -76,7 +82,12 @@ async function bounded<T>(
 export function createInterviewController(options: {
   startClient: InterviewStartClient | null;
   transportFactory?: () => InterviewTransport;
+  reportEvents?: ReportEvents;
 }): InterviewController {
+  const reports = createReportController(
+    options.reportEvents ??
+      (import.meta.env.PROD ? createReportEvents() : undefined),
+  );
   let state: InterviewSnapshot = Object.freeze({
     stage: options.startClient ? "ready" : "unavailable",
     status: null,
@@ -200,6 +211,7 @@ export function createInterviewController(options: {
       lastTyped = undefined;
     }
     if (ended) {
+      reports.preparing();
       epoch++;
       clearTimeout(staleTimer);
       clearTimeout(hiddenTimer);
@@ -218,6 +230,7 @@ export function createInterviewController(options: {
   function receive(event: TransportEvent): void {
     if (terminal() || !binding) return;
     if (event.kind === "failed") {
+      reports.fail();
       failed = true;
       epoch++;
       abortStart?.abort();
@@ -326,6 +339,10 @@ export function createInterviewController(options: {
     }
   }
 
+  function pageHidden(): void {
+    void controller.dispose();
+  }
+
   async function control(
     method: ControlMethod,
     confirmed = false,
@@ -391,7 +408,8 @@ export function createInterviewController(options: {
     }
   }
 
-  return {
+  const controller: InterviewController = {
+    reports,
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -406,6 +424,7 @@ export function createInterviewController(options: {
       )
         return false;
       document.addEventListener("visibilitychange", visibilityChanged);
+      window.addEventListener("pagehide", pageHidden);
       const operationEpoch = ++epoch;
       abortStart = new AbortController();
       let current: InterviewTransport;
@@ -437,6 +456,7 @@ export function createInterviewController(options: {
         );
         if (operationEpoch !== epoch || disposed) return false;
         binding = response;
+        reports.bind(current, response);
         await bounded(current.connect(response), 15_000);
         if (operationEpoch !== epoch || disposed) return false;
         update({
@@ -457,6 +477,7 @@ export function createInterviewController(options: {
         void acquireWake();
         return true;
       } catch (error) {
+        reports.fail();
         abortStart.abort();
         unsubscribeTransport?.();
         unsubscribeMicrophone?.();
@@ -583,6 +604,8 @@ export function createInterviewController(options: {
       clearTimeout(typedTimer);
       clearTimeout(hiddenTimer);
       document.removeEventListener("visibilitychange", visibilityChanged);
+      window.removeEventListener("pagehide", pageHidden);
+      reports.dispose();
       unsubscribeTransport?.();
       unsubscribeMicrophone?.();
       releaseWake();
@@ -608,4 +631,5 @@ export function createInterviewController(options: {
       transport = undefined;
     },
   };
+  return controller;
 }

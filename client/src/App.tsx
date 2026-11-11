@@ -50,6 +50,7 @@ import {
 } from "./analytics/client";
 import { NavigationAnalytics } from "./analytics/NavigationAnalytics";
 import { AdminDashboard } from "./admin/AdminDashboard";
+import { ReportView } from "./report/ReportView";
 
 const pageTitles: Record<string, string> = {
   "/": "Residency interview practice",
@@ -415,6 +416,10 @@ function ApplicationShell({
               element={
                 <InterviewView
                   controller={interview}
+                  reportOptions={{
+                    specialty: "Internal Medicine",
+                    features: config.features,
+                  }}
                   onBack={() => navigate(destination("/setup/device-check"))}
                 />
               }
@@ -422,15 +427,20 @@ function ApplicationShell({
             <Route
               path="/report"
               element={
-                <PreviewPage
-                  step="Your practice journey · Reflection"
-                  title="Room to reflect and grow."
-                  description="Your practice feedback will appear here when reporting is available. There is no report or score to view or download in this preview."
-                >
-                  <Link className="text-link" to={destination("/setup")}>
-                    Back to practice setup <span aria-hidden="true">→</span>
-                  </Link>
-                </PreviewPage>
+                interview.reports ? (
+                  <ReportView
+                    controller={interview.reports}
+                    options={{
+                      specialty: "Internal Medicine",
+                      features: config.features,
+                    }}
+                  />
+                ) : (
+                  <section className="content-page">
+                    <PageHeading>No report available</PageHeading>
+                    <p>A closed report cannot be recovered.</p>
+                  </section>
+                )
               }
             />
             <Route

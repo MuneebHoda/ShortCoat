@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createReportController } from "../report/controller";
 import type { InterviewController, InterviewSnapshot } from "./controller";
 import { DeviceCheckView, InterviewView } from "./views";
 
@@ -232,6 +233,36 @@ describe("cinematic interview presentation", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Return to setup" }));
     expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the focused end acknowledgement above the memory-only report", () => {
+    const { controller, update } = fixture();
+    const reports = createReportController();
+    const back = vi.fn();
+    render(
+      <InterviewView controller={{ ...controller, reports }} onBack={back} />,
+    );
+    update({ stage: "ended", caption: null });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Thank you for practicing." }),
+    );
+    expect(screen.getByText("Interview ended")).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: "No report available" }),
+    ).toBeDefined();
+    expect(
+      screen.queryByText(
+        "Your interview has ended. Feedback is not available yet.",
+      ),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: "Interview controls" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Leave report and return to setup" }),
+    );
+    expect(back).toHaveBeenCalledOnce();
+    reports.dispose();
   });
 
   it("requires explicit ending confirmation and restores focus on cancel", () => {

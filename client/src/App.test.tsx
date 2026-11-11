@@ -10,6 +10,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { deliverReport } from "../tests/fixtures/report";
 import { PilotError, type Allowance, type PilotClient } from "./access/api";
 import { type ConfigClient, type PublicConfig } from "./config/client";
 import { createInterviewController } from "./interview/controller";
@@ -92,7 +93,7 @@ const routes = [
   ["/setup/cv-review", "Your experience, in your words."],
   ["/setup/device-check", "Check your audio."],
   ["/interview", "Interview with Dr. Morgan"],
-  ["/report", "Room to reflect and grow."],
+  ["/report", "No report available"],
   ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
   ["/admin", "Pilot dashboard"],
@@ -472,6 +473,39 @@ describe("configuration loading", () => {
 });
 
 describe("pilot API composition", () => {
+  it("clears the report receiver and rendered content on logout even when revocation fails", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+    pilot.logout.mockRejectedValue(new PilotError("unavailable"));
+    const transport = new FakeInterviewTransport();
+    const interview = createInterviewController({
+      startClient: {
+        async start() {
+          return startResponse;
+        },
+      },
+      transportFactory: () => transport,
+    });
+    await interview.start(new Event("click"));
+    deliverReport(transport);
+    render(
+      <MemoryRouter initialEntries={["/report"]}>
+        <App
+          configClient={{ kind: "http", load: async () => config }}
+          pilotClient={pilot}
+          interviewController={interview}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Practice reflection" });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Pilot sign-in." });
+    await waitFor(() =>
+      expect(interview.reports!.snapshot().envelope).toBeNull(),
+    );
+    expect(screen.queryByText("You described clarifying a plan.")).toBeNull();
+    expect(transport.disposed).toBe(true);
+  });
   async function submitInvitation() {
     fireEvent.change(await screen.findByLabelText("Invited email"), {
       target: { value: "synthetic-applicant@example.test" },

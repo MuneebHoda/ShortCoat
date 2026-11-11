@@ -1,0 +1,90 @@
+.report-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+  overflow-wrap: anywhere;
+}
+.report-heading h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.04em;
+}
+.report-heading > p:last-child {
+  font-size: 1.1rem;
+  max-width: 65ch;
+}
+.report-download {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  background: #eef3ff;
+  border: 1px solid #c9d8f5;
+  border-radius: 1rem;
+}
+.report-download p {
+  width: 100%;
+  margin: 0;
+}
+.report-memory {
+  color: #46536b;
+  max-width: 65ch;
+}
+.report-sections {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+.report-section {
+  padding: 1.5rem;
+  border: 1px solid #d4dff0;
+  border-radius: 1rem;
+  background: #fff;
+}
+.report-section h2 {
+  font-size: 1.25rem;
+  color: #1745a8;
+  margin-top: 0;
+}
+.report-section li {
+  margin: 0.5rem 0;
+}
+.report-section blockquote {
+  border-left: 3px solid #8ba9e5;
+  padding-left: 1rem;
+  margin: 1rem 0;
+}
+.report-section cite {
+  font-size: 0.85rem;
+  color: #526078;
+  font-style: normal;
+}
+.report-section p,
+.report-transcript p {
+  white-space: pre-wrap;
+}
+.report-page summary {
+  cursor: pointer;
+  padding: 0.75rem 0;
+  font-weight: 600;
+}
+.report-transcript {
+  margin-top: 2rem;
+  border-top: 1px solid #d4dff0;
+}
+@media (max-width: 600px) {
+  .report-section {
+    padding: 1rem;
+  }
+  .report-download .button {
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (forced-colors: active) {
+  .report-section,
+  .report-download {
+    border: 1px solid CanvasText;
+  }
+}

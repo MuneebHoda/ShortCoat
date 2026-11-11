@@ -12,6 +12,7 @@ const mediaFixtureWithoutHmr: Plugin = {
         ![
           "/tests/browser/harness.html",
           "/tests/browser/interview.html",
+          "/tests/browser/report.html",
         ].includes(context.path)
       )
         return html;

@@ -1,7 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 
 const assets = new URL("../dist/assets/", import.meta.url);
-const scripts = (await readdir(assets)).filter((name) => name.endsWith(".js"));
+const files = await readdir(assets);
+if (files.some((name) => name.endsWith(".ttf"))) {
+  throw new Error(
+    "PDF fonts must be bundled; the production server rejects TTF assets.",
+  );
+}
+const scripts = files.filter((name) => name.endsWith(".js"));
 if (scripts.length === 0) {
   throw new Error("Production build has no JavaScript assets.");
 }
@@ -22,6 +28,7 @@ for (const name of scripts) {
   }
   if (
     content.includes("SHORTCOAT_INTERVIEW_BROWSER_FIXTURE") ||
+    content.includes("SHORTCOAT_REPORT_BROWSER_FIXTURE") ||
     content.includes("SHORTCOAT_ADMIN_SYNTHETIC_PREVIEW") ||
     content.includes("synthetic-v1+1234abcd") ||
     content.includes("SHORTCOAT_SETUP_DEVELOPMENT_DEMO") ||
