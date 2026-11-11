@@ -11,6 +11,7 @@ import { Link } from "react-router";
 import type { PilotSnapshot } from "./controller";
 import { LandingStudio, type LandingStudioHandle } from "./LandingStudio";
 import { VoicePresence } from "../ui/VoicePresence";
+import { ComingSoonSurvey } from "../surveys";
 import "./access.css";
 import "./landing.css";
 import "./access-studio.css";
@@ -621,6 +622,15 @@ export function ComingSoonView({
   onRetryAllowance,
   destination,
 }: StateViewProps) {
+  const retryAllowance = useRef(onRetryAllowance);
+  useLayoutEffect(() => {
+    retryAllowance.current = onRetryAllowance;
+  });
+  const shouldRefresh =
+    Boolean(snapshot.session) && snapshot.allowancePhase === "idle";
+  useEffect(() => {
+    if (shouldRefresh) retryAllowance.current();
+  }, [shouldRefresh]);
   const exhausted =
     snapshot.allowancePhase === "ready" &&
     snapshot.allowance?.reason === "allowance_unavailable";
@@ -661,6 +671,9 @@ export function ComingSoonView({
             Contact the pilot team <span aria-hidden="true">↗</span>
           </a>
         </div>
+        {snapshot.phase === "signed-in" && snapshot.session && exhausted && (
+          <ComingSoonSurvey key={snapshot.lifecycle} />
+        )}
         <p className="access-private-footnote">
           The pilot privacy notice and acknowledgement process are still
           awaiting approval. No interview can be started from this page.

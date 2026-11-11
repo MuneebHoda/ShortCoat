@@ -6,10 +6,11 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PilotErrorCode } from "./api";
 import type { PilotSnapshot } from "./controller";
+import * as surveyApi from "../surveys/api";
 import {
   ComingSoonView,
   LandingView,
@@ -47,6 +48,7 @@ function signedIn(change: Partial<PilotSnapshot> = {}): PilotSnapshot {
 }
 
 const destination = (path: string) => path;
+afterEach(() => vi.restoreAllMocks());
 
 function signInView(
   state = snapshot(),
@@ -469,7 +471,14 @@ describe("truthful pilot and allowance views", () => {
     },
   );
 
-  it("uses only server exhaustion for paid-plans messaging and keeps the survey out of scope", () => {
+  it("offers optional feedback only for authenticated server-confirmed exhaustion and retains pilot contact", async () => {
+    const surveyStatus = vi
+      .spyOn(surveyApi, "getSurveyStatus")
+      .mockResolvedValue({
+        schemaVersion: 1,
+        canSubmit: true,
+        nextEligibleAt: null,
+      });
     const state = signedIn({
       allowance: {
         canStart: false,
@@ -500,7 +509,98 @@ describe("truthful pilot and allowance views", () => {
       "If you are part of pilot testing, please contact mtnasim@illinois.edu",
     );
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(document.querySelector("input, textarea, form")).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "Send feedback" }),
+    ).toBeTruthy();
+    expect(surveyStatus).toHaveBeenCalledWith(
+      { context: "coming_soon" },
+      expect.any(AbortSignal),
+    );
+    expect(document.querySelector("textarea, input[type=text]")).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: /Contact the pilot team/ })
+        .getAttribute("href"),
+    ).toBe("mailto:mtnasim@illinois.edu");
+    expect(screen.queryByRole("link", { name: /setup/i })).toBeNull();
+  });
+
+  it.each([
+    snapshot(),
+    snapshot({ notice: "expired" }),
+    signedIn({ phase: "signing-out" }),
+    signedIn({ allowance: null, allowancePhase: "idle" }),
+    signedIn({ allowance: null, allowancePhase: "loading" }),
+    signedIn({ allowance: null, allowancePhase: "error" }),
+    signedIn(),
+    signedIn({
+      allowance: {
+        canStart: false,
+        reason: "capacity_unavailable",
+        hasGrant: false,
+        nextFreeAt: null,
+      },
+    }),
+    signedIn({
+      allowance: {
+        canStart: false,
+        reason: "active_interview",
+        hasGrant: false,
+        nextFreeAt: null,
+      },
+    }),
+    snapshot({
+      allowancePhase: "ready",
+      allowance: {
+        canStart: false,
+        reason: "allowance_unavailable",
+        hasGrant: false,
+        nextFreeAt: "2027-01-01T12:00:00Z",
+      },
+    }),
+  ])(
+    "does not request or show a survey without authenticated allowance exhaustion",
+    (state) => {
+      const surveyStatus = vi.spyOn(surveyApi, "getSurveyStatus");
+      render(
+        <MemoryRouter>
+          <ComingSoonView
+            snapshot={state}
+            onRetryAllowance={vi.fn()}
+            destination={destination}
+          />
+        </MemoryRouter>,
+      );
+      expect(
+        screen.queryByRole("region", { name: "Help shape future practice" }),
+      ).toBeNull();
+      expect(surveyStatus).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requests the existing allowance refresh on authenticated idle mount only", () => {
+    const retry = vi.fn();
+    const state = signedIn({ allowancePhase: "idle", allowance: null });
+    const view = render(
+      <MemoryRouter>
+        <ComingSoonView
+          snapshot={state}
+          onRetryAllowance={retry}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <MemoryRouter>
+        <ComingSoonView
+          snapshot={state}
+          onRetryAllowance={retry}
+          destination={destination}
+        />
+      </MemoryRouter>,
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("allows retrying allowance failure without claiming an interview was consumed", () => {

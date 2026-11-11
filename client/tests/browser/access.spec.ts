@@ -134,6 +134,8 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
               code: status === 401 ? "unauthorized" : "unavailable",
               message: privateDetail,
             };
+    } else if (path === "/api/survey" && request.method() === "GET") {
+      json = { schemaVersion: 1, canSubmit: true, nextEligibleAt: null };
     } else {
       await route.abort("blockedbyclient");
       return;
@@ -181,8 +183,9 @@ async function expectHold(page: Page) {
 function expectNoStart(scenario: Scenario) {
   expect(
     scenario.calls.some(
-      ({ path }) =>
+      ({ path, method }) =>
         path !== "/api/events" &&
+        !(path === "/api/survey" && method === "GET") &&
         /interview\/start|privacy|acknowledge|consent|events|survey/.test(path),
     ),
   ).toBe(false);
@@ -421,7 +424,7 @@ for (const reason of ["capacity_unavailable", "active_interview"] as const) {
   });
 }
 
-test("server-exhausted allowance routes to Coming Soon without adding the survey", async ({
+test("server-exhausted allowance routes to Coming Soon with optional feedback", async ({
   page,
 }) => {
   const scenario = await installApi(page, { allowance: exhausted });
@@ -438,7 +441,11 @@ test("server-exhausted allowance routes to Coming Soon without adding the survey
     "datetime",
     exhausted.nextFreeAt!,
   );
-  await expect(page.locator("form, input, textarea, select")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Send feedback" }),
+  ).toBeVisible();
+  await expect(page.locator("textarea, input[type=text]")).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(4);
   expectNoStart(scenario);
 });
 
