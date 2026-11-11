@@ -418,14 +418,35 @@ describe("application routes", () => {
   });
 
   it("handles unknown routes without pretending a feature is available", async () => {
+    document.title = "Residency interview practice · Matchwise";
     mount("/unknown");
-    await screen.findByRole("heading", { name: "Page not found." });
-    expect(document.title).toBe("Page not found · Matchwise");
+    // The heading commits before PageFocus's passive effect updates the title.
+    // Wait for both observables, not just the heading's DOM mutation.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Page not found." }),
+      ).toBeTruthy();
+      expect(document.title).toBe("Page not found · Matchwise");
+    });
     expect(
       screen
         .getByRole("link", { name: /Return to the overview/ })
         .getAttribute("href"),
     ).toBe("/");
+    fireEvent.click(
+      screen.getByRole("link", { name: /Return to the overview/ }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", {
+          name: "Find your voice before interview day.",
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("heading", { name: "Page not found." }),
+      ).toBeNull();
+      expect(document.title).toBe("Residency interview practice · Matchwise");
+    });
   });
 });
 
