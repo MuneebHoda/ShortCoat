@@ -26,3 +26,4 @@ tmp/
 
 # Original extracted handover retained locally; authoritative copies are above.
 /matchwise/
+/generated-artifacts/
