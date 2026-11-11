@@ -109,6 +109,10 @@ approved workflow work; no protected workflow was changed.
 
 This resolves the tested worker compatibility defect, not all #46 privacy
 assurance, mobile QA, vendor retention verification or release approval.
+An already cached immutable worker response can retain the old CSP. Any approved
+staging/release verification must obtain a fresh response (for example, a fresh
+browser profile or cleared asset cache); this server change does not update
+previously cached headers. Automated rollout/cache invalidation remains #48.
 
 ## Verification
 
