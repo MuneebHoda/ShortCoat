@@ -444,9 +444,24 @@ class SecurityHeadersMiddleware:
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
+                response_extra = extra
+                if scope.get("shortcoat.pdf_worker") is True and message["status"] == 200:
+                    response_extra = tuple(
+                        (
+                            name,
+                            value.replace(
+                                b"script-src 'self';",
+                                b"script-src 'self' 'wasm-unsafe-eval';",
+                                1,
+                            )
+                            if name == b"content-security-policy"
+                            else value,
+                        )
+                        for name, value in extra
+                    )
                 headers = list(message.get("headers", ()))
                 present = {name.lower() for name, _value in headers}
-                headers.extend(item for item in extra if item[0] not in present)
+                headers.extend(item for item in response_extra if item[0] not in present)
                 message = {**message, "headers": headers}
             await send(message)
 

@@ -68,6 +68,49 @@ def test_head_serves_headers_without_the_document_body(client: TestClient) -> No
     assert response.content == b""
 
 
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_pdf_worker_has_only_the_wasm_policy_exception(
+    client: TestClient, frontend_build: Path, method: str
+) -> None:
+    worker = "pdf.worker-AbCd1234.js"
+    (frontend_build / "assets" / worker).write_text("export {};", encoding="utf-8")
+    ordinary = client.get(f"/assets/{SCRIPT}")
+    response = client.request(method, f"/assets/{worker}")
+    assert response.status_code == 200
+    base = ordinary.headers["content-security-policy"]
+    assert "'wasm-unsafe-eval'" not in base
+    assert response.headers["content-security-policy"] == base.replace(
+        "script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';", 1
+    )
+    assert "'unsafe-eval'" not in response.headers["content-security-policy"]
+    for name in (
+        "permissions-policy",
+        "x-content-type-options",
+        "cross-origin-opener-policy",
+        "cross-origin-resource-policy",
+        "cache-control",
+    ):
+        assert response.headers[name] == ordinary.headers[name]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/api/health",
+        "/assets/pdf.worker-Missing1.js",
+        "/assets/pdf.worker-short.js",
+        "/assets/nested/pdf.worker-AbCd1234.js",
+        "/assets/index-AbCd1234.js?pdf.worker-AbCd1234.js",
+    ],
+)
+def test_worker_policy_cannot_be_selected_by_an_untrusted_request(
+    client: TestClient, path: str
+) -> None:
+    response = client.get(path, headers={"Sec-Fetch-Dest": "worker"})
+    assert "'wasm-unsafe-eval'" not in response.headers["content-security-policy"]
+
+
 @pytest.mark.parametrize(
     ("filename", "media_type"), [(SCRIPT, "text/javascript"), (STYLE, "text/css")]
 )
