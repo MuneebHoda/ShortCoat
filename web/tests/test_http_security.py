@@ -25,8 +25,8 @@ from matchwise_web.http_security import (
     NO_BODY_LIMIT,
     AccessLogRedaction,
     ContentFreeErrorMiddleware,
-    RequestBoundaryError,
     RequestBoundaryMiddleware,
+    ResponseDeliveryError,
     SecurityHeadersMiddleware,
     body_limit,
     content_security_policy,
@@ -406,7 +406,7 @@ def test_a_route_failing_after_its_own_reply_propagates_without_a_second_reply(
     receive, _ = _source(b"x" * (AUTH_BODY_BYTES + 1), b"more")
     caplog.set_level(logging.ERROR)
     # A started reply can't be replaced, so the server must observe the failure.
-    with pytest.raises(RequestBoundaryError):
+    with pytest.raises(ResponseDeliveryError, match="response_delivery_failed"):
         asyncio.run(stack(_scope("/api/auth/code"), receive, send))
     assert [message["status"] for message in sent] == [400]
     assert caplog.records == []
@@ -429,7 +429,7 @@ def test_a_lost_private_delivery_reaches_the_server_through_the_full_stack() -> 
             raise RuntimeError("synthetic lost delivery")
 
     scope = {**_scope("/api/synthetic-delivery"), "method": "GET"}
-    with pytest.raises(RuntimeError, match="synthetic lost delivery"):
+    with pytest.raises(RuntimeError, match="response_delivery_failed"):
         asyncio.run(app(scope, receive, send))
 
 
@@ -922,7 +922,7 @@ def test_unhandled_failures_are_fixed_and_logged_without_content(
     assert all(name in response.headers for name in SECURITY_HEADERS)
     assert CANARY not in response.text and CANARY not in caplog.text
     assert "Traceback" not in caplog.text
-    assert any(r.getMessage() == "request_failed error_type=ValueError" for r in caplog.records)
+    assert any(r.getMessage() == "request_failed" for r in caplog.records)
 
 
 def test_framework_validation_errors_do_not_echo_input() -> None:
@@ -956,7 +956,7 @@ def _access_record(path: str) -> logging.LogRecord:
 def test_access_log_records_drop_query_strings() -> None:
     record = _access_record(f"/api/auth/code?code={CANARY}&email=student@example.invalid")
     assert AccessLogRedaction().filter(record) is True
-    assert record.getMessage() == '127.0.0.1:50000 - "POST /api/auth/code HTTP/1.1" 400'
+    assert record.getMessage() == '[redacted] - "POST [redacted] HTTP/-" 400'
     unknown = logging.LogRecord(ACCESS_LOGGER, logging.INFO, __file__, 1, "%s", (CANARY,), None)
     assert AccessLogRedaction().filter(unknown) is False
 

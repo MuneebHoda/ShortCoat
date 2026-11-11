@@ -11,7 +11,7 @@
     "pretypecheck": "patch-package --error-on-fail",
     "prebuild": "patch-package --error-on-fail",
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/check-production-build.mjs",
+    "build": "tsc --noEmit && node --test scripts/privacy-artifacts.check.mjs && vite build && node scripts/check-production-build.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

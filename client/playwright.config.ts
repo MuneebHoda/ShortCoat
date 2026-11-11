@@ -5,7 +5,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   workers: 1,
-  reporter: "line",
+  reporter: "./tests/privacy-reporter.ts",
   timeout: 20_000,
   use: {
     baseURL: "http://127.0.0.1:18728",

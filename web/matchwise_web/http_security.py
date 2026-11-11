@@ -218,16 +218,19 @@ class RequestBoundaryMiddleware:
             await _reply(send, body.failure or error.failure)
 
 
+class ResponseDeliveryError(RuntimeError):
+    """A failed response delivery without the private transport exception."""
+
+
 class ContentFreeErrorMiddleware:
-    """Answer failures before any reply with a fixed body; log only the type.
+    """Answer failures before any reply with a fixed body and fixed diagnostic.
 
     Such an exception is not re-raised: server traceback logging would otherwise
     record exception text that may contain request or applicant content.
 
-    A failure after the response has started cannot be answered. It propagates
-    unchanged so the server observes the failed delivery; routes that stream
-    private replies raise only fixed, cause-free codes there (for example
-    ``InterviewError("start_failed")`` after their cleanup has run).
+    A failure after the response has started cannot be answered. A fixed,
+    cause-free exception still tells the server that delivery failed, without
+    exporting the transport's potentially private exception text.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -245,16 +248,22 @@ class ContentFreeErrorMiddleware:
                 started = True
             await send(message)
 
-        failed: str | None = None
+        failed = False
+        cancelled = False
         try:
             await self.app(scope, receive, tracking_send)
-        except Exception as error:
-            if started:
-                raise
-            failed = type(error).__name__
-        if failed is None:
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            failed = True
+        if cancelled:
+            raise asyncio.CancelledError("request_cancelled")
+        if not failed:
             return
-        _LOGGER.error("request_failed error_type=%s", failed)
+        # Raise outside the handler so neither cause nor context retains content.
+        if started:
+            raise ResponseDeliveryError("response_delivery_failed")
+        _LOGGER.error("request_failed")
         await _reply(send, "unavailable")
 
 
@@ -377,17 +386,33 @@ class SecurityHeadersMiddleware:
 
 
 class AccessLogRedaction(logging.Filter):
-    """Drop query strings from uvicorn access records; drop unknown record shapes.
-
-    Credentials, setup identifiers or content placed in a query string must not
-    reach server logs, even when a route rejects the request.
-    """
+    """Project access records to fixed HTTP metadata, never user-controlled URLs."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if not isinstance(args, tuple) or len(args) != 5 or not isinstance(args[2], str):
             return False
-        record.args = (args[0], args[1], args[2].split("?", 1)[0], args[3], args[4])
+        method = (
+            args[1]
+            if args[1] in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+            else "OTHER"
+        )
+        status = args[4]
+        if type(status) is not int or not 100 <= status <= 599:
+            return False
+        # Even a rejected path/method, client address or structured extra may
+        # contain content. Replace the record rather than redact known tokens.
+        safe = logging.LogRecord(
+            ACCESS_LOGGER,
+            logging.INFO,
+            __file__,
+            0,
+            '%s - "%s %s HTTP/%s" %d',
+            ("[redacted]", method, "[redacted]", "-", status),
+            None,
+        )
+        record.__dict__.clear()
+        record.__dict__.update(safe.__dict__)
         return True
 
 
