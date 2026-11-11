@@ -48,6 +48,49 @@ describe("memory-only report ownership", () => {
     expect(controller.snapshot().phase).toBe("received");
     controller.dispose();
   });
+  it("receives the report after retrying a failed interview connection", async () => {
+    const failed = new FakeInterviewTransport();
+    vi.spyOn(failed, "connect").mockRejectedValue(
+      new Error("SYNTHETIC_FAILURE"),
+    );
+    const retried = new FakeInterviewTransport();
+    const events = vi.fn();
+    const interview = createInterviewController({
+      startClient: {
+        async start() {
+          return startResponse;
+        },
+      },
+      transportFactory: vi
+        .fn()
+        .mockReturnValueOnce(failed)
+        .mockReturnValueOnce(retried),
+      reportEvents: events,
+    });
+    try {
+      expect(await interview.start(new Event("click"))).toBe(false);
+      expect(interview.reports!.snapshot().phase).toBe("error");
+      expect(await interview.start(new Event("click"))).toBe(true);
+      expect(interview.reports!.snapshot().phase).toBe("waiting");
+      deliverReport(failed);
+      expect(interview.reports!.snapshot().envelope).toBeNull();
+      expect(failed.reportAcks).toEqual([]);
+      retried.status({
+        phase: "ended",
+        activity: "ended",
+        reason: "user_ended",
+      });
+      deliverReport(retried);
+      interview.reports!.viewed();
+      expect(interview.reports!.snapshot().phase).toBe("received");
+      expect(retried.reportAcks).toHaveLength(1);
+      expect(events.mock.calls).toEqual([
+        ["report_viewed", startResponse.interviewId],
+      ]);
+    } finally {
+      await interview.dispose();
+    }
+  });
   it("makes lost-agent/terminal failure explicit without fabricating a report", () => {
     const controller = createReportController();
     const transport = new FakeInterviewTransport();

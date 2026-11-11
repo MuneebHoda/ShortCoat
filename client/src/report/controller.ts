@@ -59,7 +59,12 @@ export function createReportController(
       return () => listeners.delete(listener);
     },
     bind(transport, binding) {
-      if (disposed || receiver) return;
+      if (disposed || state.envelope || (receiver && state.phase !== "error"))
+        return;
+      // A failed start can be retried with a new transport. Retire the failed
+      // receiver before accepting anything from that replacement connection.
+      receiver?.dispose();
+      unsubscribe?.();
       update({ phase: "waiting" });
       receiver = createReportReceiver(transport, binding, () =>
         update({ phase: "invalid" }),

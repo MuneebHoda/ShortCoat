@@ -11,7 +11,9 @@ The worker/evaluator producer is not activated by this client change.
 `src/report/controller.ts` owns one frozen envelope, preparation/invalid/terminal
 states and per-delivery view/download event deduplication. Resent deliveries are
 re-acknowledged through #39 without re-emitting a report. Invalid envelopes are
-never acknowledged. Sparse, partial, insufficient-evidence, validation-failed and
+never acknowledged. Retrying a failed interview connection replaces the failed
+receiver, so the new connection can deliver and acknowledge its report.
+Sparse, partial, insufficient-evidence, validation-failed and
 unavailable envelopes keep their approved meanings. Connection loss does not
 invent a generation deadline or fabricate report content.
 
@@ -55,10 +57,29 @@ the official [Noto font repository](https://github.com/notofonts/noto-fonts/tree
 Noto Emoji's static monochrome fallback is pinned to the
 [official historical revision](https://github.com/googlefonts/noto-emoji/tree/9a5261d871451f9b5183c93483cbd68ed916b1e9/fonts)
 (git blob `19b7badf4afe64dae28cd64fc506b95291bb8b03`) with its OFL license.
-Fonts and renderer assets are served locally. Noto Sans covers Latin, Greek and
+Fonts are embedded in the worker and decoded locally without font requests;
+the production asset server does not serve `.ttf` files. The build check rejects
+external TTF outputs. Noto Sans covers Latin, Greek and
 Cyrillic; unsupported glyphs fail export visibly instead of silently dropping
 transcript characters. The screen retains the original Unicode text. Additional
 writing-system coverage requires reviewed fonts.
+
+## Production integration blocker
+
+PDF export is **not ready for production** under the current security policy.
+`web/matchwise_web/http_security.py` sends `script-src 'self'` on the worker
+response. The required renderer's Yoga dependency instantiates WebAssembly,
+which that policy blocks. A synthetic check using the built worker, the existing
+`_Frontend` asset routes and `content_security_policy` reproduced the
+`WebAssembly.instantiate()` CSP failure after verifying that fonts no longer
+request unsupported TTF URLs. The UI retains the report and reports PDF preparation
+failure; development-server download tests alone do not establish compatibility
+with the production policy.
+
+Changing that security control requires a separately approved high-risk issue
+and owner review under the root `AGENTS.md`; it is outside #44's allowed scope.
+Resolve that dependency and rerun the built-worker download check before release.
+No security policy has been relaxed by this issue.
 
 ## Verification
 

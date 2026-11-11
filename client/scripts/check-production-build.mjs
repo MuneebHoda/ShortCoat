@@ -1,7 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 
 const assets = new URL("../dist/assets/", import.meta.url);
-const scripts = (await readdir(assets)).filter((name) => name.endsWith(".js"));
+const files = await readdir(assets);
+if (files.some((name) => name.endsWith(".ttf"))) {
+  throw new Error(
+    "PDF fonts must be bundled; the production server rejects TTF assets.",
+  );
+}
+const scripts = files.filter((name) => name.endsWith(".js"));
 if (scripts.length === 0) {
   throw new Error("Production build has no JavaScript assets.");
 }

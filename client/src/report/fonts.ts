@@ -1,6 +1,7 @@
 import { Font } from "@react-pdf/renderer";
-import fontSource from "./assets/NotoSans-Regular.ttf?url";
-import emojiSource from "./assets/NotoEmoji-Regular.ttf?url";
+// Decode bundled fonts inside the worker; the production server does not serve TTF.
+import fontSource from "./assets/NotoSans-Regular.ttf?inline";
+import emojiSource from "./assets/NotoEmoji-Regular.ttf?inline";
 import type { ReportDocument } from "./model";
 
 const descriptor = {

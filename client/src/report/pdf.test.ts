@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 import { Font } from "@react-pdf/renderer";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
@@ -8,16 +6,13 @@ import { syntheticReport } from "../../tests/fixtures/report";
 import { buildReportDocument, defaultReportOptions } from "./model";
 import { renderReportPDF } from "./pdf";
 
-Font.getRegisteredFonts()["Report Sans"].sources[0].src = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "assets/NotoSans-Regular.ttf",
-);
-Font.getRegisteredFonts()["Report Emoji"].sources[0].src = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "assets/NotoEmoji-Regular.ttf",
-);
-
 describe("real PDF serialization", () => {
+  it("bundles fonts for local decoding without production TTF requests", () => {
+    for (const family of ["Report Sans", "Report Emoji"])
+      expect(Font.getRegisteredFonts()[family].sources[0].src).toMatch(
+        /^data:[^,]+;base64,/,
+      );
+  });
   it("rejects unsupported glyphs instead of silently corrupting the transcript", async () => {
     const base = syntheticReport();
     const model = buildReportDocument(
