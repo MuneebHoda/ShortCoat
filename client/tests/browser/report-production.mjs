@@ -2,6 +2,7 @@
 // Run from client after npm run build, with the locked Python workspace on PYTHONPATH.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import {
   cp,
   mkdtemp,
@@ -18,6 +19,8 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 const root = await mkdtemp(join(tmpdir(), "shortcoat-csp-"));
 let server;
 let browser;
+let destination;
+let forbiddenRequests = 0;
 const logs = [];
 const canary = "SYNTHETIC_PDF_PRIVACY_SENTINEL";
 const detectsLeak = (values) => values.some((value) => value.includes(canary));
@@ -27,6 +30,24 @@ assert.equal(
   "Leak detector positive control",
 );
 try {
+  // A reachable, CORS-enabled loopback target avoids false positives from DNS,
+  // mixed-content or CORS failures when verifying CSP's network restrictions.
+  destination = createServer((_request, response) => {
+    forbiddenRequests++;
+    response.writeHead(200, {
+      "Content-Type": "text/javascript",
+      "Access-Control-Allow-Origin": "*",
+    });
+    response.end("export default 1;");
+  });
+  await new Promise((resolve) => destination.listen(0, "127.0.0.1", resolve));
+  const target = `http://127.0.0.1:${destination.address().port}`;
+  assert.equal(
+    (await fetch(target)).status,
+    200,
+    "Destination positive control",
+  );
+  forbiddenRequests = 0;
   await cp("dist", root, { recursive: true });
   const worker = (await readdir(join(root, "assets"))).find((name) =>
     /^pdf\.worker-[\w-]+\.js$/.test(name),
@@ -37,8 +58,8 @@ try {
       let wasm = false, evalBlocked = false, externalBlocked = false, externalScriptBlocked = false;
       try { await WebAssembly.instantiate(new Uint8Array([0,97,115,109,1,0,0,0])); wasm = true; } catch {}
       try { new Function("return 1")(); } catch { evalBlocked = true; }
-      try { await fetch("https://privacy-probe.invalid/"); } catch { externalBlocked = true; }
-      try { await import("https://privacy-probe.invalid/script.js"); } catch { externalScriptBlocked = true; }
+      try { await fetch("${target}/"); } catch { externalBlocked = true; }
+      try { await import("${target}/script.js"); } catch { externalScriptBlocked = true; }
       self.postMessage({wasm, evalBlocked, externalBlocked, externalScriptBlocked});
     };
   `;
@@ -160,6 +181,7 @@ try {
     await task.destroy();
   }
   assert.equal(detectsLeak(logs), false, "Logs must not contain content");
+  assert.equal(forbiddenRequests, 0, "CSP must prevent cross-origin requests");
   assert.equal(
     detectsLeak(requests),
     false,
@@ -200,6 +222,9 @@ try {
   );
 } finally {
   await browser?.close();
+  if (destination) {
+    await new Promise((resolve) => destination.close(resolve));
+  }
   if (server && server.exitCode === null) {
     const stopped = new Promise((resolve) => server.once("exit", resolve));
     server.kill("SIGTERM");
