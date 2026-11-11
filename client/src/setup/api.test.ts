@@ -329,6 +329,19 @@ describe("setup API contracts", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["planner_disabled", "planner_timeout", "planner_failed"] as const)(
+    "preserves the safe %s classification without provider details",
+    async (code) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(reply({ code, message: privateCanary }, 503));
+      await safeError(
+        createSetupClient(fetcher).parse(configuration, {}),
+        code,
+      );
+    },
+  );
+
   it("cancels an incomplete response stream without retaining its content", async () => {
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
