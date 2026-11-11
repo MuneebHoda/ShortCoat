@@ -7,7 +7,8 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { PublicConfig } from "../config/client";
-import { createStartClient } from "../interview/api";
+import { createConfidenceStartClient } from "../surveys/confidence-start";
+import type { Rating } from "../surveys/api";
 import {
   createInterviewController,
   type InterviewController,
@@ -25,8 +26,6 @@ import { DocumentCard } from "./DocumentCard";
 import "./journey.css";
 
 export type InterviewFactory = (request: StartRequest) => InterviewController;
-const defaultFactory: InterviewFactory = (request) =>
-  createInterviewController({ startClient: createStartClient(request) });
 const initial: SetupConfiguration = {
   specialty: "internal-medicine",
   applicantType: "us_md",
@@ -76,7 +75,7 @@ function atPath(value: unknown, path: readonly (string | number)[]): unknown {
 export function SetupJourney({
   config,
   client,
-  interviewFactory = defaultFactory,
+  interviewFactory,
   onUnauthorized,
   sampleStatement,
 }: {
@@ -98,6 +97,7 @@ export function SetupJourney({
   const [text, setText] = useState("");
   const [styleError, setStyleError] = useState(false);
   const [confidence, setConfidence] = useState("");
+  const [confidenceFailed, setConfidenceFailed] = useState(false);
   const [removingFact, setRemovingFact] = useState<string>();
   const [interview, setInterview] = useState<InterviewController>();
   const [hasStarted, setHasStarted] = useState(false);
@@ -196,13 +196,26 @@ export function SetupJourney({
     const request = controller.startRequest();
     if (!request) return;
     void activeInterview.current?.dispose();
-    const next = interviewFactory(request);
+    setConfidenceFailed(false);
+    const rating = Number(confidence);
+    const next = interviewFactory
+      ? interviewFactory(request)
+      : createInterviewController({
+          startClient: createConfidenceStartClient(
+            request,
+            Number.isInteger(rating) && rating >= 1 && rating <= 5
+              ? (rating as Rating)
+              : null,
+            () => setConfidenceFailed(true),
+          ),
+        });
     activeInterview.current = next;
     setInterview(next);
     setHasStarted(false);
     navigate("/setup/device-check");
   }
   function abandon() {
+    setConfidenceFailed(false);
     setCv(undefined);
     setStatement(undefined);
     if (cvInput.current) cvInput.current.value = "";
@@ -221,6 +234,12 @@ export function SetupJourney({
   return (
     <div className="practice-journey">
       <SetupProgress step={step} />
+      {confidenceFailed && (
+        <p role="status" className="notice">
+          Your optional confidence answer could not be saved. Your interview can
+          continue.
+        </p>
+      )}
       {step === 1 && (
         <section className="journey-panel journey-preferences">
           <h1 id="page-title" tabIndex={-1}>

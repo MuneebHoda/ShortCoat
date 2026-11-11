@@ -44,6 +44,8 @@ from .interview.routes import add_interview_routes
 from .interview.service import InterviewService
 from .public_config import PublicConfig, build_public_config
 from .spa import add_frontend_routes
+from .surveys.routes import add_survey_routes
+from .surveys.store import SurveyStore
 
 
 class HealthResponse(BaseModel):
@@ -64,6 +66,7 @@ def create_app(
     cv_service_factory: Callable[[WebSettings], CvService] | None = None,
     analytics_service_factory: Callable[[WebSettings], AnalyticsService] | None = None,
     admin_service_factory: Callable[[WebSettings], AdminService] | None = None,
+    survey_store_factory: Callable[[WebSettings], SurveyStore] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -108,6 +111,14 @@ def create_app(
                 startup.push_async_callback(allowance.aclose)
             if service is not None:
                 startup.push_async_callback(service.aclose)
+            survey_store = (
+                survey_store_factory(settings)
+                if survey_store_factory is not None
+                else SurveyStore.from_settings(settings)
+            )
+            application.state.survey_store = survey_store
+            if survey_store is not None:
+                startup.push_async_callback(run_in_threadpool, survey_store.close)
             analytics = (
                 analytics_service_factory(settings)
                 if analytics_service_factory is not None
@@ -197,8 +208,12 @@ def create_app(
                                     if analytics is not None:
                                         await run_in_threadpool(analytics.close)
                                 finally:
-                                    if admin is not None:
-                                        await run_in_threadpool(admin.close)
+                                    try:
+                                        if admin is not None:
+                                            await run_in_threadpool(admin.close)
+                                    finally:
+                                        if survey_store is not None:
+                                            await run_in_threadpool(survey_store.close)
 
     application = FastAPI(
         title="Matchwise API",
@@ -228,6 +243,7 @@ def create_app(
     add_admin_routes(application)
     add_analytics_routes(application)
     add_allowance_routes(application)
+    add_survey_routes(application)
     add_cv_routes(application)
     add_interview_routes(application)
 
