@@ -35,7 +35,11 @@ def verify_installed(root: Path) -> None:
         with zipfile.ZipFile(wheel) as archive:
             for name in archive.namelist():
                 parts = Path(name).parts
-                if len(parts) < 2 or not parts[0].startswith("matchwise_"):
+                if len(parts) < 2 or parts[0] not in {
+                    "matchwise_core",
+                    "matchwise_web",
+                    "matchwise_agent",
+                }:
                     continue
                 if name.endswith("/"):
                     continue

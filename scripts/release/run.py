@@ -6,8 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .common import ReleaseError
-from .install import verify_installed
+from .common import ReleaseError, command
 from .manifest import verify
 from .preflight import STAGING_BLOCKERS
 from .supervisor import Child, process_environment, supervise
@@ -28,7 +27,18 @@ def main() -> int:
             return 2
         if not 1024 <= args.port <= 65535:
             raise ReleaseError("invalid_port")
-        verify_installed(root)
+        # Match the child's sanitized import environment, not the caller's PYTHONPATH.
+        command(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                "from pathlib import Path;"
+                "from scripts.release.install import verify_installed;"
+                "verify_installed(Path.cwd())",
+            ],
+            root,
+        )
         origin = f"http://127.0.0.1:{args.port}"
         env = process_environment(
             "web",

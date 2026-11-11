@@ -3,6 +3,7 @@
 import json
 import tarfile
 import zipfile
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from test_agent_config import LIVE_ENV
 from scripts.release import build, preflight, rollback, run
 from scripts.release.build import check_public_assets, deterministic_tar, schema_head
 from scripts.release.common import ReleaseError, clean_environment, digest
-from scripts.release.install import install_commands
+from scripts.release.install import install_commands, verify_installed
 from scripts.release.manifest import Manifest, compatible, payload_files, save_manifest, verify
 from scripts.release.smoke import unpack_wheels
 from scripts.release.supervisor import process_environment
@@ -137,6 +138,29 @@ def test_install_forces_same_version_workspace_replacement(tmp_path: Path) -> No
     assert "--require-hashes" in commands[0]
     assert "--reinstall" in commands[1]
     assert "--no-deps" in commands[1]
+
+
+def test_installed_bytes_check_skips_distribution_metadata_and_detects_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "wheels").mkdir()
+    package = tmp_path / "site/matchwise_core"
+    package.mkdir(parents=True)
+    installed = package / "__init__.py"
+    installed.write_text("synthetic")
+    with zipfile.ZipFile(tmp_path / "wheels/core.whl", "w") as archive:
+        archive.writestr("matchwise_core/__init__.py", "synthetic")
+        archive.writestr("matchwise_core-0.1.0.dist-info/METADATA", "synthetic metadata")
+
+    def find(name: str) -> ModuleSpec:
+        assert name == "matchwise_core"
+        return ModuleSpec(name, loader=None, origin=str(installed))
+
+    monkeypatch.setattr("importlib.util.find_spec", find)
+    verify_installed(tmp_path)
+    installed.write_text("old-code-with-same-package-version")
+    with pytest.raises(ReleaseError, match="installed_package_mismatch"):
+        verify_installed(tmp_path)
 
 
 def test_process_credentials_are_separated_and_not_inherited(
