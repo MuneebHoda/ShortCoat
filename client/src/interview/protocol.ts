@@ -87,6 +87,7 @@ export const ERROR_MESSAGES = {
   incompatible: "The interview components are not compatible.",
   start_failed: "The interview could not be started.",
   agent_lost: "The interviewer connection was lost.",
+  paused: "Interviews are temporarily paused. Please try again later.",
 } as const;
 export type InterviewError = Readonly<{
   schemaVersion: 1;

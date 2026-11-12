@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from matchwise_core.interview_contracts import ContractError
 from starlette.concurrency import run_in_threadpool
 
+from ..allowance.contracts import AdmissionInput
 from ..allowance.service import AllowanceService
 from ..auth.codes import derive_code
 from ..auth.cookies import SESSION_COOKIE, read_cookie
@@ -135,6 +136,40 @@ def add_admin_routes(application: FastAPI) -> None:
             assert settings.pilot_code_secret is not None
             result = derive_code(recipient, settings.pilot_code_secret, settings.pilot_code_version)
             return JSONResponse({"code": result}, headers=HEADERS)
+
+        return await _safe(operation)
+
+    def _allowance(request: Request) -> AllowanceService:
+        allowance: AllowanceService | None = getattr(request.app.state, "allowance_service", None)
+        if allowance is None:
+            fail_auth("unavailable")
+        return allowance
+
+    @application.get("/api/admin/admission", include_in_schema=False)
+    async def admission(request: Request) -> Response:
+        """Release operator view (#109): pause state and pending/started counts only."""
+
+        async def operation() -> Response:
+            await _admin(request)
+            status = await _allowance(request).admission()
+            return JSONResponse(status.model_dump(mode="json", by_alias=True), headers=HEADERS)
+
+        return await _safe(operation)
+
+    @application.post("/api/admin/admission", include_in_schema=False)
+    async def set_admission(request: Request) -> Response:
+        async def operation() -> Response:
+            await _admin(request)
+            body = await _body(request)
+            invalid = False
+            try:
+                value = AdmissionInput.model_validate_json(body)
+            except ValueError:
+                invalid = True
+            if invalid:
+                fail_auth("invalid_request")
+            status = await _allowance(request).set_admission(value.paused)
+            return JSONResponse(status.model_dump(mode="json", by_alias=True), headers=HEADERS)
 
         return await _safe(operation)
 

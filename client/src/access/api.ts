@@ -10,6 +10,7 @@ export type Allowance = Readonly<{
   reason:
     | null
     | "active_interview"
+    | "admission_paused"
     | "capacity_unavailable"
     | "allowance_unavailable";
   nextFreeAt: string | null;
@@ -107,6 +108,7 @@ function allowance(value: unknown): Allowance {
     typeof item.hasGrant !== "boolean" ||
     (item.reason !== null &&
       item.reason !== "active_interview" &&
+      item.reason !== "admission_paused" &&
       item.reason !== "capacity_unavailable" &&
       item.reason !== "allowance_unavailable") ||
     (item.nextFreeAt !== null && !utc(item.nextFreeAt)) ||
