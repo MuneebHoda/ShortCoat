@@ -4,6 +4,7 @@ import asyncio
 import os
 from collections.abc import Callable, Iterator
 from contextlib import AsyncExitStack, contextmanager
+from typing import Literal
 
 from livekit.agents import (
     Agent,
@@ -31,6 +32,7 @@ DEVELOPMENT_PROMPT = (
 )
 PARTICIPANT_JOIN_TIMEOUT_SECONDS = 60.0
 _INFERENCE_URL = "https://agent-gateway.livekit.cloud/v1"
+RunMode = Literal["development", "production"]
 
 
 class AudioRuntimeError(RuntimeError):
@@ -43,12 +45,33 @@ class AudioRuntimeError(RuntimeError):
 
 def require_development_audio(settings: AgentSettings) -> None:
     if (
-        not settings.dev_audio_enabled
+        settings.agent_run_mode != "development"
+        or not settings.dev_audio_enabled
         or settings.app_env != "development"
         or settings.mock_mode
         or settings.avatar_mode != "none"
     ):
         raise AudioRuntimeError("disabled")
+
+
+def require_runtime(settings: AgentSettings) -> RunMode:
+    """Return the explicitly selected, validated run mode or fail closed.
+
+    Development is the existing #28 contract. Production (#106) is the LiveKit
+    Cloud hosted worker: explicit AGENT_RUN_MODE=production, APP_ENV=production,
+    no mock or development audio, audio only. Anything else is refused.
+    """
+    if settings.agent_run_mode == "production":
+        if (
+            settings.app_env != "production"
+            or settings.mock_mode
+            or settings.dev_audio_enabled
+            or settings.avatar_mode != "none"
+        ):
+            raise AudioRuntimeError("disabled")
+        return "production"
+    require_development_audio(settings)
+    return "development"
 
 
 def _secret(value: SecretStr | None) -> str:
@@ -59,8 +82,16 @@ def _secret(value: SecretStr | None) -> str:
 
 @contextmanager
 def sdk_environment(settings: AgentSettings) -> Iterator[None]:
-    """Bridge SDK-only environment reads to validated development settings."""
-    require_development_audio(settings)
+    """Bridge SDK-only environment reads to validated settings.
+
+    Development pins the deployment, name override and worker token so a local
+    worker can never register as a hosted one. Production leaves the variables
+    LiveKit Cloud injects into hosted containers untouched: the documented
+    LIVEKIT_AGENT_DEPLOYMENT (empty for the production deployment), and the
+    LIVEKIT_WORKER_TOKEN / LIVEKIT_AGENT_NAME_OVERRIDE the SDK reads for hosted
+    agents. The agent name still comes from the validated rtc_session argument.
+    """
+    mode = require_runtime(settings)
     values = {
         "LIVEKIT_URL": _secret(settings.livekit_url),
         "LIVEKIT_API_KEY": _secret(settings.livekit_api_key),
@@ -68,12 +99,17 @@ def sdk_environment(settings: AgentSettings) -> Iterator[None]:
         "LIVEKIT_INFERENCE_URL": _INFERENCE_URL,
         "LIVEKIT_INFERENCE_API_KEY": _secret(settings.livekit_api_key),
         "LIVEKIT_INFERENCE_API_SECRET": _secret(settings.livekit_api_secret),
-        "LIVEKIT_AGENT_DEPLOYMENT": settings.livekit_agent_deployment,
-        "LIVEKIT_AGENT_NAME_OVERRIDE": settings.livekit_agent_name,
-        "LIVEKIT_WORKER_TOKEN": "",
         # The selected detector is cloud v1; do not preload the unused mini model.
         "LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE": "0",
     }
+    if mode == "development":
+        values.update(
+            {
+                "LIVEKIT_AGENT_DEPLOYMENT": settings.livekit_agent_deployment,
+                "LIVEKIT_AGENT_NAME_OVERRIDE": settings.livekit_agent_name,
+                "LIVEKIT_WORKER_TOKEN": "",
+            }
+        )
     previous = {key: os.environ.get(key) for key in values}
     try:
         os.environ.update(values)

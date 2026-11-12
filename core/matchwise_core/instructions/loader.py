@@ -15,6 +15,9 @@ from yaml.nodes import MappingNode, Node
 from . import models
 
 DEVELOPMENT_SPECIALTIES = ("internal-medicine",)
+# Owner decision D2 (docs/DECISIONS.md, 2026-11-12): production enables exactly
+# Internal Medicine until an owner-approved General Surgery pack exists (#24).
+PRODUCTION_SPECIALTIES = ("internal-medicine",)
 _DOCUMENTATION = {"README.md", "AGENTS.md"}
 _DOMAIN_IDS = {"COMM", "PROF", "TEAM", "SELF", "REAS", "LEAD", "FIT", "APP"}
 _REQUIRED_DOMAINS = ("PROF", "TEAM", "SELF", "REAS", "LEAD")

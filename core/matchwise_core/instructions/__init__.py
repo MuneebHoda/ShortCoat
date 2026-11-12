@@ -2,6 +2,7 @@
 
 from .loader import (
     DEVELOPMENT_SPECIALTIES,
+    PRODUCTION_SPECIALTIES,
     CoreInstructions,
     InstructionLoadError,
     InstructionSets,
@@ -12,6 +13,7 @@ from .loader import (
 
 __all__ = [
     "DEVELOPMENT_SPECIALTIES",
+    "PRODUCTION_SPECIALTIES",
     "CoreInstructions",
     "InstructionLoadError",
     "InstructionSets",
