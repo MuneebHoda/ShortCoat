@@ -139,7 +139,10 @@ readiness and shutdown deadlines, kills remaining process groups and never
 restarts indefinitely. Child content logs are not forwarded.
 
 The proposed live topology is one Reserved VM, one web process and one bound
-worker. `packaging/replit-staging.toml.example` is a reference, not applied
+worker. (#48 note: this is the development/staging packaging only. The production
+target remains Technical Specification 19.3, with the agent on LiveKit Cloud; the
+conflict is a pending owner decision in [the release runbook](RELEASE_RUNBOOK.md).)
+`packaging/replit-staging.toml.example` is a reference, not applied
 workspace configuration. Its staging command intentionally fails closed.
 Do not activate it or substitute the mock profile for live staging.
 Web and worker environment allowlists are separate; only explicitly supplied

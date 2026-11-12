@@ -221,6 +221,46 @@ def test_staging_entrypoints_refuse_before_starting_children(
     assert run.main() == 2
 
 
+def test_staging_blockers_name_every_unresolved_release_decision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    args = ["command", "--release", str(root), "--expected-sha", "a" * 40]
+    monkeypatch.setattr("sys.argv", args + ["--staging"])
+    assert preflight.main() == 2
+    reported = json.loads(capsys.readouterr().out)
+    assert reported["ready"] is False
+    # Runbook section 1: no production agent runtime, the spec 19.3 vs #93 hosting
+    # conflict and the unapproved OD-11 order must each keep staging closed.
+    assert set(reported["blockers"]) == {
+        "production_worker_enablement_not_approved",
+        "private_staging_permissions_unverified",
+        "managed_schema_and_alembic_ownership_unresolved",
+        "privacy_and_end_to_end_release_gates_incomplete",
+        "hosting_target_unresolved",
+        "rollout_order_not_approved",
+    }
+    monkeypatch.setattr("sys.argv", args + ["--profile", "staging"])
+    assert run.main() == 2
+    printed = capsys.readouterr().out
+    assert "hosting_target_unresolved" in printed and "rollout_order_not_approved" in printed
+
+
+def test_staging_blockers_are_checked_after_integrity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    (root / "synthetic.txt").write_text("Tampered synthetic payload.")
+    monkeypatch.setattr(
+        "sys.argv", ["command", "--release", str(root), "--expected-sha", "a" * 40, "--staging"]
+    )
+    # Integrity failure wins: a tampered artifact never reaches the blocker report.
+    assert preflight.main() == 1
+    assert capsys.readouterr().out.strip() == "release: preflight_failed"
+
+
 def test_toolchain_mismatch_stops_before_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

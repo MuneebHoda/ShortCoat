@@ -1,7 +1,11 @@
 # Reference only: do not apply to workspace settings or publish under this issue.
-# The proposed topology is one Reserved VM, one web process, one bound worker.
+# This is the #93 development/staging packaging: one Reserved VM, one web process,
+# one bound worker. It is NOT the production target. Technical Specification 19.3
+# places the production agent on LiveKit Cloud; see the hosting conflict section of
+# docs/RELEASE_RUNBOOK.md (pending owner decision).
 # The staging runner intentionally exits 2 until separately approved blockers
-# (worker, database ownership, access restrictions, privacy/E2E) are resolved.
+# (worker, hosting, rollout order, database ownership, access restrictions,
+# privacy/E2E) are resolved.
 # Replace the revision and paths only through an approved immutable release flow.
 # No schema mutation belongs in build or run.
 [deployment]

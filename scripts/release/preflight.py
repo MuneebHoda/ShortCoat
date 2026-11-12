@@ -9,11 +9,14 @@ from sqlalchemy import Connection, inspect, text
 from .common import ReleaseError
 from .manifest import compatible, verify
 
+# Fixed codes only; docs/RELEASE_RUNBOOK.md section 1 maps each to its owner decision.
 STAGING_BLOCKERS = (
     "production_worker_enablement_not_approved",
     "private_staging_permissions_unverified",
     "managed_schema_and_alembic_ownership_unresolved",
     "privacy_and_end_to_end_release_gates_incomplete",
+    "hosting_target_unresolved",
+    "rollout_order_not_approved",
 )
 
 

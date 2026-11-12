@@ -72,6 +72,11 @@ cached Docker image; application database settings are never used by the fixture
 For the redesigned setup/profile journey and an isolated, no-vendor localhost
 demonstration, see [client setup integration](client/SETUP.md).
 
+The [release runbook](docs/RELEASE_RUNBOOK.md) and [release checklist](docs/RELEASE_CHECKLIST.md)
+describe coordinated web/agent packaging, the open release blockers, and the proposed
+rollout and rollback order (OD-11, pending owner decision). The project is not
+release-ready, and no deployment is authorized.
+
 ## Checks
 
 Run from the repository root:
