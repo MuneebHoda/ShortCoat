@@ -11,6 +11,7 @@ import pytest
 
 # These are implemented flows, not placeholders or vendor-console evidence.
 REQUIRED = (
+    "tests/test_e2e_boundaries.py",
     "tests/test_interview_flow.py",
     "tests/test_privacy_boundaries.py",
     "web/tests/test_cv_http.py",

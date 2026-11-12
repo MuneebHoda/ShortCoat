@@ -8,6 +8,7 @@ import type {
 } from "@playwright/test/reporter";
 
 const REQUIRED_SPECS = [
+  "e2e-journey.spec.ts",
   "access.spec.ts",
   "setup.spec.ts",
   "media.spec.ts",
