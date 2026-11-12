@@ -12,7 +12,14 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 
 from ..db import metadata_transaction
-from ..db.schema import AGENT_EVENT_TYPES, ERROR_CODES, events, interviews, surveys
+from ..db.schema import (
+    AGENT_EVENT_TYPES,
+    COMING_SOON_SPECIALTIES,
+    ERROR_CODES,
+    events,
+    interviews,
+    surveys,
+)
 from .models import Cell, ContentStatus, Dashboard, Filters, Plan, Table
 
 # UUIDs are used only inside the query process for distinct counts and pairing.
@@ -396,18 +403,24 @@ def aggregate(
             "coming_soon",
             "Coming-soon specialty demand",
             ("Specialty", "Distinct tap milestones"),
-            (
+            tuple(
                 (
-                    "unattributed",
-                    sum(row["type"] == "coming_soon_specialty_tapped" for row in observed)
+                    specialty,
+                    sum(
+                        row["type"] == "coming_soon_specialty_tapped"
+                        and (row["props"] or {}).get("specialty")
+                        == (None if specialty == "unattributed" else specialty)
+                        for row in observed
+                    )
                     if filters.specialty is None
                     else None,
-                ),
+                )
+                for specialty in (*COMING_SOON_SPECIALTIES, "unattributed")
             ),
-            "Approved ingestion stores empty properties for specialty taps; "
-            "their target is unavailable. "
-            "No specialty is inferred from a later interview. These are "
-            "deduplicated milestones, not all taps.",
+            "Each tap records which coming-soon specialty was chosen, from a fixed "
+            "list (#114); taps recorded before that have no specialty and are "
+            "unattributed. No specialty is inferred from a later interview. These are "
+            "deduplicated milestones (once per visitor and specialty), not all taps.",
         )
     )
     survey_groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)

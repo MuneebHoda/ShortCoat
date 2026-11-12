@@ -22,6 +22,7 @@ from matchwise_core.interview_contracts import (
 from starlette.types import Receive, Scope, Send
 
 from ..config import WebSettings
+from ..privacy.routes import privacy_gate
 from .ports import InterviewError, Principal
 from .service import InterviewService
 
@@ -170,6 +171,10 @@ async def _safe(
 def add_interview_routes(application: FastAPI) -> None:
     @application.post("/api/interview/start", include_in_schema=False)
     async def start(request: Request) -> JSONResponse:
+        # #114: no interview starts before the current privacy notice is accepted.
+        gate = await privacy_gate(request)
+        if gate is not None:
+            return gate
         binding: tuple[str, UUID] | None = None
 
         async def operation() -> dict[str, object]:

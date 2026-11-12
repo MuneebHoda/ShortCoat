@@ -15,7 +15,7 @@ def test_disposable_upgrade_preflight_and_rollback(empty_postgres_engine: Engine
     with engine.begin() as connection:
         migrate(connection)
     with engine.connect() as connection:
-        check_database(connection, "0005_admission_pause")
+        check_database(connection, "0006_privacy_and_specialty_taps")
         with pytest.raises(ReleaseError, match="revision_mismatch"):
             check_database(connection, "not_the_release_revision")
         assert connection.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
@@ -25,7 +25,7 @@ def test_disposable_upgrade_preflight_and_rollback(empty_postgres_engine: Engine
     with engine.begin() as connection:
         migrate(connection)
     with engine.connect() as connection:
-        check_database(connection, "0005_admission_pause")
+        check_database(connection, "0006_privacy_and_specialty_taps")
 
 
 def test_preflight_detects_schema_drift_without_repair(empty_postgres_engine: Engine) -> None:
@@ -35,5 +35,5 @@ def test_preflight_detects_schema_drift_without_repair(empty_postgres_engine: En
         connection.exec_driver_sql("ALTER TABLE users ADD COLUMN synthetic_drift INTEGER")
     with engine.connect() as connection:
         with pytest.raises(ReleaseError, match="shape_mismatch"):
-            check_database(connection, "0005_admission_pause")
+            check_database(connection, "0006_privacy_and_specialty_taps")
     assert "synthetic_drift" in {column["name"] for column in inspect(engine).get_columns("users")}

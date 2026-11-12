@@ -37,6 +37,7 @@ from matchwise_web.cv.store import SetupStore
 from matchwise_web.db.auth_schema import auth_sessions
 from matchwise_web.db.schema import metadata
 from matchwise_web.main import create_app
+from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
 from setup_gateway_fixtures import HOSTILE_TEXT, SOURCE, SOURCE_CANARY, output_data, output_json
 from sqlalchemy import Connection, Engine, event, select, update
@@ -205,6 +206,7 @@ def integrated_gateway(postgres_engine: Engine, tmp_path: Path) -> Iterator[Harn
         clock=lambda: clock.wall,
     )
     app = create_app(
+        privacy_store_factory=accepted_privacy,
         environ=_ENV,
         instruction_root=tmp_path / "pack",
         auth_service_factory=lambda _settings: auth,

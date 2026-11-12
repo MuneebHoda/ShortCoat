@@ -44,6 +44,8 @@ from .http_security import (
 from .interview.composition import build_interview_service
 from .interview.routes import add_interview_routes
 from .interview.service import InterviewService
+from .privacy.routes import add_privacy_routes
+from .privacy.store import PrivacyStore
 from .public_config import PublicConfig, build_public_config
 from .spa import add_frontend_routes
 from .surveys.routes import add_survey_routes
@@ -69,6 +71,7 @@ def create_app(
     analytics_service_factory: Callable[[WebSettings], AnalyticsService] | None = None,
     admin_service_factory: Callable[[WebSettings], AdminService] | None = None,
     survey_store_factory: Callable[[WebSettings], SurveyStore] | None = None,
+    privacy_store_factory: Callable[[WebSettings], PrivacyStore] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
 
@@ -124,6 +127,14 @@ def create_app(
             application.state.survey_store = survey_store
             if survey_store is not None:
                 startup.push_async_callback(run_in_threadpool, survey_store.close)
+            privacy_store = (
+                privacy_store_factory(settings)
+                if privacy_store_factory is not None
+                else PrivacyStore.from_settings(settings)
+            )
+            application.state.privacy_store = privacy_store
+            if privacy_store is not None:
+                startup.push_async_callback(run_in_threadpool, privacy_store.close)
             analytics = (
                 analytics_service_factory(settings)
                 if analytics_service_factory is not None
@@ -217,8 +228,12 @@ def create_app(
                                         if admin is not None:
                                             await run_in_threadpool(admin.close)
                                     finally:
-                                        if survey_store is not None:
-                                            await run_in_threadpool(survey_store.close)
+                                        try:
+                                            if survey_store is not None:
+                                                await run_in_threadpool(survey_store.close)
+                                        finally:
+                                            if privacy_store is not None:
+                                                await run_in_threadpool(privacy_store.close)
 
     application = FastAPI(
         title="Matchwise API",
@@ -251,6 +266,7 @@ def create_app(
     add_analytics_routes(application)
     add_allowance_routes(application)
     add_survey_routes(application)
+    add_privacy_routes(application)
     add_cv_routes(application)
     add_interview_routes(application)
 

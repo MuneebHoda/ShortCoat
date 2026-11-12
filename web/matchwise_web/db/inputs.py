@@ -226,10 +226,17 @@ class EventMetadata(MetadataModel):
 
     @model_validator(mode="after")
     def allowed_properties(self) -> Self:
-        from .schema import AGENT_EVENT_TYPES, ERROR_CODES, EVENT_TYPES
+        from .schema import AGENT_EVENT_TYPES, COMING_SOON_SPECIALTIES, ERROR_CODES, EVENT_TYPES
 
         if self.type not in EVENT_TYPES:
             raise ValueError("invalid_event_type")
+        if self.type == "coming_soon_specialty_tapped" and self.props:
+            if (
+                set(self.props) != {"specialty"}
+                or self.props["specialty"] not in COMING_SOON_SPECIALTIES
+            ):
+                raise ValueError("invalid_event_properties")
+            return self
         expected = (
             {"code", "count"}
             if self.type == "error"

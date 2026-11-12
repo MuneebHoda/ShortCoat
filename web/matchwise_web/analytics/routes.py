@@ -87,6 +87,7 @@ def add_analytics_routes(application: FastAPI) -> None:
                     value.event_id,
                     value.type,
                     value.interview_id,
+                    value.specialty,
                 )
         except (ContractError, TimeoutError):
             status, code = 400, "invalid_message"

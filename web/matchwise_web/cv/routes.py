@@ -10,6 +10,7 @@ from matchwise_core.schemas.cv import FactId
 from pydantic import TypeAdapter
 from starlette.types import Receive, Scope, Send
 
+from ..privacy.routes import privacy_gate
 from .auth import authenticate
 from .errors import CvError, fail_cv
 from .ingestion import _receive, _request_headers
@@ -141,6 +142,10 @@ class _ReviewResponse(JSONResponse):
 def add_cv_routes(application: FastAPI) -> None:
     @application.post("/api/cv/parse", include_in_schema=False)
     async def parse(request: Request) -> JSONResponse:
+        # #114: setup cannot be created before the current privacy notice is accepted.
+        gate = await privacy_gate(request)
+        if gate is not None:
+            return gate
         failure: str | None = None
         reservation: Reservation | None = None
         service: CvService | None = None

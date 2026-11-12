@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from ..db import metadata_transaction
 from ..db.errors import fail
 from ..db.inputs import EventMetadata, InterviewMetadata, TimingMetadata, UsageMetadata
-from ..db.schema import events, interviews
+from ..db.schema import COMING_SOON_SPECIALTIES, events, interviews
 
 PUBLIC_EVENTS = frozenset(
     {
@@ -210,9 +210,16 @@ class AnalyticsStore:
         event_id: UUID,
         event_type: str,
         interview_id: UUID | None = None,
+        specialty: str | None = None,
     ) -> None:
         _uuid(event_id)
         _uuid(visitor_id)
+        if specialty is not None and (
+            event_type != "coming_soon_specialty_tapped" or specialty not in COMING_SOON_SPECIALTIES
+        ):
+            fail("invalid_metadata")
+        # A specialty tap counts once per visitor and specialty (#114).
+        scope = f":{specialty}" if specialty is not None else ""
         if event_type not in PUBLIC_EVENTS or (
             (event_type in _INTERVIEW_EVENTS) != (interview_id is not None)
         ):
@@ -226,12 +233,13 @@ class AnalyticsStore:
         value = _event(
             uuid5(
                 visitor_id,
-                f"analytics-public-v1:{user_id or ''}:{event_type}:{interview_id or ''}",
+                f"analytics-public-v1:{user_id or ''}:{event_type}:{interview_id or ''}{scope}",
             ),
             visitor_id,
             user_id,
             event_type,
             interview_id,
+            {"specialty": specialty} if specialty is not None else None,
         )
         with self._transaction() as connection:
             if interview_id is not None:
@@ -241,7 +249,7 @@ class AnalyticsStore:
             if user_id is not None:
                 self._link(connection, visitor_id, user_id)
             anonymous_id = uuid5(
-                visitor_id, f"analytics-public-v1::{event_type}:{interview_id or ''}"
+                visitor_id, f"analytics-public-v1::{event_type}:{interview_id or ''}{scope}"
             )
             linked_anonymous = (
                 connection.execute(
