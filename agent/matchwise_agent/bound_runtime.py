@@ -6,7 +6,12 @@ import time
 from contextlib import AsyncExitStack
 
 from livekit.agents import AutoSubscribe, JobContext
-from livekit.agents.voice.events import CloseEvent, ErrorEvent
+from livekit.agents.voice.events import (
+    AgentStateChangedEvent,
+    CloseEvent,
+    ErrorEvent,
+    UserStateChangedEvent,
+)
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.interview_contracts import (
     ContextDispatch,
@@ -17,6 +22,7 @@ from matchwise_core.interview_contracts import (
 
 from .config import AgentSettings
 from .controls import InterviewRuntime
+from .delivery_timing import DeliveryTimingCollector
 from .latency import LatencyCollector, attach_latency
 from .privacy import configure_sdk_privacy, sdk_log_guard
 from .report_pipeline import (
@@ -110,6 +116,16 @@ async def run_bound_session(
             session = _build_audio_session(settings, resources, provider_recovery=True)
             usage = attach_usage(session)
             latency = attach_latency(session)
+            # #120: speech timing for delivery metrics (numbers only, one clock).
+            timing = DeliveryTimingCollector()
+
+            @session.on("user_state_changed")
+            def on_user_state(event: UserStateChangedEvent) -> None:
+                timing.user_state(event.new_state)
+
+            @session.on("agent_state_changed")
+            def on_agent_state(event: AgentStateChangedEvent) -> None:
+                timing.agent_state(event.old_state, event.new_state)
 
             @session.on("close")
             def on_close(_event: CloseEvent) -> None:
@@ -158,6 +174,7 @@ async def run_bound_session(
                 lambda: build_report_evaluator(settings, instructions),
                 interview_id=interview_id,
                 signal=signal,
+                timing=timing.metrics,
             )
             runtime = create_bound_runtime(
                 context,
@@ -168,6 +185,7 @@ async def run_bound_session(
                 rng=random.Random(),
                 lifecycle=lifecycle,
                 report_consumer=report,
+                observer=timing,
             )
             if isinstance(runtime.transport, LiveKitControlTransport):
                 report.attach(runtime.transport)

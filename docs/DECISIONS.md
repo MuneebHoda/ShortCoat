@@ -28,6 +28,14 @@ Recorded 2026-11-12 under #115. Approval: Taha Nasim (`tahanasim11`, product own
 - 2026-11-12 | Report generation time is recorded as a number only: the agent prints one numbers-only JSON line per interview (`reportGenerationSeconds`, `reportStatus`, `reportDelivered`), like the existing latency report. Storing it in `interviews.timings` would need a migration of that column's check constraint, which #115 does not include | Plan Q6, adjusted | Claude Code (for confirmation)
 - 2026-11-12 | `SHOW_DOMAIN_SCORES`, `SHOW_WEIGHTED_AVERAGE` and `SHOW_GLOBAL_RATING` are passed to the live web process (web allowlist in `scripts/release/supervisor.py`) | Plan Q5 | Taha
 
+## Delivery metrics in the live agent (#120)
+
+Recorded 2026-11-12 under #120. Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, in chat ("F3 (delivery metrics): approved ... Record timings and counts only, no content. Mark fillers unavailable if Soniox doesn't provide them through the plugin.").
+
+- 2026-11-12 | The agent collects per answer only numbers: speaking intervals from the SDK's `user_state_changed` events, when the interviewer's turn stopped playing (`agent_state_changed`), pause and disconnect intervals, and a word count taken when the turn is finalized (the text is not kept). The existing `compute_delivery_metrics` turns them into pace, long pauses, answer length and response start (fallback path of Technical Specification 13, `vad_segments`) | Issue #120 | Taha
+- 2026-11-12 | Filler words are reported unavailable. Disfluency preservation through the pinned Soniox plugin is not verified here, and the core function marks fillers unavailable until an operational rule is approved | Issue #120 | Taha
+- 2026-11-12 | Only answers in the report's own completed segments are measured, and spoken timing is dropped for an item that was answered by typing, so delivery numbers can never make the evaluator reject a report. A failing collector leaves the report without delivery numbers | Implementation choice | Claude Code (for review)
+
 ## Build process
 
 - 2026-11-03 | The app is built with OpenAI Codex instead of Claude Code. `AGENTS.md` replaces `CLAUDE.md`; `docs/codex-tasks/M0` to `M7` replace `BUILD_PROMPT.md`; each milestone starts with an ExecPlan in `.agent/plans/` | Codex access is provided through Taha's job | Taha
@@ -89,6 +97,6 @@ Every **(verify)** item in the spec, resolved by Codex with live documentation. 
 | 8 | FastAPI `UploadFile` spooling and memory-only reads | | |
 | 10.3 | Per-session `record=False` (or equivalent) and project observability settings | | |
 | 11.3 | `room_finished` webhook setup | | |
-| 13 | Soniox disfluencies (filler words) through the plugin | | |
+| 13 | Soniox disfluencies (filler words) through the plugin | Not verified; fillers are reported unavailable (#120) | Owner decision 2026-11-12 (#120) |
 | 18 | Agent console and dev-mode tooling | | |
 | n/a | Exact model IDs for Claude Haiku 5.5 and Claude Sonnet 5.5 | | |
