@@ -125,6 +125,9 @@ class AllowanceService:
     async def client_end(self, interview_id: UUID) -> None:
         await self._call(lambda: self.store.client_end(interview_id))
 
+    async def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        await self._call(lambda: self.store.report_unavailable(interview_id, job_id))
+
     async def reap(self) -> int:
         return await self._call(self.store.reap)
 

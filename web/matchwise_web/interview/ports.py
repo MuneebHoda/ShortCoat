@@ -108,6 +108,10 @@ class AllowancePort(Protocol):
         """Untrusted observation only: cannot authorize a refund."""
         ...
 
+    async def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        """Authenticated, job-bound agent signal (decision D6): refund once if counted."""
+        ...
+
 
 @dataclass(frozen=True, slots=True, repr=False)
 class ReviewedSetup:

@@ -394,6 +394,10 @@ class InterviewService:
     async def event(self, value: EventRequest) -> None:
         await self._bound(value.interview_id, value.job_id)
         await _safe_await(self.metadata.event(value))
+        if value.code == "report_unavailable":
+            # Decision D6: an evaluator or provider failure means no report was
+            # produced. Only this authenticated agent signal can refund it.
+            await _safe_await(self.allowance.report_unavailable(value.interview_id, value.job_id))
 
     async def client_end(self, owner: Principal, interview_id: UUID) -> None:
         await self.owned(owner, interview_id)

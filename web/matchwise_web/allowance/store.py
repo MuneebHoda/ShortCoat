@@ -474,16 +474,42 @@ class AllowanceStore:
             "ended_at": max(row["started_at"] or now, now),
         }
         if refund:
-            if row["counted"] and row["funded_by"] == "grant" and row["grant_id"] is not None:
-                connection.execute(
-                    update(grants)
-                    .where(grants.c.id == row["grant_id"], grants.c.user_id == row["user_id"])
-                    .values(used_at=None)
-                )
-            values.update(counted=False, counted_at=None, funded_by="none", grant_id=None)
+            values.update(AllowanceStore._refund(connection, row))
         elif not row["counted"]:
             values["grant_id"] = None
         connection.execute(update(interviews).where(interviews.c.id == row["id"]).values(**values))
+
+    @staticmethod
+    def _refund(connection: Connection, row: RowMapping) -> dict[str, Any]:
+        """Undo counting: restore a used grant and clear the free-window anchor."""
+        if row["counted"] and row["funded_by"] == "grant" and row["grant_id"] is not None:
+            connection.execute(
+                update(grants)
+                .where(grants.c.id == row["grant_id"], grants.c.user_id == row["user_id"])
+                .values(used_at=None)
+            )
+        return {"counted": False, "counted_at": None, "funded_by": "none", "grant_id": None}
+
+    def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        """Decision D6: no report could be produced (evaluator or provider failure).
+
+        Called only for the authenticated, job-bound agent event `report_unavailable`,
+        never on a browser claim. The interview has already ended; if it was counted,
+        it is refunded once. Repeats, and events for an uncounted or still-active
+        interview, change nothing. A report that was produced but not delivered
+        (`report_undelivered`, the student left) keeps the interview counted.
+        """
+        identifier, job = _uuid(interview_id), _identifier(job_id)
+        with self._transaction() as (connection, _now):
+            row = self._row(connection, identifier)
+            self._bound(row, job)
+            if row["status"] in _ACTIVE or not row["counted"]:
+                return
+            connection.execute(
+                update(interviews)
+                .where(interviews.c.id == identifier)
+                .values(**self._refund(connection, row))
+            )
 
     def end(self, interview_id: UUID, value: EndRequest) -> None:
         identifier, request = _uuid(interview_id), self._wire(value, EndRequest)
@@ -551,8 +577,11 @@ class AllowanceStore:
             .mappings()
             .all()
         )
+        # Decision D6: the agent keeps posting progress while the student is paused or
+        # disconnected, so a missing heartbeat means the agent or web was lost (crash,
+        # deploy or restart, hard kill, web unreachable). That is system-side: refund.
         for row in stale:
-            self._finish(connection, row, now, "abandoned", "error", None, refund=False)
+            self._finish(connection, row, now, "abandoned", "error", "agent_lost", refund=True)
         return len(stale)
 
     def _admission_status(self, connection: Connection) -> AdmissionStatus:
