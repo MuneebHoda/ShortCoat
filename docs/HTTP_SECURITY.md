@@ -128,17 +128,37 @@ Session cookies never authorize internal routes. The agent's client sends only
 
 ## Failures and logs
 
+Logs keep code-defined metadata and never values a user sent. Allowed: the
+allowlisted HTTP method, the matched route template (for example
+`/api/interview/{interview_id}/client-end`), protocol version, status code and
+a statically defined exception class name. Never logged: the requested path,
+query string, client address, headers, bodies or exception messages.
+
 - Unhandled exceptions before any reply starts return the fixed `500`. They are
-  logged as `request_failed error_type=<ClassName>` and not re-raised, so server
-  traceback logging can't record exception text.
-- A failure after the reply has started can't be answered, so it propagates
-  unchanged and the server sees the failed delivery. Routes that stream private
-  replies, such as interview start and context handoff, raise only fixed,
-  cause-free codes there, after their cleanup has run.
+  logged as `request_failed error_type=<class> route=<template>` and not
+  re-raised, so server traceback logging can't record exception text.
+- A failure after the reply has started can't be answered. It is logged as
+  `response_delivery_failed error_type=<class> route=<template>`, then
+  propagates as a fixed, cause-free
+  `ResponseDeliveryError("response_delivery_failed")` so the server sees the
+  failed delivery. Route cleanup still runs before this outer boundary
+  sanitizes the exception. Cancellation remains cancellation, with the fixed
+  `request_cancelled` message and no private exception chain.
+- `error_type` names a class only if it is defined in an allowlisted package
+  (`matchwise_*`, the standard library's `builtins`/`asyncio`/`concurrent`/`ssl`/`json`,
+  and the framework, database, HTTP and provider SDK packages the app depends
+  on) and is the attribute its module and qualified name resolve to. Classes
+  built at runtime, nested in functions or defined elsewhere log `[unlisted]`,
+  because such a name could be constructed from request content.
 - FastAPI's default `422` echoes rejected input. It is replaced with a fixed
   `invalid_request` reply.
-- While the app runs, a filter on the `uvicorn.access` logger removes query
-  strings from access records and drops records of unknown shape.
+- `AccessLogMiddleware`, the outermost middleware, writes one record per
+  response to the `uvicorn.access` logger in uvicorn's own format:
+  `- - "GET /api/setup/{setup_id} HTTP/1.1" 200`. The client-address slot is a
+  fixed `-`; methods outside the standard set log as `OTHER`; requests that
+  match no route, including boundary rejections before routing, log
+  `[unrouted]`. While the app runs, a filter on `uvicorn.access` drops uvicorn's
+  own records, which carry the raw path, query and client address.
 - The app is constructed with `debug=False`, and the docs/OpenAPI routes are
   disabled.
 
@@ -170,9 +190,11 @@ No Redis or other new infrastructure is introduced.
 These are for the separate deployment issue (#48); nothing here was performed.
 
 - Set `PUBLIC_ORIGIN` to the exact public `https` origin.
-- Run uvicorn with `--no-access-log`, or keep the default access log knowing
-  that query strings are removed. Client IP addresses are still logged by
-  uvicorn unless access logging is disabled.
+- Choose whether to keep `--no-access-log` (the current release runner's
+  setting, which also disables the application's access records) or enable the
+  application's route-template access records. Proxy and hosting access logs
+  are separate controls that need verification before release; the application
+  filter does not govern them.
 - Verify the CSP in a real browser against the production LiveKit project. Its
   region-failover hosts (other `*.livekit.cloud` names) are not in
   `connect-src`, so failover beyond the configured project URL is blocked by

@@ -64,22 +64,55 @@ Cyrillic; unsupported glyphs fail export visibly instead of silently dropping
 transcript characters. The screen retains the original Unicode text. Additional
 writing-system coverage requires reviewed fonts.
 
-## Production integration blocker
+## Production PDF worker policy
 
-PDF export is **not ready for production** under the current security policy.
-`web/matchwise_web/http_security.py` sends `script-src 'self'` on the worker
-response. The required renderer's Yoga dependency instantiates WebAssembly,
-which that policy blocks. A synthetic check using the built worker, the existing
-`_Frontend` asset routes and `content_security_policy` reproduced the
-`WebAssembly.instantiate()` CSP failure after verifying that fonts no longer
-request unsupported TTF URLs. The UI retains the report and reports PDF preparation
-failure; development-server download tests alone do not establish compatibility
-with the production policy.
+The separately owner-approved #97 corrects the #44 WebAssembly/CSP conflict.
+Only an existing, validated flat build asset named `pdf.worker-<hash>.js`
+receives `script-src 'self' 'wasm-unsafe-eval'`. The static route marks the
+request only after its normal file/symlink checks; the middleware applies the
+exception only to a successful response and only to the startup-computed CSP.
+Missing assets, pages, APIs, ordinary scripts and the pre-startup fail-closed
+policy retain their existing restrictions. Request headers cannot select it.
+All other response directives remain unchanged. This trusts deployment build
+assets, not uploaded files; it is not a general-purpose WASM hosting route.
 
-Changing that security control requires a separately approved high-risk issue
-and owner review under the root `AGENTS.md`; it is outside #44's allowed scope.
-Resolve that dependency and rerun the built-worker download check before release.
-No security policy has been relaxed by this issue.
+The renderer's Yoga dependency requires WebAssembly compilation in its worker.
+A network-loaded worker uses its own response policy. This does not enable
+JavaScript string evaluation (`unsafe-eval`), inline scripts, external script
+origins or WASM compilation in the main page. No policy-wide exception, new
+network source, renderer replacement or retention change is needed.
+
+Before review, run the composed check below after the normal production build:
+
+```sh
+cd client
+npm run build
+uv run --all-packages --locked node tests/browser/report-production.mjs
+```
+
+Use the repository's pinned Node/Python/uv tools. Chrome is the default;
+`CHROMIUM_EXECUTABLE` may select an installed Chromium for local verification.
+The check starts a loopback-only FastAPI asset server with production settings
+containing synthetic credentials, never the authenticated application or a
+vendor worker. It exercises the actual built PDF worker and existing asset
+routes/header middleware, parses the transcript from the resulting in-memory
+PDF, tests ordinary versus PDF worker policies, blocks JS evaluation/external
+scripts/external fetch, and checks content-free logs/network/storage/build files.
+Temporary copied assets are removed and browser/server processes are closed.
+No database or vendor connection is opened.
+
+This composed command is a **manual pre-review check**, not an automatically
+discovered CI test. Existing CI discovers the Python response-policy tests and
+the browser report/download/cleanup tests. Those Vite browser tests alone are
+not production-header proof. A combined CI environment requires separately
+approved workflow work; no protected workflow was changed.
+
+This resolves the tested worker compatibility defect, not all #46 privacy
+assurance, mobile QA, vendor retention verification or release approval.
+An already cached immutable worker response can retain the old CSP. Any approved
+staging/release verification must obtain a fresh response (for example, a fresh
+browser profile or cleared asset cache); this server change does not update
+previously cached headers. Automated rollout/cache invalidation remains #48.
 
 ## Verification
 

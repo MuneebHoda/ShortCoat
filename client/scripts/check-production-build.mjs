@@ -1,4 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { inspectPrivacyArtifacts } from "./privacy-artifacts.mjs";
+
+await inspectPrivacyArtifacts(
+  fileURLToPath(new URL("../dist/", import.meta.url)),
+  fileURLToPath(new URL("../../instruction-sets/", import.meta.url)),
+);
 
 const assets = new URL("../dist/assets/", import.meta.url);
 const files = await readdir(assets);

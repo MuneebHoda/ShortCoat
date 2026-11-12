@@ -40,7 +40,6 @@ from matchwise_web.cv.service import CvService, OwnedSetup
 from matchwise_web.cv.store import SetupStore
 from matchwise_web.db.auth_schema import auth_sessions
 from matchwise_web.db.schema import interviews, metadata
-from matchwise_web.interview.ports import InterviewError
 from matchwise_web.interview.service import InterviewService
 from matchwise_web.main import create_app
 from pydantic import SecretStr
@@ -507,7 +506,7 @@ def test_failed_server_context_delivery_aborts_and_releases_capacity(composed: H
                 assert SOURCE_CANARY.encode() in message["body"]
                 raise RuntimeError("Synthetic failed ASGI delivery")
 
-        with pytest.raises(InterviewError, match="interview: start_failed"):
+        with pytest.raises(RuntimeError, match="response_delivery_failed"):
             await h.app(
                 {
                     "type": "http",
@@ -693,7 +692,7 @@ def test_failed_browser_start_response_aborts_created_room_and_reservation(
                 assert b"participantToken" in message["body"]
                 raise RuntimeError("Synthetic lost start response")
 
-        with pytest.raises(InterviewError, match="interview: start_failed"):
+        with pytest.raises(RuntimeError, match="response_delivery_failed"):
             await h.app(
                 {
                     "type": "http",

@@ -13,6 +13,7 @@ framework validation errors are answered and logged without request content.
 import asyncio
 import logging
 import re
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -21,6 +22,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from matchwise_core.config import ConfigurationError
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .admin.routes import ADMIN_BODY_BYTES
@@ -218,16 +220,82 @@ class RequestBoundaryMiddleware:
             await _reply(send, body.failure or error.failure)
 
 
+UNROUTED: Final = "[unrouted]"
+UNLISTED: Final = "[unlisted]"
+_METHODS: Final = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+_HTTP_VERSIONS: Final = frozenset({"1.0", "1.1", "2", "3"})
+_TEMPLATE = re.compile(r"/[A-Za-z0-9_./{}:-]{0,200}")
+_TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,120}")
+# Packages whose exception classes are statically defined code, not request data.
+_TYPE_PACKAGES: Final = (
+    "builtins",
+    "asyncio",
+    "concurrent",
+    "ssl",
+    "json",
+    "starlette",
+    "fastapi",
+    "pydantic",
+    "pydantic_core",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "httpx2",
+    "httpcore",
+    "aiohttp",
+    "anyio",
+    "h11",
+    "uvicorn",
+    "livekit",
+    "anthropic",
+)
+
+
+def route_template(scope: Scope) -> str:
+    """The matched route's code-defined template, never the requested path."""
+    route = scope.get("route")
+    template = getattr(route, "path_format", None) if isinstance(route, BaseRoute) else None
+    if isinstance(template, str) and _TEMPLATE.fullmatch(template):
+        return template
+    return UNROUTED
+
+
+def error_type(error: BaseException) -> str:
+    """Name a statically defined exception class; anything else is unlisted.
+
+    A class built at runtime (``type(name, ...)``) could carry request content in
+    its name, so the class must be the attribute its module and qualname resolve to.
+    """
+    cls = type(error)
+    module_name = cls.__module__
+    if not isinstance(module_name, str) or not (
+        module_name.startswith("matchwise_")
+        or any(module_name == p or module_name.startswith(p + ".") for p in _TYPE_PACKAGES)
+    ):
+        return UNLISTED
+    resolved: object = sys.modules.get(module_name)
+    for part in cls.__qualname__.split("."):
+        resolved = getattr(resolved, part, None)
+    if resolved is not cls:
+        return UNLISTED
+    name = cls.__qualname__ if module_name == "builtins" else f"{module_name}.{cls.__qualname__}"
+    return name if _TYPE_NAME.fullmatch(name) else UNLISTED
+
+
+class ResponseDeliveryError(RuntimeError):
+    """A failed response delivery without the private transport exception."""
+
+
 class ContentFreeErrorMiddleware:
-    """Answer failures before any reply with a fixed body; log only the type.
+    """Answer failures before any reply with a fixed body and fixed diagnostic.
 
     Such an exception is not re-raised: server traceback logging would otherwise
-    record exception text that may contain request or applicant content.
+    record exception text that may contain request or applicant content. The log
+    names only a statically defined exception class and the route template.
 
-    A failure after the response has started cannot be answered. It propagates
-    unchanged so the server observes the failed delivery; routes that stream
-    private replies raise only fixed, cause-free codes there (for example
-    ``InterviewError("start_failed")`` after their cleanup has run).
+    A failure after the response has started cannot be answered. A fixed,
+    cause-free exception still tells the server that delivery failed, without
+    exporting the transport's potentially private exception text.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -246,15 +314,24 @@ class ContentFreeErrorMiddleware:
             await send(message)
 
         failed: str | None = None
+        cancelled = False
         try:
             await self.app(scope, receive, tracking_send)
+        except asyncio.CancelledError:
+            cancelled = True
         except Exception as error:
-            if started:
-                raise
-            failed = type(error).__name__
+            # Keep only the sanitized name; the exception object leaves scope here.
+            failed = error_type(error)
+        if cancelled:
+            raise asyncio.CancelledError("request_cancelled")
         if failed is None:
             return
-        _LOGGER.error("request_failed error_type=%s", failed)
+        route = route_template(scope)
+        # Raise outside the handler so neither cause nor context retains content.
+        if started:
+            _LOGGER.error("response_delivery_failed error_type=%s route=%s", failed, route)
+            raise ResponseDeliveryError("response_delivery_failed")
+        _LOGGER.error("request_failed error_type=%s route=%s", failed, route)
         await _reply(send, "unavailable")
 
 
@@ -367,28 +444,78 @@ class SecurityHeadersMiddleware:
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
+                response_extra = extra
+                if scope.get("shortcoat.pdf_worker") is True and message["status"] == 200:
+                    response_extra = tuple(
+                        (
+                            name,
+                            value.replace(
+                                b"script-src 'self';",
+                                b"script-src 'self' 'wasm-unsafe-eval';",
+                                1,
+                            )
+                            if name == b"content-security-policy"
+                            else value,
+                        )
+                        for name, value in extra
+                    )
                 headers = list(message.get("headers", ()))
                 present = {name.lower() for name, _value in headers}
-                headers.extend(item for item in extra if item[0] not in present)
+                headers.extend(item for item in response_extra if item[0] not in present)
                 message = {**message, "headers": headers}
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
 
 
-class AccessLogRedaction(logging.Filter):
-    """Drop query strings from uvicorn access records; drop unknown record shapes.
+ACCESS_LOGGER: Final = "uvicorn.access"
+_ACCESS_MARKER: Final = "matchwise_access"
 
-    Credentials, setup identifiers or content placed in a query string must not
-    reach server logs, even when a route rejects the request.
+
+class AccessLogMiddleware:
+    """Write one content-free access record per response, in uvicorn's format.
+
+    The record carries an allowlisted method, the matched route template (for
+    example ``/api/setup/{setup_id}``), the protocol version and the status. The
+    requested path, query, client address and headers are never read. Records go
+    to the ``uvicorn.access`` logger, so ``--no-access-log`` still disables them.
+    Install it outermost so boundary rejections and replaced replies are counted.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def logging_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                status = message.get("status")
+                if type(status) is int and 100 <= status <= 599:
+                    method = scope.get("method")
+                    version = scope.get("http_version")
+                    logging.getLogger(ACCESS_LOGGER).info(
+                        '%s - "%s %s HTTP/%s" %d',
+                        "-",
+                        method if method in _METHODS else "OTHER",
+                        route_template(scope),
+                        version if version in _HTTP_VERSIONS else "-",
+                        status,
+                        extra={_ACCESS_MARKER: True},
+                    )
+            await send(message)
+
+        await self.app(scope, receive, logging_send)
+
+
+class AccessLogRedaction(logging.Filter):
+    """Drop uvicorn's own access records; keep only AccessLogMiddleware's.
+
+    Uvicorn's records include the raw path, query string and client address, any
+    of which may contain content. The application's records replace them.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        args = record.args
-        if not isinstance(args, tuple) or len(args) != 5 or not isinstance(args[2], str):
-            return False
-        record.args = (args[0], args[1], args[2].split("?", 1)[0], args[3], args[4])
-        return True
-
-
-ACCESS_LOGGER: Final = "uvicorn.access"
+        return getattr(record, _ACCESS_MARKER, False) is True

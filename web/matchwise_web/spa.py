@@ -4,7 +4,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 CLIENT_ROUTES = (
@@ -36,6 +36,7 @@ _MEDIA_TYPES = {
     ".woff2": "font/woff2",
 }
 _ASSET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8,}\.[a-z0-9]+")
+_PDF_WORKER_NAME = re.compile(r"pdf\.worker-[A-Za-z0-9_-]{8,}\.js")
 
 
 class _BuildReferences(HTMLParser):
@@ -118,10 +119,15 @@ class _Frontend:
             )
         return FileResponse(index, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
-    def asset(self, filename: str) -> Response:
+    def asset(self, filename: str, request: Request) -> Response:
         asset = self._asset_file(filename)
         if asset is None:
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        # Only a validated, existing, immutable build asset can receive the
+        # worker-only WASM permission. Neither URLs alone nor request headers
+        # can select a relaxed policy for pages, missing files or API responses.
+        if _PDF_WORKER_NAME.fullmatch(filename):
+            request.scope["shortcoat.pdf_worker"] = True
         return FileResponse(
             asset,
             media_type=_MEDIA_TYPES[asset.suffix],
