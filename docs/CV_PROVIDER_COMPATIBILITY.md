@@ -57,7 +57,8 @@ Conclusions:
   2023-06-01`, while the current documentation examples use `2026-10-21`
   (recorded as OPEN in [Anthropic evidence](vendor/ANTHROPIC.md)).
 - Separately, the report `Synthesis` schema is over the documented union limit.
-  It is not changed under #102; it is tracked by its own backlog issue.
+  It is not changed under #102; it is tracked by backlog issue
+  [#107](https://github.com/MuneebHoda/ShortCoat/issues/107).
 
 ## This branch
 
@@ -69,7 +70,7 @@ Conclusions:
 - `core/tests/test_structured_schema_budget.py` runs the pinned SDK transformation
   on every schema the gateway sends, fails if any exceeds the documented limits or
   uses a documented unsupported feature, and pins the one known exception
-  (`Synthesis`) at its exact counts so it cannot grow and nothing can join it. An
+  (`Synthesis`, #107) at its exact counts so it cannot grow and nothing can join it. An
   AST check fails if a new schema is passed to the gateway without being covered.
 - `scripts/diagnostics/structured_output_matrix.py` is the owner-approved live
   diagnostic below. It is never run by CI or by the application.

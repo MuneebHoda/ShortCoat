@@ -79,7 +79,7 @@ GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 # Known over-budget schemas, pinned so they cannot silently grow and so no new
-# schema can join them. Not changed under #102; tracked by its own backlog issue.
+# schema can join them. Not changed under #102; tracked by backlog issue #107.
 KNOWN_OVER_BUDGET = {"report Synthesis": {"optional": 6, "unions": 18}}
 
 
