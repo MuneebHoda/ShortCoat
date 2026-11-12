@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from matchwise_core.instructions import (
     DEVELOPMENT_SPECIALTIES,
+    PRODUCTION_SPECIALTIES,
     InstructionSets,
     load_instruction_sets,
 )
@@ -74,9 +75,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         settings = WebSettings.from_environment(environ)
+        # The web and the production agent load the same owner-approved list (D2).
         instructions = load_instruction_sets(
             instruction_root if instruction_root is not None else Path("instruction-sets"),
-            enabled_specialties=DEVELOPMENT_SPECIALTIES,
+            enabled_specialties=PRODUCTION_SPECIALTIES
+            if settings.app_env == "production"
+            else DEVELOPMENT_SPECIALTIES,
         )
         application.state.settings = settings
         # Invalid header inputs (for example the LiveKit origin) fail startup.

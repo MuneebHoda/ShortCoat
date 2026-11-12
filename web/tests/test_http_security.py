@@ -787,6 +787,18 @@ def test_production_exposes_no_debug_schema_or_development_surface(
     assert response.headers["content-security-policy"].startswith("default-src 'none';")
 
 
+def test_production_web_loads_exactly_the_owner_approved_specialties(
+    production: TestClient,
+) -> None:
+    from matchwise_core.instructions import PRODUCTION_SPECIALTIES
+
+    # Decision D2: the web and the production agent load the same list.
+    app = production.app
+    assert isinstance(app, FastAPI)
+    assert tuple(app.state.instructions.specialties) == PRODUCTION_SPECIALTIES
+    assert PRODUCTION_SPECIALTIES == ("internal-medicine",)
+
+
 def test_responses_never_reveal_server_only_settings(production: TestClient) -> None:
     secrets = [
         value
