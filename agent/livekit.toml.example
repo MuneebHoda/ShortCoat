@@ -1,0 +1,8 @@
+# Placeholders only. `lk agent create` writes the real file; keep it outside the
+# repository checkout (docs/LIVEKIT_DEPLOY.md, step 1) and never commit it.
+# Shape from docs.livekit.io/deploy/agents/managing-deployments (read 2026-11-12).
+[project]
+  subdomain = "<matchwise-dev-or-matchwise-prod-subdomain>"
+
+[agent]
+  id = "<agent-id-from-lk-agent-create>"

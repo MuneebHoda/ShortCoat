@@ -164,7 +164,10 @@ install method. No worker, browser media, real account or vendor call is involve
 ```sh
 python -B -m scripts.release.preflight \
   --release CURRENT --expected-sha CURRENT_SHA \
-  --peer WORKER_RELEASE --peer-sha WORKER_SHA
+  --peer WORKER_RELEASE --peer-sha CURRENT_SHA
+# The peer must be built from the same reviewed SHA; a different --peer-sha now
+# fails (peer_sha_mismatch). Under decision D1 the agent is a LiveKit build: check
+# its staged identity with --agent-build (docs/LIVEKIT_DEPLOY.md, step 4).
 python -B -m scripts.release.preflight \
   --release CURRENT --expected-sha CURRENT_SHA --staging
 # Expected exit 2 and fixed blockers; never reinterpret this as ready.

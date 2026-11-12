@@ -1,0 +1,20 @@
+# Allowlist for the staged agent build context (scripts/release/agent_image.py).
+# The staging step already copies only these paths; this file is a second guard,
+# and LiveKit's CLI also honors it when uploading the context.
+*
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!web/pyproject.toml
+!core/pyproject.toml
+!core/matchwise_core/
+!agent/pyproject.toml
+!agent/matchwise_agent/
+!instruction-sets/
+**/tests/
+**/__pycache__/
+**/*.py[cod]
+**/.env*
+**/*.pem
+**/*.key
