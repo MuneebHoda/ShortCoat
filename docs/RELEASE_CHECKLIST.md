@@ -34,7 +34,7 @@ Companion documents:
 | Manifest: public / context / report protocol | |
 | Manifest: `configuration_version` and `dependency_lock` | |
 | Manifest: tool versions (python, uv, node, npm) | |
-| Agent artifact identity under Option A: LiveKit build identifier and image labels (Git SHA, `instruction_version`), matching the reviewed SHA | Available after #106 and the #48 follow-up (agent image and deploy procedure) |
+| Agent artifact identity under Option A: `agent-build.json` from `scripts.release.agent_image stage` (Git SHA, `instruction_version`, `context_sha256`), `preflight --agent-build` result, and the LiveKit version ID whose `git_commit` and `instruction_version` attributes match ([LiveKit deploy](LIVEKIT_DEPLOY.md) steps 4 and 7) | Available after #106 (PR #108) and PR #110 |
 | Web and agent built from the **same** reviewed SHA (record both; runbook 5.2) | |
 | Hosting option (runbook section 4) | **Option A, decided by Taha 2026-11-12 (D1)** |
 | Release and rollback order (runbook section 5) | **Decided by Taha 2026-11-12 (D3, resolves OD-11)**; pause and count code pending |
@@ -84,17 +84,21 @@ Companion documents:
 
 Order D3 (runbook 5.3); rollback uses the same order (runbook 5.4).
 
-- [ ] Admission pause on (admin dashboard); new starts show "temporarily paused".
-- [ ] Drain: in-progress count (pending and started) reads 0.
+- [ ] Admission pause on (admin dashboard "Release admission"); a test start
+      shows "Interviews are temporarily paused. Please try again later." (#109)
+- [ ] Drain: `GET /api/admin/admission` reads `"pending": 0, "started": 0`.
 - [ ] Schema applied by hand with Alembic while drained, if changed; read-only
       `check_database` passes ([pilot setup checklist](PILOT_SETUP_CHECKLIST.md)
       step 5).
-- [ ] Agent deployed for the reviewed SHA; deployed build labels match.
+- [ ] Agent staged and deployed for the reviewed SHA; `preflight --agent-build`
+      passed; `lk agent versions --attribute git_commit=SHA --attribute
+      instruction_version=V` shows the production version.
 - [ ] Web deployed for the same SHA (web-only profile).
 - [ ] [Live smoke test](LIVE_SMOKE_TEST.md) production subset passed, separately
       authorized; results table attached.
 - [ ] No new instruction-mismatch analytics events since the agent deploy.
-- [ ] Owner confirms reopening; admission pause off.
+- [ ] Owner confirms reopening; admission pause off; `GET /api/admin/admission`
+      reads `"paused": false`.
 
 ## E. Pending pilot QA and signoff (owned by #49, not by #48)
 

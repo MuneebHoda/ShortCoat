@@ -34,9 +34,9 @@ through.
 
 | # | Blocker | Preflight code | Status | Cleared by |
 | --- | --- | --- | --- | --- |
-| B1 | **No production agent runtime.** The worker refuses to start outside development (section 2.2). | `production_worker_enablement_not_approved` | Open | #106 (production agent runtime) merged, then the agent image and LiveKit deploy procedure (#48 follow-up). |
+| B1 | **No production agent runtime.** The worker refuses to start outside development (section 2.2). | `production_worker_enablement_not_approved` | Open | #106 (PR #108) merged, then the agent image and LiveKit deploy procedure (PR #110), and the first `matchwise-dev` deploy checks passed. |
 | B2 | Hosting target. | (cleared) | **Decided 2026-11-12: Option A (D1).** | Recorded in [decisions](DECISIONS.md#release-and-pilot-operations). Code removed from preflight. |
-| B3 | **Release and rollback order (OD-11).** Decided as D3 (section 5), but its first step needs an admission pause and an in-progress count that do not exist yet. | `rollout_order_not_approved` | Open (decision recorded, code missing) | The admission-pause issue merged; section 5.2 then uses the switch and count. |
+| B3 | **Release and rollback order (OD-11).** Decided as D3 (section 5), but its first step needs an admission pause and an in-progress count that are not on `main` yet. | `rollout_order_not_approved` | Open (decision recorded, code in review) | #109 (PR #111) merged; section 5.3 then uses the switch and count. |
 | B4 | Schema authority. | (cleared) | **Decided 2026-11-12: Alembic only (D4).** | Recorded in [decisions](DECISIONS.md#release-and-pilot-operations). Code removed from preflight. Replit managed schema publishing stays off. |
 | B5 | **Private access unverified:** Reserved VM private access, tester access and denial of anonymous users. | `private_staging_permissions_unverified` | Open | Operator readback recorded per the [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 2. |
 | B6 | **Privacy and end-to-end gates incomplete.** See the list below this table. | `privacy_and_end_to_end_release_gates_incomplete` | Open | Every item below evidenced in the [release checklist](RELEASE_CHECKLIST.md). |
@@ -251,30 +251,41 @@ same reviewed SHA; archive checksum recorded independently; `preflight --peer`
 passed; the previous known-good release recorded as the rollback target and
 verified against its recorded checksum.
 
-1. **Pause new starts.** An admin turns on the admission pause (admin
-   dashboard). New starts and reservations are refused with a "temporarily
-   paused" message and no allowance is used. Running interviews, report
-   delivery and health checks continue. *Requires the admission-pause issue.*
-2. **Drain.** Wait until the in-progress count (admin dashboard: pending and
-   started) reads 0. The longest possible wait is the longest hard stop
-   (60 minutes) plus the report delivery timeout (180 s). *Requires the
-   admission-pause issue.* Until it merges, there is no supported count; do not
-   release.
+1. **Pause new starts.** An admin opens the admin dashboard's "Release
+   admission" panel, chooses "Pause new interviews" and confirms. The pause is
+   stored in PostgreSQL (`admission_state`), so it survives the web restart in
+   step 5, and each change is logged without identities (`admission_changes`).
+   New starts and reservations are refused with the fixed `paused` message
+   ("Interviews are temporarily paused. Please try again later."); no
+   interview row is created and no allowance or grant is used. Running
+   interviews, report delivery and health checks continue. *Requires #109
+   (PR #111).*
+2. **Drain.** Wait until the panel's in-progress count reads **0 preparing,
+   0 started**. The release operator can read the same numbers as JSON from
+   `GET /api/admin/admission` with an admin session
+   (`{"paused", "changedAt", "pending", "started", "capacity"}`; no
+   identities). The longest possible wait is the longest hard stop
+   (60 minutes) plus the report delivery timeout (180 s). Until #109 merges
+   there is no supported switch or count: do not release.
 3. **Schema (D4).** If `schema_revision` changes, run `alembic upgrade head` by
    hand against the target database while drained, then run the read-only
    `check_database` preflight. Never migrate during live sessions and never at
    process start. Replit managed schema publishing stays off.
-4. **Deploy the agent** for the reviewed SHA (`lk agent deploy`, per the #48
-   follow-up's LiveKit deploy procedure). Confirm the deployed build's labels
-   match the SHA and instruction version.
+4. **Deploy the agent** for the reviewed SHA with the
+   [LiveKit deploy procedure](LIVEKIT_DEPLOY.md) (PR #110): stage the context,
+   run `preflight --agent-build`, `lk agent deploy` with the `git_commit` and
+   `instruction_version` attributes, then confirm with
+   `lk agent versions --attribute ...` that the production version matches.
 5. **Deploy the web** for the same SHA (Replit Publish of the web-only
    configuration). Its readiness is the go-live point; its restart purges any
    tickets created during the gap.
 6. **Run the synthetic smoke** ([live smoke test](LIVE_SMOKE_TEST.md), the
    production subset) with synthetic accounts and made-up CVs only, and confirm
    no new instruction-mismatch analytics events since step 4.
-7. **Reopen.** Turn the admission pause off. The pause persists across the web
-   restart in step 5, so admission stays closed until this step.
+7. **Reopen.** In the same panel choose "Reopen new interviews" and confirm,
+   then check that `GET /api/admin/admission` reports `"paused": false`. The
+   pause persists across the web restart in step 5, so admission stays closed
+   until this step.
 
 Agent before web: any start in the gap fails closed the same way in either
 order (section 5.1). Making the web the last deploy gives one go-live moment
@@ -332,10 +343,10 @@ temporary directory. It changes no deployed pointer and no database.
 
 | Change | Owner | Status |
 | --- | --- | --- |
-| Admission pause and in-progress count (steps 1, 2 and 7) | New issue (W5 of the 2026-11-12 request) | In progress; B3 stays open until merged |
+| Admission pause and in-progress count (steps 1, 2 and 7) | #109 (PR #111) | In review; B3 stays open until merged |
 | Refunds for system-side failures (D6; reaper and report unavailable) | New issue (W6 of the 2026-11-12 request) | In progress |
-| Production agent runtime (B1) | #106 | In progress |
-| `agent/Dockerfile`, build identity and LiveKit deploy procedure; `preflight --peer` same-SHA check | #48 follow-up | In progress, after #106 |
+| Production agent runtime (B1) | #106 (PR #108) | In review |
+| `agent/Dockerfile`, build identity and LiveKit deploy procedure; `preflight --peer` same-SHA check | #48 follow-up (PR #110, stacked on PR #108) | In review |
 
 ## 6. Build, verify and reproduce artifacts
 
