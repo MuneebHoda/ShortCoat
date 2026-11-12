@@ -138,6 +138,7 @@ export function SessionSummary({
   minutes,
   confidence,
   tailored = false,
+  camera = false,
   showPresence = true,
   children,
 }: {
@@ -146,6 +147,7 @@ export function SessionSummary({
   minutes: number;
   confidence?: string;
   tailored?: boolean;
+  camera?: boolean;
   showPresence?: boolean;
   children?: ReactNode;
 }) {
@@ -215,7 +217,11 @@ export function SessionSummary({
             </div>
           )}
         </dl>
-        <p className="summary-footnote">Your camera stays off.</p>
+        <p className="summary-footnote">
+          {camera
+            ? "Camera feedback on: analyzed only in your browser, never sent."
+            : "Your camera stays off."}
+        </p>
       </div>
       {children && <div className="session-summary-extra">{children}</div>}
     </aside>

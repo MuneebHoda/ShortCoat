@@ -69,10 +69,10 @@ def test_head_serves_headers_without_the_document_body(client: TestClient) -> No
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
-def test_pdf_worker_has_only_the_wasm_policy_exception(
-    client: TestClient, frontend_build: Path, method: str
+@pytest.mark.parametrize("worker", ["pdf.worker-AbCd1234.js", "camera.worker-Ef_9-Gh8.js"])
+def test_wasm_workers_have_only_the_wasm_policy_exception(
+    client: TestClient, frontend_build: Path, method: str, worker: str
 ) -> None:
-    worker = "pdf.worker-AbCd1234.js"
     (frontend_build / "assets" / worker).write_text("export {};", encoding="utf-8")
     ordinary = client.get(f"/assets/{SCRIPT}")
     response = client.request(method, f"/assets/{worker}")
@@ -102,6 +102,11 @@ def test_pdf_worker_has_only_the_wasm_policy_exception(
         "/assets/pdf.worker-short.js",
         "/assets/nested/pdf.worker-AbCd1234.js",
         "/assets/index-AbCd1234.js?pdf.worker-AbCd1234.js",
+        "/assets/camera.worker-Missing1.js",
+        "/assets/camera.worker-AbCd1234.mjs",
+        "/assets/xcamera.worker-AbCd1234.js",
+        "/assets/vision_wasm_module_internal-AbCd1234.js",
+        "/assets/face_landmarker-AbCd1234.task",
     ],
 )
 def test_worker_policy_cannot_be_selected_by_an_untrusted_request(
@@ -285,3 +290,25 @@ def test_nonhashed_public_files_are_not_served(client: TestClient, frontend_buil
     response = client.get("/assets/source.js")
     assert response.status_code == 404
     assert PRIVATE not in response.text
+
+
+@pytest.mark.parametrize(
+    ("filename", "media_type"),
+    [
+        ("vision_wasm_module_internal-AbCd1234.wasm", "application/wasm"),
+        ("face_landmarker-AbCd1234.task", "application/octet-stream"),
+    ],
+)
+def test_self_hosted_camera_runtime_and_model_are_served_without_a_policy_exception(
+    client: TestClient, frontend_build: Path, filename: str, media_type: str
+) -> None:
+    (frontend_build / "assets" / filename).write_bytes(b"\x00asm\x01\x00\x00\x00")
+    response = client.get(f"/assets/{filename}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == media_type
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert "'wasm-unsafe-eval'" not in response.headers["content-security-policy"]
+    # Unhashed names (for example a CDN-style path) are never served.
+    unhashed = filename.split("-")[0] + "." + filename.rsplit(".", 1)[1]
+    (frontend_build / "assets" / unhashed).write_bytes(b"\x00")
+    assert client.get(f"/assets/{unhashed}").status_code == 404

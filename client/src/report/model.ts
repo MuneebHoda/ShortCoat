@@ -1,3 +1,5 @@
+import type { CameraTotals } from "../camera/metrics";
+import { cameraSummary } from "../camera/summary";
 import type { PublicConfig } from "../config/client";
 import {
   parseReportEnvelope,
@@ -16,6 +18,8 @@ export type ReportOptions = Readonly<{
     | "showGlobalRating"
     | "eyeTrackingEnabled"
   >;
+  /** The browser's own camera totals (#42); never part of the envelope or a score. */
+  camera?: CameraTotals | null;
 }>;
 export const defaultReportOptions: ReportOptions = {
   specialty: "Internal Medicine",
@@ -236,6 +240,14 @@ export function buildReportDocument(
         title: "About the transcript",
         paragraphs: [feedback.transcriptionCaveat],
       });
+  }
+  if (
+    options.features.eyeTrackingEnabled &&
+    options.camera &&
+    envelope.status !== "unavailable"
+  ) {
+    const summary = cameraSummary(options.camera);
+    if (summary) sections.push({ title: "Camera presence", ...summary });
   }
   addDelivery(sections, envelope);
   sections.push({ title: "About this feedback", paragraphs: [disclaimer] });

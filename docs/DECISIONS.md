@@ -4,6 +4,18 @@ Lasting decisions and every resolved **(verify)** item go here, newest first wit
 
 Entry format: `YYYY-MM-DD | decision or fact | why or source (link) | who`
 
+## Camera presence (#42)
+
+Recorded 2026-11-12 under #42. Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, issue #42 comment and the coordinated pilot plan approval. Details in [camera feedback](../client/CAMERA.md).
+
+- 2026-11-12 | Sampling: when the student turns camera feedback on, the camera is analyzed in the browser throughout the interview (greeting, while Dr. Morgan speaks, answers and closing), not only during answers. Per-answer and whole-interview totals are reported, including greeting and closing smile share. Resolves the answer-only versus greeting/closing question in Technical Specification 14 | Issue #42 owner comment | Taha
+- 2026-11-12 | What the report shows: eye contact and greeting/closing smile as presence measures (share of time), plus steadiness and framing tips. Presence cues only, never emotion or personality judgments, never part of any score (FR-38). The browser shows its own totals; ReportEnvelope v1 is unchanged | Issue #42 owner comment; plan Q1 | Taha
+- 2026-11-12 | Only the approved numeric totals leave the browser, only over `mw.getCameraMetrics` to the bound agent. Video is never published. The camera never blocks starting or finishing an interview; model-load, permission, calibration and low-frame-rate failures show an explicit unavailable state | Issue #42 owner comment | Taha
+- 2026-11-12 | Thresholds are **provisional** and tuned during pilot QA (#49): yaw ±15°, pitch ±12°, gaze offset 0.35, look-away over 2 s, smile score 0.5, centered in the middle 40%, face height 25% to 60%, mean luma 0.25 to 0.85, minimum 3 fps over 10 s; tip limits in client/CAMERA.md | Plan Q3 | Taha
+- 2026-11-12 | MediaPipe runs in a dedicated module worker that receives the same narrow worker-only `'wasm-unsafe-eval'` CSP exception as the PDF worker (#97); `.wasm` and `.task` are served only as hashed build assets. No page-wide WebAssembly permission | Plan Q2 | Taha
+- 2026-11-12 | `EYE_TRACKING_ENABLED` is passed to the live web process (web allowlist in `scripts/release/supervisor.py`) | Plan Q5 | Taha
+- 2026-11-12 | MediaPipe pinned to 0.10.35 because every 1.x release contains a usage logger that posts to `odml.pa.googleapis.com`; the build fails if any built file names that host | Verified in the package sources | Claude Code (for review)
+
 ## Build process
 
 - 2026-11-03 | The app is built with OpenAI Codex instead of Claude Code. `AGENTS.md` replaces `CLAUDE.md`; `docs/codex-tasks/M0` to `M7` replace `BUILD_PROMPT.md`; each milestone starts with an ExecPlan in `.agent/plans/` | Codex access is provided through Taha's job | Taha

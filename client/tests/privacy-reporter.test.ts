@@ -33,6 +33,7 @@ it("requires all critical browser suites in CI and names the missing ones", asyn
   const printed = JSON.stringify(log.mock.calls);
   expect(printed).toContain("privacy.spec.ts");
   expect(printed).not.toContain("report.spec.ts");
+  expect(printed).toContain("camera.spec.ts");
 });
 
 it.each(["failed", "skipped", "timedOut", "interrupted"] as const)(

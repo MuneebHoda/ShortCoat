@@ -180,6 +180,10 @@ export class FakeInterviewTransport implements InterviewTransport {
     this.typed.push(input);
     if (this.typedFailure) throw new Error("SYNTHETIC_PRIVATE_FAILURE");
   }
+  cameraReply: (() => string) | undefined;
+  serveCameraMetrics(reply: () => string) {
+    this.cameraReply = reply;
+  }
   async acknowledgeReport(ack: ReportAck) {
     this.reportAcks.push(ack);
     if (this.reportAckFailure) throw new Error("SYNTHETIC_PRIVATE_FAILURE");

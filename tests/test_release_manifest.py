@@ -182,6 +182,12 @@ def test_process_credentials_are_separated_and_not_inherited(
     assert "UNAPPROVED" not in web and "UNAPPROVED" not in worker
 
 
+def test_web_profile_passes_the_camera_feedback_switch_to_the_web_only() -> None:
+    values = {"EYE_TRACKING_ENABLED": "false"}
+    assert process_environment("web", values)["EYE_TRACKING_ENABLED"] == "false"
+    assert "EYE_TRACKING_ENABLED" not in process_environment("worker", values)
+
+
 def test_original_worker_production_and_loopback_guards_remain() -> None:
     settings = AgentSettings.from_environment(LIVE_ENV | {"APP_ENV": "production"})
     with pytest.raises(AudioRuntimeError, match="disabled"):

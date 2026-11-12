@@ -445,7 +445,7 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 response_extra = extra
-                if scope.get("shortcoat.pdf_worker") is True and message["status"] == 200:
+                if scope.get("shortcoat.wasm_worker") is True and message["status"] == 200:
                     response_extra = tuple(
                         (
                             name,

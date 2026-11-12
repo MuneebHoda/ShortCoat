@@ -34,9 +34,14 @@ _MEDIA_TYPES = {
     ".ico": "image/x-icon",
     ".woff": "font/woff",
     ".woff2": "font/woff2",
+    # Self-hosted MediaPipe runtime and face model for local camera feedback (#42).
+    ".wasm": "application/wasm",
+    ".task": "application/octet-stream",
 }
 _ASSET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8,}\.[a-z0-9]+")
-_PDF_WORKER_NAME = re.compile(r"pdf\.worker-[A-Za-z0-9_-]{8,}\.js")
+# Build workers that compile WebAssembly: the PDF renderer (#97) and the local
+# camera analysis (#42). Only they may receive the worker-only WASM permission.
+_WASM_WORKER_NAME = re.compile(r"(?:pdf|camera)\.worker-[A-Za-z0-9_-]{8,}\.js")
 
 
 class _BuildReferences(HTMLParser):
@@ -126,8 +131,8 @@ class _Frontend:
         # Only a validated, existing, immutable build asset can receive the
         # worker-only WASM permission. Neither URLs alone nor request headers
         # can select a relaxed policy for pages, missing files or API responses.
-        if _PDF_WORKER_NAME.fullmatch(filename):
-            request.scope["shortcoat.pdf_worker"] = True
+        if _WASM_WORKER_NAME.fullmatch(filename):
+            request.scope["shortcoat.wasm_worker"] = True
         return FileResponse(
             asset,
             media_type=_MEDIA_TYPES[asset.suffix],

@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { PublicConfig } from "../config/client";
+import { createCameraPresence } from "../camera/presence";
 import { createConfidenceStartClient } from "../surveys/confidence-start";
 import type { Rating } from "../surveys/api";
 import {
@@ -89,6 +90,10 @@ export function SetupJourney({
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const [draft, setDraft] = useState<SetupConfiguration>(initial);
   const [tailored, setTailored] = useState(false);
+  // Per-interview opt-in (FR-14); off by default and only offered when the global
+  // camera setting is on.
+  const [camera, setCamera] = useState(false);
+  const cameraOffered = config.features.eyeTrackingEnabled && !interviewFactory;
   const [cv, setCv] = useState<File>();
   const [statement, setStatement] = useState<File>();
   const firstStyle = useRef<HTMLInputElement>(null);
@@ -138,6 +143,7 @@ export function SetupJourney({
         if (error && ["unauthorized", "not_found", "expired"].includes(error)) {
           setDraft(initial);
           setTailored(false);
+          setCamera(false);
           setCv(undefined);
           setStatement(undefined);
           setText("");
@@ -201,6 +207,9 @@ export function SetupJourney({
     const next = interviewFactory
       ? interviewFactory(request)
       : createInterviewController({
+          ...(camera && cameraOffered
+            ? { camera: createCameraPresence({ featureEnabled: true }) }
+            : {}),
           startClient: createConfidenceStartClient(
             request,
             Number.isInteger(rating) && rating >= 1 && rating <= 5
@@ -223,6 +232,7 @@ export function SetupJourney({
     setText("");
     setDraft(initial);
     setTailored(false);
+    setCamera(false);
     setConfidence("");
     void controller.abandon();
     void activeInterview.current?.dispose();
@@ -268,6 +278,7 @@ export function SetupJourney({
                 minutes={draft.targetMinutes}
                 confidence={confidence ? `${confidence} of 5` : ""}
                 tailored={tailored}
+                camera={camera && cameraOffered}
               />
             }
             background={
@@ -441,6 +452,27 @@ export function SetupJourney({
                   />
                   Tailor to a specific program
                 </label>
+                {cameraOffered && (
+                  <>
+                    <label className="journey-toggle">
+                      <input
+                        type="checkbox"
+                        checked={camera}
+                        onChange={(event) => {
+                          setCamera(event.target.checked);
+                          invalidate();
+                        }}
+                      />
+                      Camera feedback (optional)
+                    </label>
+                    <p className="journey-hint">
+                      Off by default. If you turn it on, your camera is analyzed
+                      only in your browser for presence tips such as eye
+                      contact, steadiness and framing. Video never leaves your
+                      device and the tips are never part of your score.
+                    </p>
+                  </>
+                )}
                 {tailored && (
                   <>
                     <label>
@@ -765,6 +797,7 @@ export function SetupJourney({
                   minutes={draft.targetMinutes}
                   confidence={confidence ? `${confidence} of 5` : ""}
                   tailored={tailored}
+                  camera={camera && cameraOffered}
                 />
               }
               onRestart={abandon}

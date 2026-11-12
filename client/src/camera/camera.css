@@ -1,0 +1,34 @@
+.camera-self-view {
+  aspect-ratio: 4 / 3;
+  width: min(100%, 16rem);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #111;
+}
+
+.camera-self-view video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.camera-check .button {
+  margin-top: 0.75rem;
+}
+
+.camera-interview-tile {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.camera-interview-tile .camera-self-view {
+  width: min(100%, 11rem);
+}
+
+.camera-interview-status {
+  margin: 0;
+  font-size: 0.875rem;
+}

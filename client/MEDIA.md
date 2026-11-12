@@ -90,8 +90,9 @@ Use mute/unmute for temporary microphone control, stop for release, and a fresh
 click for a replacement/retry. Unsubscribe view callbacks and dispose both
 controllers on teardown; discard disposed instances. Agent pause/mute RPCs,
 captions, typed fallback and remote audio rendering remain #43/#38 work. Issue
-#42 may add separately approved local camera analysis; no analysis is enabled
-here. No authentication or token issuance is duplicated.
+#42 adds the approved local camera analysis in `src/camera/` (see
+[camera feedback](CAMERA.md)); it reads frames from the preview's local element
+and publishes nothing. No authentication or token issuance is duplicated.
 
 ## Synthetic verification
 

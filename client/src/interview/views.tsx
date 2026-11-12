@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { CameraDeviceCheck, CameraInterviewTile } from "../camera/CameraPanel";
 import type { InterviewController } from "./controller";
 import { VoicePresence } from "../ui/VoicePresence";
 import { ReportView } from "../report/ReportView";
@@ -88,10 +89,14 @@ export function DeviceCheckView({
           </span>
           <h2>Audio-only interview</h2>
           <p>
-            Your camera stays off. Dr. Morgan’s captions are on so you can
-            follow the conversation.
+            {controller.camera
+              ? "Only your microphone is sent to the interview; your camera is never sent. Dr. Morgan’s captions are on so you can follow the conversation."
+              : "Your camera stays off. Dr. Morgan’s captions are on so you can follow the conversation."}
           </p>
         </div>
+        {controller.camera && !simulated && (
+          <CameraDeviceCheck camera={controller.camera} />
+        )}
       </div>
       {unavailable ? (
         <div className="notice" role="status">
@@ -277,7 +282,14 @@ export function InterviewView({
             Interview ended
           </p>
         </div>
-        <ReportView controller={controller.reports} options={reportOptions} />
+        <ReportView
+          controller={controller.reports}
+          options={
+            reportOptions && controller.camera
+              ? { ...reportOptions, camera: controller.camera.totals() }
+              : reportOptions
+          }
+        />
         <button className="button button-outline" onClick={onBack}>
           Leave report and return to setup
         </button>
@@ -320,7 +332,9 @@ export function InterviewView({
                     ? "Resume interview"
                     : "Pause interview"
             }
-            onClick={() => {
+            onClick={(event) => {
+              // A resume tap is the trusted gesture that may restart the camera.
+              if (paused) void controller.camera?.resume(event.nativeEvent);
               void controller.control(paused ? "mw.resume" : "mw.pause");
             }}
           >
@@ -422,8 +436,13 @@ export function InterviewView({
               ? "Demonstration · no recording"
               : "Audio-only conversation"}
             <br />
-            Your camera is off
+            {controller.camera
+              ? "Your camera is never sent"
+              : "Your camera is off"}
           </p>
+          {controller.camera && !simulated && (
+            <CameraInterviewTile camera={controller.camera} />
+          )}
         </aside>
         <div className="studio-conversation">
           <div className="studio-caption-heading">

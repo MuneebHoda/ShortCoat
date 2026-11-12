@@ -14,6 +14,7 @@ const REQUIRED_SPECS = [
   "interview.spec.ts",
   "report.spec.ts",
   "privacy.spec.ts",
+  "camera.spec.ts",
 ];
 
 /**
