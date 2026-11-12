@@ -15,7 +15,15 @@ from pydantic import BaseModel
 
 from matchwise_core.schemas.cv import PlannerOutput
 
-from .contracts import Completion, ErrorCode, GatewayError, TokenUsage, fail
+from .contracts import (
+    REPORT_CALL_MAX_SECONDS,
+    SETUP_CALL_SECONDS,
+    Completion,
+    ErrorCode,
+    GatewayError,
+    TokenUsage,
+    fail,
+)
 from .cv_wire_schema import planner_wire_schema
 
 REQUEST_LIMIT = 16 * 1024 * 1024
@@ -117,16 +125,23 @@ class AnthropicProvider:
         *,
         api_key: str,
         transport: httpx2.AsyncBaseTransport | None = None,
+        max_timeout: float = SETUP_CALL_SECONDS,
     ) -> None:
         if (
             type(api_key) is not str
             or not api_key.strip()
+            or type(max_timeout) not in (int, float)
+            or not 0 < max_timeout <= REPORT_CALL_MAX_SECONDS
+            or not math.isfinite(max_timeout)
             or (transport is not None and not isinstance(transport, httpx2.AsyncBaseTransport))
             or os.environ.get("ANTHROPIC_CUSTOM_HEADERS")
         ):
             api_key = ""
             fail("configuration")
         self._closed = False
+        # The setup provider keeps the 10-second ceiling; only a report provider
+        # constructed with a longer ceiling (at most 60 s) accepts longer calls.
+        self._max_timeout = float(max_timeout)
         _PrivateLogs.acquire()
         try:
             self._client = anthropic.AsyncAnthropic(
@@ -134,13 +149,13 @@ class AnthropicProvider:
                 base_url="https://api.anthropic.com",
                 webhook_key="",
                 max_retries=0,
-                timeout=10,
+                timeout=self._max_timeout,
                 open_telemetry=False,
                 default_headers={"anthropic-version": "2023-06-01"},
                 http_client=httpx2.AsyncClient(
                     trust_env=False,
                     follow_redirects=False,
-                    timeout=10,
+                    timeout=self._max_timeout,
                     transport=_BoundedTransport(
                         transport or httpx2.AsyncHTTPTransport(trust_env=False)
                     ),
@@ -180,7 +195,7 @@ class AnthropicProvider:
                 type(model) is not str
                 or model not in _MODELS
                 or type(timeout) not in (int, float)
-                or not 0 < timeout <= 10
+                or not 0 < timeout <= self._max_timeout
                 or not math.isfinite(timeout)
                 or type(max_tokens) is not int
                 or not 0 < max_tokens <= 4096

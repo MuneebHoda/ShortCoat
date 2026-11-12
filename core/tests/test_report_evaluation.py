@@ -12,6 +12,11 @@ from unittest.mock import patch
 import pytest
 from live_fixtures import make_instructions
 from matchwise_core.interview_contracts import EvaluatorInputs
+from matchwise_core.llm.contracts import (
+    REPORT_ITEM_SECONDS,
+    REPORT_SYNTHESIS_SECONDS,
+    SETUP_CALL_SECONDS,
+)
 from matchwise_core.metrics.delivery import DeliveryInput, compute_delivery_metrics
 from matchwise_core.report.base import ReportValidationError
 from matchwise_core.report.context import AnswerSegment, CameraSupport, SourceFact
@@ -81,7 +86,10 @@ def test_item_routing_original_documents_untrusted_data_and_static_warmup(
             assert payload["untrustedData"]["personalStatement"] == ANSWER
             assert payload["untrustedData"]["sourceFacts"][0]["ref"] == "ps1"
             assert "programNotes" not in payload["untrustedData"]
-            assert model == "report-test" and 0 < timeout <= 10
+            # ITEM calls: at most 30 s each, never past the absolute 5 s deadline here.
+            assert model == "report-test" and 0 < timeout <= min(REPORT_ITEM_SECONDS, 5)
+        assert 0 < provider.requests[0][3] <= SETUP_CALL_SECONDS
+        assert 0 < provider.requests[-1][3] <= min(REPORT_SYNTHESIS_SECONDS, 5)
         assert provider.requests[-1][1]["untrustedData"]["programNotes"] == PRIVATE
         await evaluator.gateway.aclose()
 

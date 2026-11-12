@@ -182,6 +182,18 @@ def test_process_credentials_are_separated_and_not_inherited(
     assert "UNAPPROVED" not in web and "UNAPPROVED" not in worker
 
 
+def test_web_profile_passes_the_report_display_settings_to_the_web_only() -> None:
+    values = {
+        "SHOW_DOMAIN_SCORES": "false",
+        "SHOW_WEIGHTED_AVERAGE": "true",
+        "SHOW_GLOBAL_RATING": "true",
+    }
+    web = process_environment("web", values)
+    worker = process_environment("worker", values)
+    assert {key: web[key] for key in values} == values
+    assert not set(values) & set(worker)
+
+
 def test_original_worker_production_and_loopback_guards_remain() -> None:
     settings = AgentSettings.from_environment(LIVE_ENV | {"APP_ENV": "production"})
     with pytest.raises(AudioRuntimeError, match="disabled"):
