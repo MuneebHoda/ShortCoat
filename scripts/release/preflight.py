@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import Connection, inspect, text
 
@@ -35,7 +36,9 @@ def check_agent_build(release: Manifest, build: AgentBuild) -> None:
         raise ReleaseError("agent_build_instruction_mismatch")
 
 
-def check_database(connection: Connection, revision: str) -> None:
+def check_database(
+    connection: Connection, revision: str, reference: dict[str, Any] | None = None
+) -> None:
     """Caller supplies a connection; no URL lookup, DDL, stamping or migration."""
     if connection.dialect.name != "postgresql" or connection.in_transaction():
         raise ReleaseError("explicit_idle_postgresql_connection_required")
@@ -52,6 +55,10 @@ def check_database(connection: Connection, revision: str) -> None:
                 columns = {column["name"] for column in inspector.get_columns(table.name)}
                 if columns != set(table.columns.keys()):
                     raise ReleaseError("schema_shape_mismatch")
+            if reference is not None:
+                from .database_schema import verify_signature
+
+                verify_signature(connection, reference)
     except ReleaseError:
         raise
     except Exception:

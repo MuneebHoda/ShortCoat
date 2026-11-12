@@ -25,13 +25,13 @@ def fake_engine(monkeypatch: pytest.MonkeyPatch, url: SecretStr = URL) -> MagicM
     return engine
 
 
-def check(url: SecretStr = URL, **kwargs: str) -> None:
+def check(url: SecretStr = URL, *, demo_host: str | None = None) -> None:
     target.verify_staging(
         url,
         endpoint_id="ep-synthetic",
         database="shortcoat_staging",
         expected_revision="0005_admission_pause",
-        **kwargs,
+        demo_host=demo_host,
     )
 
 
@@ -135,3 +135,29 @@ def test_services_bind_same_configured_database(monkeypatch: pytest.MonkeyPatch)
     # Construction must not log in, reserve, toggle admission or connect.
     engine.connect.assert_not_called()
     engine.begin.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["disable", "prefer", "require", "verify-full"])
+def test_neon_engine_always_validates_certificate(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    from matchwise_web.db.connection import create_metadata_engine
+
+    factory = MagicMock()
+    monkeypatch.setattr("matchwise_web.db.connection.create_engine", factory)
+    create_metadata_engine(SecretStr(URL.get_secret_value().replace("verify-full", mode)))
+    assert factory.call_args.kwargs["connect_args"] == {
+        "connect_timeout": 5,
+        "sslmode": "verify-full",
+        "sslrootcert": "system",
+    }
+    assert factory.call_args.kwargs["hide_parameters"] is True
+
+
+def test_neon_engine_preserves_explicit_trusted_ca(monkeypatch: pytest.MonkeyPatch) -> None:
+    from matchwise_web.db.connection import create_metadata_engine
+
+    factory = MagicMock()
+    monkeypatch.setattr("matchwise_web.db.connection.create_engine", factory)
+    create_metadata_engine(SecretStr(URL.get_secret_value() + "&sslrootcert=/synthetic/ca.pem"))
+    assert factory.call_args.kwargs["connect_args"]["sslrootcert"] == "/synthetic/ca.pem"

@@ -1,5 +1,15 @@
 # Isolated Neon staging PostgreSQL (#48)
 
+## Confirmed target
+
+The owner confirmed on 2026-11-12 that the **entire** `shortcoat_staging`
+project (`shy-tooth-42922431`) is dedicated to staging. Its default branch
+`br-weathered-snow-bdei05kd` is named `production`; that is not ShortCoat's future
+production environment. The endpoint is `ep-patient-credit-bdp0lv8h`, database
+`neondb`, region `aws-us-east-2`. Neon control-plane metadata corroborates these
+identifiers. Retain this existing resource; do not create another project merely
+to match the proposed names below.
+
 Use the existing SQLAlchemy engine, Psycopg driver and Alembic history. No new
 ORM, migration framework, automatic startup DDL or database provisioning is
 introduced. This procedure does not authorize a migration or publication.
@@ -24,6 +34,11 @@ configuration. On a libpq version supporting it, `sslrootcert=system` uses the
 runtime's system trust store; otherwise configure the appropriate CA bundle.
 Do not disable verification to fix a certificate error. `sslmode=require`
 encrypts traffic but alone is not sufficient evidence of certificate validation.
+The application engine now enforces `verify-full` for Neon hosts even if the URL
+requests weaker TLS, preserves an explicit CA bundle, and otherwise uses system
+trust. This is a connection-level safeguard, not an edit to saved secrets.
+The strict readiness CLI still rejects an inadequately configured URL so that
+operator configuration and application enforcement are both checked.
 Do not put the connection string in shell arguments, screenshots or chat.
 
 Record the non-secret Neon project/branch identifiers and **endpoint ID**
@@ -68,6 +83,44 @@ Alembic head from the repository and calls the existing read-only
 No migrations, account creation or admission changes occur. An uninitialized
 database fails schema verification; that is expected before authorized migration.
 The CA, role privileges and Neon project/branch identity still require readback.
+
+For full table, column type/nullability/default, index (including predicates),
+primary/foreign/unique key and CHECK-definition comparison, generate a reference
+from the **same checkout's migrations on a disposable native PostgreSQL server**.
+The existing test fixture never uses the staging URL for its local server.
+From the repository root, with test dependencies and PostgreSQL binaries installed:
+
+```sh
+PYTHONPATH=web/tests uv run --all-packages --locked python - <<'PY'
+import json
+from contextlib import contextmanager
+from pathlib import Path
+from postgres_fixtures import postgres_server
+from matchwise_web.db import migrate
+from scripts.release.database_schema import schema_signature
+
+with contextmanager(postgres_server.__wrapped__)() as server:
+    with server.database() as engine:
+        with engine.begin() as connection:
+            migrate(connection)  # ONLY the test-owned disposable database
+        with engine.connect() as connection, connection.begin():
+            connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            reference = schema_signature(connection)
+Path("/tmp/shortcoat-schema-reference.json").write_text(json.dumps(reference))
+PY
+
+uv run --all-packages --locked python -m scripts.release.staging_database \
+  --endpoint-id ep-patient-credit-bdp0lv8h --database neondb \
+  --schema-reference /tmp/shortcoat-schema-reference.json
+```
+
+The strict comparison does not normalize away changed expressions or index
+predicates. PostgreSQL-version reflection differences may therefore fail closed
+and require investigation, not accepting drift automatically. This verifies
+table/index/constraint definitions, not stored function bodies, grants or triggers.
+Without the reference, the command reports `constraint_definitions_verified: false`
+and retains the original revision/column-name check only. A reference generated
+from staging itself is not independent evidence; never use it to approve staging.
 
 Expected head on the current source baseline: **`0005_admission_pause`**.
 Do not hardcode that as the future head; `scripts.release.build.schema_head`

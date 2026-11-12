@@ -5,6 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from pydantic import SecretStr
 from sqlalchemy import text
@@ -21,6 +22,7 @@ def verify_staging(
     database: str,
     expected_revision: str,
     demo_host: str | None = None,
+    reference: dict[str, Any] | None = None,
 ) -> None:
     """Expected identity comes from the owner, never from the URL being tested.
 
@@ -60,7 +62,10 @@ def verify_staging(
                 if raw is None or not raw.pgconn.ssl_in_use:
                     raise ReleaseError("encrypted_connection_required")
         with engine.connect() as connection:
-            check_database(connection, expected_revision)
+            if reference is None:
+                check_database(connection, expected_revision)
+            else:
+                check_database(connection, expected_revision, reference)
     finally:
         engine.dispose()
 
@@ -69,6 +74,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint-id", required=True)
     parser.add_argument("--database", required=True)
+    parser.add_argument("--schema-reference", type=Path)
     args = parser.parse_args()
     try:
         revision = schema_head(Path(__file__).resolve().parents[2])
@@ -81,6 +87,9 @@ def main() -> int:
             database=args.database,
             expected_revision=revision,
             demo_host=os.environ.get("PGHOST"),
+            reference=(
+                json.loads(args.schema_reference.read_text()) if args.schema_reference else None
+            ),
         )
     except ReleaseError as error:
         print(json.dumps({"ready": False, "code": str(error)}))
@@ -89,7 +98,16 @@ def main() -> int:
         # Raw SQLAlchemy/Psycopg exceptions can contain connection details.
         print(json.dumps({"ready": False, "code": "staging_database_check_failed"}))
         return 1
-    print(json.dumps({"ready": True, "schema_revision": revision, "migrations_executed": False}))
+    print(
+        json.dumps(
+            {
+                "ready": True,
+                "schema_revision": revision,
+                "migrations_executed": False,
+                "constraint_definitions_verified": args.schema_reference is not None,
+            }
+        )
+    )
     return 0
 
 
