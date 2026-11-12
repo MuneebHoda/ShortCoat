@@ -33,6 +33,9 @@ def _error(failure: str) -> JSONResponse:
         "empty_file": 400,
         "busy": 503,
         "unavailable": 503,
+        "planner_disabled": 503,
+        "planner_timeout": 503,
+        "planner_failed": 503,
     }.get(failure, 422)
     return JSONResponse(
         {"code": failure, "message": "The document request could not be completed."},

@@ -430,7 +430,7 @@ def test_missing_planner_and_planner_failure_never_return_fake_or_raw_profile(
         headers={"Origin": _ORIGIN},
         json={"personalStatementText": SYNTHETIC_TEXT + _CANARY},
     )
-    assert response.status_code == 503 and response.json()["code"] == "unavailable"
+    assert response.status_code == 503 and response.json()["code"] == "planner_disabled"
     assert not h.service.store._entries and not h.service.store._active
     assert _CANARY not in response.text
     assert h.upload("neither")["cvProfile"] is None
@@ -441,7 +441,7 @@ def test_missing_planner_and_planner_failure_never_return_fake_or_raw_profile(
         headers={"Origin": _ORIGIN},
         json={"personalStatementText": SYNTHETIC_TEXT + _CANARY},
     )
-    assert response.status_code == 503 and response.json()["code"] == "unavailable"
+    assert response.status_code == 503 and response.json()["code"] == "planner_failed"
     assert not h.service.store._entries and not h.service.store._active
     assert _CANARY not in response.text and _CANARY not in caplog.text
 

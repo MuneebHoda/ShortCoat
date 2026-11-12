@@ -99,7 +99,9 @@ def test_failed_planner_clears_setup_and_private_traceback_references(
         service = CvService(FailingPlanner())
         with pytest.raises(CvError) as caught:
             await service.parse(request())
-        assert caught.value.code == ("unavailable" if failure == "provider" else "invalid_profile")
+        assert caught.value.code == (
+            "planner_failed" if failure == "provider" else "invalid_profile"
+        )
         assert caught.value.__cause__ is None and caught.value.__context__ is None
         assert RAW_CANARY not in str(caught.value)
         cleared_parse_frames(caught.value)

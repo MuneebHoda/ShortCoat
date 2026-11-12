@@ -79,6 +79,12 @@ export type ReviewResponse = Readonly<{
 }>;
 
 const messages = {
+  planner_disabled:
+    "Document planning is not enabled. Continue without documents or contact the pilot team.",
+  planner_timeout:
+    "Document planning took too long. Try again or continue without documents.",
+  planner_failed:
+    "The planning service could not complete this request. Try again or continue without documents.",
   invalid_request: "Check your setup and selected documents, then try again.",
   unsupported_format: "Choose a PDF or DOCX file.",
   file_too_large: "Each file must be 5 MiB or smaller.",

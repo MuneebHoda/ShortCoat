@@ -1,5 +1,21 @@
 # Memory-only applicant documents
 
+## Safe planning failure classifications
+
+The normal HTTP/client path distinguishes `planner_disabled` (planning is not
+enabled), `planner_timeout` (the existing deadline expired), `planner_failed`
+(provider/configuration failure), and `invalid_profile` (structured output or
+grounding validation failed). The first three return 503; invalid profiles return
+422. Extraction errors retain their existing codes. Client schema rejection
+remains `invalid_response`. Messages are fixed locally; raw provider messages,
+document text and model output never enter diagnostics. No automatic retry,
+model substitution, deadline increase or successful empty-profile fallback is
+introduced. Unknown non-planner failures still return `unavailable`.
+
+The isolated parser can succeed while live planning fails. Successful offline
+PDF/DOCX extraction is not proof of live provider readiness; obtain separate
+bounded authorization before a synthetic provider request.
+
 Issue #11 provides the ingestion and ownership boundary. The default-off
 [setup planner gateway](SETUP_PLANNER.md) implements #29 behind its existing
 `Planner` protocol, including source validation, identifier-aware redaction and

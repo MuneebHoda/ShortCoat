@@ -8,6 +8,7 @@ from typing import Protocol
 from uuid import UUID
 
 from fastapi import Request
+from matchwise_core.llm import GatewayError
 from matchwise_core.schemas.cv import (
     CvSchemaError,
     LiveProjection,
@@ -154,9 +155,23 @@ class CvService:
                 output = PlannerOutput(cv_profile=None)
             else:
                 if self.planner is None:
-                    fail_cv("unavailable")
-                async with asyncio.timeout(10):
-                    output = PlannerOutput.parse(await self.planner.plan(source))
+                    fail_cv("planner_disabled")
+                try:
+                    async with asyncio.timeout(10):
+                        output = PlannerOutput.parse(await self.planner.plan(source))
+                except GatewayError as error:
+                    fail_cv(
+                        {
+                            "timeout": "planner_timeout",
+                            "invalid_output": "invalid_profile",
+                        }.get(error.code, "planner_failed")
+                    )
+                except TimeoutError:
+                    fail_cv("planner_timeout")
+                except CvSchemaError:
+                    fail_cv("invalid_profile")
+                except Exception:
+                    fail_cv("planner_failed")
                 if output.cv_profile is None:
                     fail_cv("invalid_profile")
             facts = ProfileFacts.build(output.cv_profile, reservation.id)
