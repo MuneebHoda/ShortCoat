@@ -9,10 +9,18 @@ from sqlalchemy import Connection, inspect, text
 from .common import ReleaseError
 from .manifest import compatible, verify
 
+# Fixed codes only; docs/RELEASE_RUNBOOK.md section 1 maps each to what clears it.
+# Owner decisions D1 (hosting, B2) and D4 (Alembic schema authority, B4) are recorded
+# in docs/DECISIONS.md, so those two codes are cleared. A code is removed only by a
+# reviewed change once its decision is recorded and no required code is missing.
 STAGING_BLOCKERS = (
+    # B1: until the production agent runtime (#106) merges.
     "production_worker_enablement_not_approved",
+    # B3: D3 is recorded, but the admission pause and in-progress count must merge.
+    "rollout_order_not_approved",
+    # B5: private access readback.
     "private_staging_permissions_unverified",
-    "managed_schema_and_alembic_ownership_unresolved",
+    # B6: privacy, provider readback and end-to-end journey evidence.
     "privacy_and_end_to_end_release_gates_incomplete",
 )
 

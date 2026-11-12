@@ -63,6 +63,15 @@ secret inventories. Promote an exact reviewed SHA, never arbitrary editor state.
 Issue #91 documents governance and staging preparation only; Issue #48 owns
 release packaging, deployment automation and rollback implementation.
 
+Hosting is decided (D1 in [decisions](docs/DECISIONS.md#release-and-pilot-operations)):
+a Replit Reserved VM runs only the web API and built client, as **one** uvicorn
+process (`--workers 1`), with health at `/api/health`. The interview agent runs on
+LiveKit Cloud, never on the VM. Never run migrations from the build or run
+command: Alembic is the only schema authority and migrations run by hand while
+drained (D4); keep Replit managed schema publishing off. The reference
+configuration is `packaging/replit-staging.toml.example`. Starting a local agent
+worker in a Replit workspace is a development tool only and can contact vendors.
+
 Markdown and editable CI do not enforce permissions. Main-branch protection,
 private staging entitlement and deployment-trigger access must be verified
 independently. If a control is unavailable, report the manual gate or blocker;

@@ -1,15 +1,89 @@
-"""Start a verified localhost-only mock web process; live staging stays blocked."""
+"""Start one verified web process. The live profile stays blocked until preflight clears.
+
+Decision D1 (docs/DECISIONS.md): the web API and built client run as one process on
+one Replit Reserved VM; the agent runs on LiveKit Cloud. No profile here starts an
+agent worker or runs a database migration (decision D4: Alembic by hand, drained).
+"""
 
 import argparse
+import os
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path
 
 from .common import ReleaseError, command
 from .manifest import verify
 from .preflight import STAGING_BLOCKERS
 from .supervisor import Child, process_environment, supervise
+
+# The live web profile must run with the production safety settings.
+_LIVE_REQUIRED = {
+    "APP_ENV": "production",
+    "MOCK_MODE": "false",
+    "DEV_AUDIO_ENABLED": "false",
+    "AVATAR_MODE": "none",
+}
+
+
+def web_child(root: Path, *, host: str, port: int, environment: dict[str, str]) -> Child:
+    """Exactly one uvicorn process with one worker; tickets live in this process."""
+    if not 1024 <= port <= 65535:
+        raise ReleaseError("invalid_port")
+    # Loopback for the offline mock; all interfaces only for the single VM web process.
+    if host not in {"127.0.0.1", "0.0.0.0"}:
+        raise ReleaseError("invalid_host")
+    return Child(
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "uvicorn",
+            "matchwise_web.main:app",
+            "--host",
+            host,
+            "--port",
+            str(port),
+            "--workers",
+            "1",
+            "--no-access-log",
+            "--no-proxy-headers",
+        ],
+        root,
+        environment,
+    )
+
+
+def live_web_environment(source: Mapping[str, str]) -> dict[str, str]:
+    """Allowlisted web settings from the operator's secret store; never worker keys."""
+    for name, expected in _LIVE_REQUIRED.items():
+        if source.get(name, "").strip().lower() != expected:
+            raise ReleaseError("unsafe_live_settings")
+    return process_environment("web", dict(source))
+
+
+def _ready(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=0.5) as reply:
+            return bool(reply.status == 200)
+    except (urllib.error.URLError, TimeoutError):
+        return False
+
+
+def _verify_installed(root: Path) -> None:
+    # Match the child's sanitized import environment, not the caller's PYTHONPATH.
+    command(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            "from pathlib import Path;"
+            "from scripts.release.install import verify_installed;"
+            "verify_installed(Path.cwd())",
+        ],
+        root,
+    )
 
 
 def main() -> int:
@@ -23,61 +97,27 @@ def main() -> int:
         root = args.release.resolve()
         verify(root, args.expected_sha)
         if args.profile == "staging":
-            print("release: staging_blocked " + ",".join(STAGING_BLOCKERS))
-            return 2
-        if not 1024 <= args.port <= 65535:
-            raise ReleaseError("invalid_port")
-        # Match the child's sanitized import environment, not the caller's PYTHONPATH.
-        command(
-            [
-                sys.executable,
-                "-B",
-                "-c",
-                "from pathlib import Path;"
-                "from scripts.release.install import verify_installed;"
-                "verify_installed(Path.cwd())",
-            ],
-            root,
-        )
-        origin = f"http://127.0.0.1:{args.port}"
-        env = process_environment(
-            "web",
-            {
-                "APP_ENV": "development",
-                "MOCK_MODE": "true",
-                "DEV_AUDIO_ENABLED": "false",
-                "AVATAR_MODE": "none",
-                "PUBLIC_ORIGIN": origin,
-            },
-        )
-        child = Child(
-            [
-                sys.executable,
-                "-B",
-                "-m",
-                "uvicorn",
-                "matchwise_web.main:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(args.port),
-                "--workers",
-                "1",
-                "--no-access-log",
-                "--no-proxy-headers",
-            ],
-            root,
-            env,
-        )
-
-        def ready() -> bool:
-            try:
-                with urllib.request.urlopen(origin + "/api/health", timeout=0.5) as response:
-                    return bool(response.status == 200)
-            except (urllib.error.URLError, TimeoutError):
-                return False
-
-        supervise([child], ready)
+            # Fixed blocker codes; cleared only by reviewed changes (runbook section 1).
+            if STAGING_BLOCKERS:
+                print("release: staging_blocked " + ",".join(STAGING_BLOCKERS))
+                return 2
+            environment = live_web_environment(os.environ)
+            _verify_installed(root)
+            child = web_child(root, host="0.0.0.0", port=args.port, environment=environment)
+        else:
+            _verify_installed(root)
+            environment = process_environment(
+                "web",
+                {
+                    "APP_ENV": "development",
+                    "MOCK_MODE": "true",
+                    "DEV_AUDIO_ENABLED": "false",
+                    "AVATAR_MODE": "none",
+                    "PUBLIC_ORIGIN": f"http://127.0.0.1:{args.port}",
+                },
+            )
+            child = web_child(root, host="127.0.0.1", port=args.port, environment=environment)
+        supervise([child], lambda: _ready(args.port))
     except (ReleaseError, OSError, ValueError):
         print("release: startup_failed")
         return 1
