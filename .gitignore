@@ -27,3 +27,9 @@ tmp/
 # Original extracted handover retained locally; authoritative copies are above.
 /matchwise/
 /generated-artifacts/
+
+# LiveKit deploy files hold real project/agent IDs and secrets; keep them
+# outside the checkout (docs/LIVEKIT_DEPLOY.md). Examples use the .example suffix.
+livekit.toml
+livekit.*.toml
+agent-secrets*.env

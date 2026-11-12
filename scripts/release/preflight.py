@@ -6,8 +6,9 @@ from pathlib import Path
 
 from sqlalchemy import Connection, inspect, text
 
+from .agent_image import AgentBuild, load_build
 from .common import ReleaseError
-from .manifest import compatible, verify
+from .manifest import Manifest, compatible, verify
 
 STAGING_BLOCKERS = (
     "production_worker_enablement_not_approved",
@@ -15,6 +16,17 @@ STAGING_BLOCKERS = (
     "managed_schema_and_alembic_ownership_unresolved",
     "privacy_and_end_to_end_release_gates_incomplete",
 )
+
+
+def check_agent_build(release: Manifest, build: AgentBuild) -> None:
+    """The staged LiveKit agent context must match the reviewed web release."""
+    if build.git_sha != release.git_sha:
+        raise ReleaseError("agent_build_sha_mismatch")
+    if (
+        build.instruction_version != release.instruction_version
+        or build.instruction_scope != release.instruction_scope
+    ):
+        raise ReleaseError("agent_build_instruction_mismatch")
 
 
 def check_database(connection: Connection, revision: str) -> None:
@@ -46,6 +58,7 @@ def main() -> int:
     parser.add_argument("--expected-sha", required=True)
     parser.add_argument("--peer", type=Path)
     parser.add_argument("--peer-sha")
+    parser.add_argument("--agent-build", type=Path)
     parser.add_argument("--staging", action="store_true")
     args = parser.parse_args()
     try:
@@ -53,7 +66,14 @@ def main() -> int:
         if args.peer is not None:
             if args.peer_sha is None:
                 raise ReleaseError("peer_sha_required")
+            # Runbook 5.2: web and agent come from the same reviewed SHA. compatible()
+            # compares contracts only, so the SHA equality is enforced here.
+            if args.peer_sha != args.expected_sha:
+                raise ReleaseError("peer_sha_mismatch")
             compatible(current, verify(args.peer, args.peer_sha))
+        if args.agent_build is not None:
+            # Option A: the agent artifact is a LiveKit build staged from the same SHA.
+            check_agent_build(current, load_build(args.agent_build))
         if args.staging:
             print(json.dumps({"ready": False, "blockers": STAGING_BLOCKERS}))
             return 2
