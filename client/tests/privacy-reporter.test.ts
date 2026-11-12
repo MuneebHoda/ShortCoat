@@ -32,6 +32,7 @@ it("requires all critical browser suites in CI and names the missing ones", asyn
   });
   const printed = JSON.stringify(log.mock.calls);
   expect(printed).toContain("privacy.spec.ts");
+  expect(printed).toContain("e2e-journey.spec.ts");
   expect(printed).not.toContain("report.spec.ts");
   expect(printed).toContain("camera.spec.ts");
 });

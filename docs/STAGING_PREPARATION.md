@@ -138,9 +138,15 @@ The supervisor propagates TERM/INT, stops siblings on any child exit, enforces
 readiness and shutdown deadlines, kills remaining process groups and never
 restarts indefinitely. Child content logs are not forwarded.
 
-The proposed live topology is one Reserved VM, one web process and one bound
-worker. `packaging/replit-staging.toml.example` is a reference, not applied
-workspace configuration. Its staging command intentionally fails closed.
+The live topology is decided (D1 in [decisions](DECISIONS.md#release-and-pilot-operations)):
+one Reserved VM runs **one web process only**; the agent is a LiveKit Cloud hosted
+agent. The bundled web-plus-worker arrangement from #93 is a local development
+and testing tool only, and `process_environment("worker", ...)` refuses any
+`APP_ENV` other than `development`. `packaging/replit-staging.toml.example` is the
+web-only reference configuration, not applied workspace configuration. Its run
+command uses the live web profile (`--profile staging`: one `uvicorn --workers 1`,
+no migration, no agent), which exits 2 while
+[the release runbook](RELEASE_RUNBOOK.md) section 1 has open blocker codes.
 Do not activate it or substitute the mock profile for live staging.
 Web and worker environment allowlists are separate; only explicitly supplied
 values reach either process. The future owner-approved release must reconcile
@@ -158,7 +164,10 @@ install method. No worker, browser media, real account or vendor call is involve
 ```sh
 python -B -m scripts.release.preflight \
   --release CURRENT --expected-sha CURRENT_SHA \
-  --peer WORKER_RELEASE --peer-sha WORKER_SHA
+  --peer WORKER_RELEASE --peer-sha CURRENT_SHA
+# The peer must be built from the same reviewed SHA; a different --peer-sha now
+# fails (peer_sha_mismatch). Under decision D1 the agent is a LiveKit build: check
+# its staged identity with --agent-build (docs/LIVEKIT_DEPLOY.md, step 4).
 python -B -m scripts.release.preflight \
   --release CURRENT --expected-sha CURRENT_SHA --staging
 # Expected exit 2 and fixed blockers; never reinterpret this as ready.

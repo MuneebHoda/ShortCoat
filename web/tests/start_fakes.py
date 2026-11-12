@@ -49,6 +49,7 @@ class FakeAllowance:
         self.ends: dict[UUID, str] = {}
         self.aborts: list[UUID] = []
         self.observations: list[UUID] = []
+        self.unavailable: list[tuple[UUID, str]] = []
         self.previous: tuple[str, ...] = ()
         self.fail = ""
 
@@ -96,6 +97,9 @@ class FakeAllowance:
 
     async def client_end(self, interview_id: UUID) -> None:
         self.observations.append(interview_id)
+
+    async def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        self.unavailable.append((interview_id, job_id))
 
 
 class FakeDispatch:

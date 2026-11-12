@@ -14,6 +14,7 @@ const mediaFixtureWithoutHmr: Plugin = {
           "/tests/browser/interview.html",
           "/tests/browser/report.html",
           "/tests/browser/camera.html",
+          "/tests/browser/e2e.html",
         ].includes(context.path)
       )
         return html;

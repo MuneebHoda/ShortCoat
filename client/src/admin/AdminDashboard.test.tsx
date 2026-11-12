@@ -24,6 +24,22 @@ function client() {
       .mockResolvedValue(new Blob(["aggregate"])),
     code: vi.fn<AdminClient["code"]>().mockResolvedValue("ABCD-EFGH"),
     grant: vi.fn<AdminClient["grant"]>().mockResolvedValue(undefined),
+    admission: vi.fn<AdminClient["admission"]>().mockResolvedValue({
+      paused: false,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 1,
+      started: 2,
+      capacity: 3,
+    }),
+    setAdmission: vi
+      .fn<AdminClient["setAdmission"]>()
+      .mockImplementation(async (paused) => ({
+        paused,
+        changedAt: "2026-11-12T11:00:00Z",
+        pending: 1,
+        started: 2,
+        capacity: 3,
+      })),
   };
 }
 function mount(api: AdminClient, preview = false) {
@@ -219,5 +235,64 @@ describe("pilot dashboard", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(anchor?.isConnected).toBe(false);
     expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:synthetic-aggregate");
+  });
+
+  it("shows the release pause and counts and requires confirmation to change it", async () => {
+    const api = client();
+    mount(api);
+    expect(
+      await screen.findByText(/1 preparing, 2 started \(capacity 3\)/),
+    ).toBeTruthy();
+    expect(screen.getByText("open")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pause new interviews" }),
+    );
+    expect(api.setAdmission).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.setAdmission).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pause new interviews" }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirm: pause new interviews" }),
+      );
+    });
+    expect(api.setAdmission).toHaveBeenCalledExactlyOnceWith(true);
+    expect(await screen.findByText("paused")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Reopen new interviews" }),
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh counts" }));
+    });
+    expect(api.admission).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports an admission failure through the fixed admin error", async () => {
+    const api = client();
+    api.setAdmission.mockRejectedValue(new AdminError(403));
+    mount(api);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pause new interviews" }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirm: pause new interviews" }),
+      );
+    });
+    expect(
+      await screen.findByText("Administrator access is required."),
+    ).toBeTruthy();
+  });
+
+  it("never shows admission controls on the synthetic preview", async () => {
+    const api = client();
+    mount(api, true);
+    await screen.findByText(/Synthetic development data/);
+    expect(api.admission).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Pause new interviews" }),
+    ).toBeNull();
   });
 });

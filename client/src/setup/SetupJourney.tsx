@@ -878,6 +878,12 @@ function setupMessage(code: string): string {
     invalid_request: "Check your setup and documents, then try again.",
     invalid_profile:
       "We couldn’t prepare a valid profile. Try again or continue without documents.",
+    planner_disabled:
+      "Document planning is not enabled. Continue without documents or contact the pilot team.",
+    planner_timeout:
+      "Document planning took too long. Try again or continue without documents.",
+    planner_failed:
+      "The planning service could not complete this request. Try again or continue without documents.",
     unavailable:
       "Profile preparation is unavailable. Try again or continue without documents.",
     timeout: "Profile preparation took too long. Please try again.",

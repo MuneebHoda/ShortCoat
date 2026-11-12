@@ -439,3 +439,28 @@ login_tokens = sa.Table(
 )
 sa.Index("ix_login_tokens_email_hash", login_tokens.c.email_hash)
 sa.Index("ix_login_tokens_expires_at", login_tokens.c.expires_at)
+
+# Release admission control (#109, decision D3). Metadata only: no identities.
+admission_state = sa.Table(
+    "admission_state",
+    metadata,
+    sa.Column("id", sa.SmallInteger, primary_key=True),
+    sa.Column("paused", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column(
+        "changed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    ),
+    sa.CheckConstraint("id = 1", name="single_row"),
+)
+
+admission_changes = sa.Table(
+    "admission_changes",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column(
+        "changed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    ),
+    sa.Column("previous", sa.Boolean, nullable=False),
+    sa.Column("paused", sa.Boolean, nullable=False),
+    sa.CheckConstraint("paused <> previous", name="is_change"),
+)
+sa.Index("ix_admission_changes_changed_at", admission_changes.c.changed_at)

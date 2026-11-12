@@ -199,7 +199,7 @@ def test_original_worker_production_and_loopback_guards_remain() -> None:
 
 
 def test_schema_head_uses_reviewed_annotated_revisions() -> None:
-    assert schema_head(Path(__file__).parents[1]) == "0004_partial_usage"
+    assert schema_head(Path(__file__).parents[1]) == "0005_admission_pause"
 
 
 def test_rollback_rehearsal_restores_previous_compatible_candidate(
@@ -225,6 +225,147 @@ def test_staging_entrypoints_refuse_before_starting_children(
     assert preflight.main() == 2
     monkeypatch.setattr("sys.argv", args + ["--profile", "staging"])
     assert run.main() == 2
+
+
+def test_staging_blockers_name_every_unresolved_release_decision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    args = ["command", "--release", str(root), "--expected-sha", "a" * 40]
+    monkeypatch.setattr("sys.argv", args + ["--staging"])
+    assert preflight.main() == 2
+    reported = json.loads(capsys.readouterr().out)
+    assert reported["ready"] is False
+    # Runbook section 1: B1 (no production agent runtime), B3 (the D3 order needs the
+    # admission pause), B5 (private access) and B6 (privacy/E2E) keep staging closed.
+    assert set(reported["blockers"]) == {
+        "production_worker_enablement_not_approved",
+        "rollout_order_not_approved",
+        "private_staging_permissions_unverified",
+        "privacy_and_end_to_end_release_gates_incomplete",
+    }
+    monkeypatch.setattr("sys.argv", args + ["--profile", "staging"])
+    assert run.main() == 2
+    printed = capsys.readouterr().out
+    assert "production_worker_enablement_not_approved" in printed
+    assert "rollout_order_not_approved" in printed
+
+
+def test_recorded_owner_decisions_clear_only_their_own_blockers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # D1 (hosting) and D4 (Alembic) are recorded decisions with no missing code.
+    assert "hosting_target_unresolved" not in preflight.STAGING_BLOCKERS
+    assert "managed_schema_and_alembic_ownership_unresolved" not in preflight.STAGING_BLOCKERS
+    # Negative control: clearing them does not open staging while others remain.
+    assert preflight.STAGING_BLOCKERS
+    root = tmp_path / "release"
+    release(root)
+    monkeypatch.setattr(
+        "sys.argv", ["command", "--release", str(root), "--expected-sha", "a" * 40, "--staging"]
+    )
+    assert preflight.main() == 2
+    assert json.loads(capsys.readouterr().out)["ready"] is False
+
+
+def test_live_web_profile_is_one_uvicorn_worker_without_migrations_or_agent(
+    tmp_path: Path,
+) -> None:
+    source = {
+        "APP_ENV": "production",
+        "MOCK_MODE": "false",
+        "DEV_AUDIO_ENABLED": "false",
+        "AVATAR_MODE": "none",
+        "PUBLIC_ORIGIN": "https://synthetic.invalid",
+        "SESSION_SECRET": "synthetic-web",
+        "SONIOX_API_KEY": "synthetic-worker",
+        "WEB_API_BASE_URL": "https://synthetic.invalid",
+    }
+    environment = run.live_web_environment(source)
+    # Agent-only secrets never reach the web process.
+    assert "SONIOX_API_KEY" not in environment and "WEB_API_BASE_URL" not in environment
+    child = run.web_child(tmp_path, host="0.0.0.0", port=5000, environment=environment)
+    argv = child.argv
+    assert argv[argv.index("-m") + 1] == "uvicorn"
+    assert argv[argv.index("--workers") + 1] == "1"
+    assert argv[argv.index("--port") + 1] == "5000"
+    joined = " ".join(argv)
+    assert "alembic" not in joined and "upgrade" not in joined
+    assert "matchwise_agent" not in joined
+    assert sum(part == "matchwise_web.main:app" for part in argv) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("APP_ENV", "development"),
+        ("MOCK_MODE", "true"),
+        ("DEV_AUDIO_ENABLED", "true"),
+        ("AVATAR_MODE", "boston_health_ai"),
+    ],
+)
+def test_live_web_profile_refuses_unsafe_settings(name: str, value: str) -> None:
+    source = {
+        "APP_ENV": "production",
+        "MOCK_MODE": "false",
+        "DEV_AUDIO_ENABLED": "false",
+        "AVATAR_MODE": "none",
+    }
+    run.live_web_environment(source)
+    with pytest.raises(ReleaseError, match="unsafe_live_settings"):
+        run.live_web_environment(source | {name: value})
+    missing = dict(source)
+    del missing[name]
+    with pytest.raises(ReleaseError, match="unsafe_live_settings"):
+        run.live_web_environment(missing)
+
+
+@pytest.mark.parametrize(("host", "port"), [("192.0.2.1", 5000), ("0.0.0.0", 80)])
+def test_web_child_rejects_unapproved_bind(tmp_path: Path, host: str, port: int) -> None:
+    with pytest.raises(ReleaseError):
+        run.web_child(tmp_path, host=host, port=port, environment={})
+
+
+def test_replit_reference_configuration_is_web_only_without_migrations() -> None:
+    import tomllib
+
+    path = Path(__file__).parents[1] / "packaging" / "replit-staging.toml.example"
+    deployment = tomllib.loads(path.read_text())
+    run_argv = deployment["deployment"]["run"]
+    build_argv = deployment["deployment"]["build"]
+    assert run_argv[run_argv.index("--profile") + 1] == "staging"
+    assert run_argv[run_argv.index("-m") + 1] == "scripts.release.run"
+    commands = " ".join(build_argv + run_argv)
+    # D4: no schema mutation at build or start. D1: no agent worker on the VM.
+    for forbidden in ("alembic", "upgrade head", "matchwise_agent", "--workers"):
+        assert forbidden not in commands
+    assert [port["localPort"] for port in deployment["ports"]] == [5000]
+
+
+def test_bundled_worker_environment_is_development_only() -> None:
+    assert "SONIOX_API_KEY" in process_environment(
+        "worker", {"APP_ENV": "development", "SONIOX_API_KEY": "synthetic-worker"}
+    )
+    for value in ("production", "Production ", "staging"):
+        with pytest.raises(ReleaseError, match="bundled_worker_development_only"):
+            process_environment("worker", {"APP_ENV": value})
+    # The web role is unaffected by the worker restriction.
+    assert process_environment("web", {"APP_ENV": "production"})["APP_ENV"] == "production"
+
+
+def test_staging_blockers_are_checked_after_integrity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    (root / "synthetic.txt").write_text("Tampered synthetic payload.")
+    monkeypatch.setattr(
+        "sys.argv", ["command", "--release", str(root), "--expected-sha", "a" * 40, "--staging"]
+    )
+    # Integrity failure wins: a tampered artifact never reaches the blocker report.
+    assert preflight.main() == 1
+    assert capsys.readouterr().out.strip() == "release: preflight_failed"
 
 
 def test_toolchain_mismatch_stops_before_build(

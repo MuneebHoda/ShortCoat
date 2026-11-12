@@ -160,6 +160,46 @@ export function parseDashboard(value: unknown): Dashboard {
   };
 }
 
+export type Admission = {
+  paused: boolean;
+  changedAt: string;
+  pending: number;
+  started: number;
+  capacity: number;
+};
+function count(value: unknown, max = 1_000_000): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value > max
+  )
+    invalid();
+  return value;
+}
+// Release admission (#109): the pause and status counts only, no identities.
+export function parseAdmission(value: unknown): Admission {
+  const v = object(value, [
+    "paused",
+    "changedAt",
+    "pending",
+    "started",
+    "capacity",
+  ]);
+  const changedAt = text(v.changedAt, 40);
+  if (typeof v.paused !== "boolean" || !Number.isFinite(Date.parse(changedAt)))
+    invalid();
+  const capacity = count(v.capacity, 5);
+  if (capacity < 1) invalid();
+  return {
+    paused: v.paused,
+    changedAt,
+    pending: count(v.pending),
+    started: count(v.started),
+    capacity,
+  };
+}
+
 export function query(filters: Filters): string {
   const params = new URLSearchParams({
     start: filters.start,
@@ -195,6 +235,8 @@ export interface AdminClient {
   export(filters: Filters, signal?: AbortSignal): Promise<Blob>;
   code(email: string): Promise<string>;
   grant(email: string, requestId: string): Promise<void>;
+  admission(signal?: AbortSignal): Promise<Admission>;
+  setAdmission(paused: boolean): Promise<Admission>;
 }
 export function createAdminClient(): AdminClient {
   async function request(
@@ -271,6 +313,19 @@ export function createAdminClient(): AdminClient {
         ["granted"],
       );
       if (result.granted !== true) invalid();
+    },
+    async admission(signal) {
+      return parseAdmission(await request("admission", { signal }));
+    },
+    async setAdmission(paused) {
+      const result = parseAdmission(
+        await request("admission", {
+          method: "POST",
+          body: JSON.stringify({ paused }),
+        }),
+      );
+      if (result.paused !== paused) invalid();
+      return result;
     },
   };
 }

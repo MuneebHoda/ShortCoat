@@ -1,12 +1,25 @@
 """Agent settings validated without constructing or contacting vendor clients."""
 
+import re
 from typing import Literal, Self
 
 from matchwise_core.config import ConfigurationError, OptionalSecret, RuntimeSettings
 from pydantic import Field, model_validator
 
+# LiveKit deployment names: start and end alphanumeric; alphanumerics, "-", "_" and
+# "." only; at most 63 characters (docs.livekit.io/deploy/agents/deployments, read
+# 2026-11-12). LiveKit Cloud sets LIVEKIT_AGENT_DEPLOYMENT on hosted containers and
+# sets it to an empty string for the reserved `production` deployment.
+_DEPLOYMENT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,61}[A-Za-z0-9])?")
+
 
 class AgentSettings(RuntimeSettings):
+    # Selected explicitly; never inferred from APP_ENV or other defaults (#106).
+    agent_run_mode: Literal["development", "production"] = "development"
+    # Redeclared without the shared minimum length: a hosted production container
+    # receives an empty value from LiveKit Cloud. check_agent keeps development
+    # strict (non-empty, as before) and validates the production value.
+    livekit_agent_deployment: str = Field(default="shortcoat-dev", repr=False)
     web_api_base_url: OptionalSecret = Field(default=None, repr=False)
     soniox_api_key: OptionalSecret = Field(default=None, repr=False)
     soniox_stt_model: str = Field(default="stt-rt-v6", min_length=1, repr=False)
@@ -28,6 +41,22 @@ class AgentSettings(RuntimeSettings):
 
     @model_validator(mode="after")
     def check_agent(self) -> Self:
+        if self.agent_run_mode == "production":
+            # Production is only the hosted, audio-only, non-mock interview worker.
+            if self.app_env != "production":
+                raise ConfigurationError("AGENT_RUN_MODE", "unsafe_mode")
+            if self.mock_mode:
+                raise ConfigurationError("MOCK_MODE", "unsafe_mode")
+            if self.dev_audio_enabled:
+                raise ConfigurationError("DEV_AUDIO_ENABLED", "unsafe_mode")
+            if self.avatar_mode != "none":
+                raise ConfigurationError("AVATAR_MODE", "unverified_contract")
+            if self.livekit_agent_deployment and not _DEPLOYMENT.fullmatch(
+                self.livekit_agent_deployment
+            ):
+                raise ConfigurationError("LIVEKIT_AGENT_DEPLOYMENT", "invalid_value")
+        elif not self.livekit_agent_deployment:
+            raise ConfigurationError("LIVEKIT_AGENT_DEPLOYMENT", "invalid_value")
         schemes = ("https",) if self.app_env == "production" else ("http", "https")
         self.check_url("web_api_base_url", schemes)
         if self.endpointing_min_delay > self.endpointing_max_delay:

@@ -101,6 +101,18 @@ reviewer and the observed control values without copying credentials or content:
 
 * LiveKit production project identity, recording/observability, session capture,
   Egress and log-drain settings; verify production is separate from synthetic dev.
+* **LiveKit as the agent host (decision D1, 2026-11-12; flagged, not approved).**
+  The production agent is a LiveKit Cloud hosted agent. LiveKit therefore receives
+  the build context, which includes the confidential instruction packs, and runs
+  the process that holds applicant context, the CV-derived profile, the transcript
+  and the report in memory during each interview. Agent secrets are stored in
+  LiveKit's secrets management. Before real students: obtain LiveKit's applicable
+  terms for hosted agent processes, uploaded build contexts, built images and
+  runtime/build logs (retention and access), confirm the agent compute and project
+  data regions, and confirm the privacy notice describes this processing. The
+  image build and deploy procedure are in [LiveKit deploy](LIVEKIT_DEPLOY.md);
+  code-side controls (per-session `record=False`, no-op tracing, microphone-only
+  publishing, content-free logs) are unchanged and tested.
 * Soniox applicable streaming retention/data terms and account/region settings.
 * Anthropic applicable organization retention terms, including prompt-cache
   behavior and whether any claimed zero-retention agreement actually applies.

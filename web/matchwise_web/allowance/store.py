@@ -5,15 +5,15 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from matchwise_core.interview_contracts import EndRequest, ProgressRequest
 from sqlalchemy import Connection, Engine, RowMapping, func, select, text, update
 
 from ..db.inputs import InterviewMetadata
-from ..db.schema import grants, interviews, users
+from ..db.schema import admission_changes, admission_state, grants, interviews, users
 from ..interview.ports import InterviewError, InterviewRecord
-from .contracts import AllowanceReason, AllowanceStatus
+from .contracts import AdmissionStatus, AllowanceReason, AllowanceStatus
 from .errors import fail_allowance
 
 _ACTIVE = ("pending", "started")
@@ -154,8 +154,21 @@ class AllowanceStore:
             .with_for_update()
         ).scalar_one_or_none()
 
+    @staticmethod
+    def _admission(connection: Connection) -> RowMapping:
+        """The single pause row; read inside the serialized allowance transaction."""
+        row = (
+            connection.execute(select(admission_state).where(admission_state.c.id == 1))
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            fail_allowance("unavailable")
+        return row
+
     def _status(self, connection: Connection, owner: UUID, now: datetime) -> AllowanceStatus:
         free, deadline = self._free(connection, owner, now)
+        paused = bool(self._admission(connection)["paused"])
         available_grant = self._grant(connection, owner) is not None
         active = (
             connection.execute(
@@ -171,6 +184,8 @@ class AllowanceStore:
         reason: AllowanceReason | None = (
             "active_interview"
             if active
+            else "admission_paused"
+            if paused
             else "capacity_unavailable"
             if count >= self._capacity
             else "allowance_unavailable"
@@ -265,8 +280,14 @@ class AllowanceStore:
                 if existing["status"] in _ACTIVE:
                     return
                 fail_allowance("capacity_unavailable")
-            if not self._status(connection, owner, now).can_start:
-                fail_allowance("capacity_unavailable")
+            status = self._status(connection, owner, now)
+            if not status.can_start:
+                # A pause refuses new reservations only; it never touches existing ones.
+                fail_allowance(
+                    "admission_paused"
+                    if status.reason == "admission_paused"
+                    else "capacity_unavailable"
+                )
             free, _ = self._free(connection, owner, now)
             held = None if free else self._grant(connection, owner)
             connection.execute(
@@ -453,16 +474,42 @@ class AllowanceStore:
             "ended_at": max(row["started_at"] or now, now),
         }
         if refund:
-            if row["counted"] and row["funded_by"] == "grant" and row["grant_id"] is not None:
-                connection.execute(
-                    update(grants)
-                    .where(grants.c.id == row["grant_id"], grants.c.user_id == row["user_id"])
-                    .values(used_at=None)
-                )
-            values.update(counted=False, counted_at=None, funded_by="none", grant_id=None)
+            values.update(AllowanceStore._refund(connection, row))
         elif not row["counted"]:
             values["grant_id"] = None
         connection.execute(update(interviews).where(interviews.c.id == row["id"]).values(**values))
+
+    @staticmethod
+    def _refund(connection: Connection, row: RowMapping) -> dict[str, Any]:
+        """Undo counting: restore a used grant and clear the free-window anchor."""
+        if row["counted"] and row["funded_by"] == "grant" and row["grant_id"] is not None:
+            connection.execute(
+                update(grants)
+                .where(grants.c.id == row["grant_id"], grants.c.user_id == row["user_id"])
+                .values(used_at=None)
+            )
+        return {"counted": False, "counted_at": None, "funded_by": "none", "grant_id": None}
+
+    def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        """Decision D6: no report could be produced (evaluator or provider failure).
+
+        Called only for the authenticated, job-bound agent event `report_unavailable`,
+        never on a browser claim. The interview has already ended; if it was counted,
+        it is refunded once. Repeats, and events for an uncounted or still-active
+        interview, change nothing. A report that was produced but not delivered
+        (`report_undelivered`, the student left) keeps the interview counted.
+        """
+        identifier, job = _uuid(interview_id), _identifier(job_id)
+        with self._transaction() as (connection, _now):
+            row = self._row(connection, identifier)
+            self._bound(row, job)
+            if row["status"] in _ACTIVE or not row["counted"]:
+                return
+            connection.execute(
+                update(interviews)
+                .where(interviews.c.id == identifier)
+                .values(**self._refund(connection, row))
+            )
 
     def end(self, interview_id: UUID, value: EndRequest) -> None:
         identifier, request = _uuid(interview_id), self._wire(value, EndRequest)
@@ -530,9 +577,54 @@ class AllowanceStore:
             .mappings()
             .all()
         )
+        # Decision D6: the agent keeps posting progress while the student is paused or
+        # disconnected, so a missing heartbeat means the agent or web was lost (crash,
+        # deploy or restart, hard kill, web unreachable). That is system-side: refund.
         for row in stale:
-            self._finish(connection, row, now, "abandoned", "error", None, refund=False)
+            self._finish(connection, row, now, "abandoned", "error", "agent_lost", refund=True)
         return len(stale)
+
+    def _admission_status(self, connection: Connection) -> AdmissionStatus:
+        state = self._admission(connection)
+        counts: dict[str, int] = {
+            str(status): int(total)
+            for status, total in connection.execute(
+                select(interviews.c.status, func.count())
+                .where(interviews.c.status.in_(_ACTIVE))
+                .group_by(interviews.c.status)
+            ).all()
+        }
+        return AdmissionStatus(
+            paused=bool(state["paused"]),
+            changed_at=state["changed_at"].astimezone(UTC),
+            pending=int(counts.get("pending", 0)),
+            started=int(counts.get("started", 0)),
+            capacity=self._capacity,
+        )
+
+    def admission(self) -> AdmissionStatus:
+        """Pause state and in-progress counts (pending/started); no identities."""
+        with self._transaction() as (connection, _now):
+            return self._admission_status(connection)
+
+    def set_admission(self, paused: bool) -> AdmissionStatus:
+        """Admin-only caller. Serialized with reservations by the same advisory lock."""
+        if type(paused) is not bool:
+            fail_allowance("invalid_message")
+        with self._transaction() as (connection, now):
+            current = bool(self._admission(connection)["paused"])
+            if current != paused:
+                connection.execute(
+                    update(admission_state)
+                    .where(admission_state.c.id == 1)
+                    .values(paused=paused, changed_at=now)
+                )
+                connection.execute(
+                    admission_changes.insert().values(
+                        id=uuid4(), changed_at=now, previous=current, paused=paused
+                    )
+                )
+            return self._admission_status(connection)
 
     def reap(self) -> int:
         with self._transaction(sweep=False) as (connection, now):

@@ -20,7 +20,7 @@ from .runtime import (
     AudioRuntimeError,
     _bind_adaptive_failure,
     _build_audio_session,
-    require_development_audio,
+    require_runtime,
     sdk_environment,
 )
 from .usage import UsageCollector, attach_usage, error_events
@@ -38,8 +38,8 @@ async def run_bound_session(
     instructions: InstructionSets,
     client: AgentWebClient,
 ) -> None:
-    """Authenticated development integration; production activation stays separate."""
-    require_development_audio(settings)
+    """Authenticated, ticket-bound interview for the development or production worker."""
+    require_runtime(settings)
     resources = AsyncExitStack()
     runtime: InterviewRuntime | None = None
     lifecycle: BoundLifecycleClient | None = None

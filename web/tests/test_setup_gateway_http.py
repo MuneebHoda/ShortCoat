@@ -260,7 +260,7 @@ def test_http_schema_repair_is_bounded_and_returns_only_validated_profile(
     assert SOURCE_CANARY not in response.text
     h.wire.replies = ["{invalid", "{invalid", output_json()]
     response = h.upload()
-    assert response.status_code == 503 and response.json()["code"] == "unavailable"
+    assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
     assert len(h.wire.calls) == 4 and len(h.wire.replies) == 1
     h.empty()
 
@@ -282,7 +282,7 @@ def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
         output["cvProfile"]["experiences"][0]["title"] = "Invented transplant surgery achievement"
     h.wire.replies = [json.dumps(output)] * 2
     response = h.upload()
-    assert response.status_code == 503 and response.json()["code"] == "unavailable"
+    assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
     assert len(h.wire.calls) == 2
     assert SOURCE_CANARY not in response.text and SOURCE_CANARY not in caplog.text
     assert "Invented transplant" not in response.text
@@ -314,7 +314,10 @@ def test_sdk_transport_failures_fail_closed_without_retry_or_content(
     if failure != "timeout":
         h.wire.replies = [429 if failure == "rate_limit" else 503]
     response = h.upload()
-    assert response.status_code == 503 and response.json()["code"] == "unavailable"
+    assert response.status_code == 503
+    assert response.json()["code"] == (
+        "planner_timeout" if failure == "timeout" else "planner_failed"
+    )
     assert len(h.wire.calls) == 1
     assert SOURCE_CANARY not in response.text and SOURCE_CANARY not in caplog.text
     assert "synthetic-provider-key" not in caplog.text

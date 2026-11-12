@@ -234,6 +234,7 @@ describe("strict response contracts", () => {
       reason: "capacity_unavailable",
       nextFreeAt: deadline,
     },
+    { ...eligible, canStart: false, reason: "admission_paused" },
     {
       ...eligible,
       canStart: false,
@@ -249,6 +250,7 @@ describe("strict response contracts", () => {
   );
 
   it.each([
+    { ...eligible, reason: "admission_paused" },
     { ...eligible, reason: "capacity_unavailable" },
     { ...eligible, canStart: false },
     { ...eligible, hasGrant: "yes" },

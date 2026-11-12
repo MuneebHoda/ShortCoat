@@ -29,6 +29,7 @@ class InterviewError(RuntimeError):
                 "unavailable",
                 "setup_unavailable",
                 "capacity_unavailable",
+                "admission_paused",
                 "invalid_message",
                 "unauthorized",
                 "incompatible",
@@ -105,6 +106,10 @@ class AllowancePort(Protocol):
 
     async def client_end(self, interview_id: UUID) -> None:
         """Untrusted observation only: cannot authorize a refund."""
+        ...
+
+    async def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        """Authenticated, job-bound agent signal (decision D6): refund once if counted."""
         ...
 
 

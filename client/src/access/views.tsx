@@ -533,6 +533,10 @@ function AllowancePanel({
     title = "An interview is available on your account.";
     message =
       "Pilot setup remains on hold until the final privacy notice and acknowledgement process are approved.";
+  } else if (allowance.reason === "admission_paused") {
+    title = "Interviews are temporarily paused. Please try again later.";
+    message =
+      "This status check did not start an interview or use an allowance.";
   } else if (allowance.reason === "capacity_unavailable") {
     title = "All interviewers are busy, please try again in a few minutes.";
     message =

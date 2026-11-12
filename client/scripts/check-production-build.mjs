@@ -40,6 +40,8 @@ for (const name of scripts) {
     content.includes("SHORTCOAT_ADMIN_SYNTHETIC_PREVIEW") ||
     content.includes("synthetic-v1+1234abcd") ||
     content.includes("SHORTCOAT_SETUP_DEVELOPMENT_DEMO") ||
+    content.includes("SHORTCOAT_E2E_JOURNEY_FIXTURE") ||
+    content.includes("synthetic-room.invalid") ||
     content.includes("synthetic-unusable-token")
   ) {
     throw new Error(

@@ -13,6 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from matchwise_core.config import ConfigurationError
+from matchwise_web.admin.routes import ADMIN_BODY_BYTES
 from matchwise_web.auth.errors import AuthError
 from matchwise_web.auth.inputs import AUTH_BODY_BYTES
 from matchwise_web.auth.service import require_same_origin
@@ -198,6 +199,10 @@ def test_body_limits_reuse_each_route_familys_existing_bound() -> None:
         assert body_limit(path) == INTERVIEW_BODY_BYTES == 16384
     assert body_limit("/internal/interview-context") == INTERVIEW_BODY_BYTES
     assert body_limit("/api/dev/audio/start") == DEVELOPMENT_AUDIO_BODY_BYTES == 64
+    # Admin tools, including the release admission switch (#109), share one bound.
+    for path in ("/api/admin/generate-code", "/api/admin/grant-extra", "/api/admin/admission"):
+        assert body_limit(path) == ADMIN_BODY_BYTES == 2048
+    assert body_limit("/api/admin/admissionx") == NO_BODY_LIMIT
     # Routes without a body contract, and near-miss spellings, accept no body.
     for path in ("/", "/api/health", "/api/config", "/API/cv/parse", "/api/cvx", "/internalx"):
         assert body_limit(path) == NO_BODY_LIMIT == 0
@@ -785,6 +790,18 @@ def test_production_exposes_no_debug_schema_or_development_surface(
     response = production.get("/api/health")
     assert response.headers["strict-transport-security"] == "max-age=31536000"
     assert response.headers["content-security-policy"].startswith("default-src 'none';")
+
+
+def test_production_web_loads_exactly_the_owner_approved_specialties(
+    production: TestClient,
+) -> None:
+    from matchwise_core.instructions import PRODUCTION_SPECIALTIES
+
+    # Decision D2: the web and the production agent load the same list.
+    app = production.app
+    assert isinstance(app, FastAPI)
+    assert tuple(app.state.instructions.specialties) == PRODUCTION_SPECIALTIES
+    assert PRODUCTION_SPECIALTIES == ("internal-medicine",)
 
 
 def test_responses_never_reveal_server_only_settings(production: TestClient) -> None:

@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 from ..config import WebSettings
 from ..db import create_metadata_engine
 from ..interview.ports import InterviewError, InterviewRecord
-from .contracts import AllowanceStatus
+from .contracts import AdmissionStatus, AllowanceStatus
 from .errors import fail_allowance
 from .store import AllowanceStore
 
@@ -88,6 +88,13 @@ class AllowanceService:
     async def issue_grant(self, request_id: UUID, recipient_hash: str, actor_id: str) -> None:
         await self._call(lambda: self.store.issue_grant(request_id, recipient_hash, actor_id))
 
+    async def admission(self) -> AdmissionStatus:
+        return await self._call(self.store.admission)
+
+    async def set_admission(self, paused: bool) -> AdmissionStatus:
+        """Callers must already have verified the current admin policy (#109)."""
+        return await self._call(lambda: self.store.set_admission(paused))
+
     async def reserve(self, record: InterviewRecord) -> None:
         await self._call(lambda: self.store.reserve(record))
 
@@ -117,6 +124,9 @@ class AllowanceService:
 
     async def client_end(self, interview_id: UUID) -> None:
         await self._call(lambda: self.store.client_end(interview_id))
+
+    async def report_unavailable(self, interview_id: UUID, job_id: str) -> None:
+        await self._call(lambda: self.store.report_unavailable(interview_id, job_id))
 
     async def reap(self) -> int:
         return await self._call(self.store.reap)
