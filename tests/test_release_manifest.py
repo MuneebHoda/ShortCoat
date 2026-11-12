@@ -193,7 +193,7 @@ def test_original_worker_production_and_loopback_guards_remain() -> None:
 
 
 def test_schema_head_uses_reviewed_annotated_revisions() -> None:
-    assert schema_head(Path(__file__).parents[1]) == "0004_partial_usage"
+    assert schema_head(Path(__file__).parents[1]) == "0005_admission_pause"
 
 
 def test_rollback_rehearsal_restores_previous_compatible_candidate(

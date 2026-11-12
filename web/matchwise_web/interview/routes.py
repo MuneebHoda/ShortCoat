@@ -155,6 +155,7 @@ async def _safe(
             "setup_mismatch": (409, "incompatible"),
             "context_unavailable": (409, "unavailable"),
             "capacity_unavailable": (409, "busy"),
+            "admission_paused": (503, "paused"),
         }
         failure = mapping.get(error.code, (502, "start_failed"))
     except ValueError:

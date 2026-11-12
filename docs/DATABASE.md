@@ -119,6 +119,19 @@ to proceed if any holds metadata. Populated databases require a separately
 reviewed forward recovery migration; deleting retained metadata is not an approved
 rollback mechanism. No production database was accessed or migrated.
 
+### Admission pause (`0005_admission_pause`, #109)
+
+Revision `0005_admission_pause` adds two metadata-only tables for decision D3's
+release order. `admission_state` holds exactly one row (`id = 1`) with `paused`
+and `changed_at`; it is seeded with `paused = false`. `admission_changes` is an
+append-only log of actual changes (`changed_at`, `previous`, `paused`, with a
+check that the value changed); it holds no identity or free text. Reservations
+read the pause inside the existing serialized allowance transaction, so no
+reservation can commit after a pause commits. Running interviews, report
+delivery and health checks never read it. Its downgrade drops both tables and
+therefore forgets a pause; run it only on a drained, disposable database.
+Migrations run by hand while drained (decision D4).
+
 ## Disposable PostgreSQL verification
 
 Run from the repository root after locked installation:

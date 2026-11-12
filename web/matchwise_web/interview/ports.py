@@ -29,6 +29,7 @@ class InterviewError(RuntimeError):
                 "unavailable",
                 "setup_unavailable",
                 "capacity_unavailable",
+                "admission_paused",
                 "invalid_message",
                 "unauthorized",
                 "incompatible",

@@ -5,10 +5,116 @@ import {
   createAdminClient,
   parseDashboard,
   type AdminClient,
+  type Admission,
   type Dashboard,
   type Filters,
 } from "./api";
 import "./admin.css";
+
+// Release admission (#109, decision D3): pause new starts, watch the drain, reopen.
+function AdmissionPanel({
+  client,
+  failure,
+}: {
+  client: AdminClient;
+  failure: (error: unknown) => void;
+}) {
+  const [status, setStatus] = useState<Admission | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  // The parent's handler changes identity each render; read the latest via a ref.
+  const report = useRef(failure);
+  useEffect(() => {
+    report.current = failure;
+  });
+
+  useEffect(() => {
+    const abort = new AbortController();
+    client
+      .admission(abort.signal)
+      .then(setStatus)
+      .catch((cause: unknown) => {
+        if (!abort.signal.aborted) report.current(cause);
+      });
+    return () => abort.abort();
+  }, [client, refresh]);
+
+  async function change() {
+    if (!status || pending) return;
+    setPending(true);
+    try {
+      setStatus(await client.setAdmission(!status.paused));
+    } catch (cause) {
+      report.current(cause);
+    } finally {
+      setPending(false);
+      setConfirming(false);
+    }
+  }
+
+  const action = status?.paused
+    ? "Reopen new interviews"
+    : "Pause new interviews";
+  return (
+    <section className="admin-tools" aria-labelledby="admission-title">
+      <h2 id="admission-title">Release admission</h2>
+      {!status ? (
+        <p role="status">Loading admission status…</p>
+      ) : (
+        <>
+          <p role="status">
+            New interviews are{" "}
+            <strong>{status.paused ? "paused" : "open"}</strong>. In progress:{" "}
+            {status.pending} preparing, {status.started} started (capacity{" "}
+            {status.capacity}).
+          </p>
+          <p className="admin-note">
+            Pausing blocks new starts only. Running interviews, report delivery
+            and health checks continue. Last changed{" "}
+            <time dateTime={status.changedAt}>
+              {new Date(status.changedAt).toLocaleString()}
+            </time>
+            .
+          </p>
+          {confirming ? (
+            <div className="admin-confirm">
+              <button
+                type="button"
+                onClick={() => void change()}
+                disabled={pending}
+              >
+                Confirm: {action.toLowerCase()}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                disabled={pending}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              disabled={pending}
+            >
+              {action}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setRefresh((value) => value + 1)}
+            disabled={pending}
+          >
+            Refresh counts
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 function defaultFilters(): Filters {
@@ -468,12 +574,15 @@ function DashboardView({
             ))}
           </div>
           {!synthetic && (
-            <Tools
-              client={client}
-              failure={failure}
-              lock={setGrantLocked}
-              clearFailure={() => setError(null)}
-            />
+            <>
+              <AdmissionPanel client={client} failure={failure} />
+              <Tools
+                client={client}
+                failure={failure}
+                lock={setGrantLocked}
+                clearFailure={() => setError(null)}
+              />
+            </>
           )}
         </>
       )}

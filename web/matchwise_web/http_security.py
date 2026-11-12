@@ -62,6 +62,7 @@ _FAILURES: Final[dict[Failure, tuple[int, bytes]]] = {
 BODY_LIMITS: Final[tuple[tuple[str, int], ...]] = (
     ("/api/admin/generate-code", ADMIN_BODY_BYTES),
     ("/api/admin/grant-extra", ADMIN_BODY_BYTES),
+    ("/api/admin/admission", ADMIN_BODY_BYTES),
     ("/api/events", EVENT_BODY_BYTES),
     ("/api/survey", SURVEY_BODY_BYTES),
     ("/api/cv/parse", MAX_REQUEST_BYTES),

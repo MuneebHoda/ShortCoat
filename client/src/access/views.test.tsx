@@ -441,6 +441,10 @@ describe("truthful pilot and allowance views", () => {
       "All interviewers are busy, please try again in a few minutes.",
     ],
     ["active_interview", "An interview is already active or preparing."],
+    [
+      "admission_paused",
+      "Interviews are temporarily paused. Please try again later.",
+    ],
   ] as const)(
     "does not present %s as consumed allowance",
     (reason, message) => {

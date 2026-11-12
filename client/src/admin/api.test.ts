@@ -3,6 +3,7 @@ import fixture from "./preview.json";
 import {
   AdminError,
   createAdminClient,
+  parseAdmission,
   parseDashboard,
   query,
   tableIds,
@@ -152,4 +153,82 @@ describe("admin API boundary", () => {
         AdminError,
       );
   });
+
+  it("reads and sets release admission with strict, identity-free responses", async () => {
+    const status = {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 1,
+      capacity: 3,
+    };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(reply({ ...status, paused: false }))
+      .mockResolvedValueOnce(reply(status))
+      .mockResolvedValueOnce(reply({ ...status, paused: false }));
+    vi.stubGlobal("fetch", fetcher);
+    const client = createAdminClient();
+    expect((await client.admission()).paused).toBe(false);
+    expect(await client.setAdmission(true)).toEqual(status);
+    expect(fetcher.mock.calls[1][0]).toBe("/api/admin/admission");
+    expect(fetcher.mock.calls[1][1]?.method).toBe("POST");
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
+      paused: true,
+    });
+    // A response that does not reflect the requested state is rejected.
+    await expect(client.setAdmission(true)).rejects.toBeInstanceOf(AdminError);
+  });
+
+  it.each([
+    {
+      paused: "yes",
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 0,
+      capacity: 3,
+    },
+    { paused: true, changedAt: "never", pending: 0, started: 0, capacity: 3 },
+    {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: -1,
+      started: 0,
+      capacity: 3,
+    },
+    {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 0.5,
+      capacity: 3,
+    },
+    {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 0,
+      capacity: 6,
+    },
+    {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 0,
+      capacity: 0,
+    },
+    {
+      paused: true,
+      changedAt: "2026-11-12T10:00:00Z",
+      pending: 0,
+      started: 0,
+      capacity: 3,
+      userIds: [],
+    },
+  ])(
+    "rejects malformed or identity-bearing admission responses (%#)",
+    (value) => {
+      expect(() => parseAdmission(value)).toThrow(AdminError);
+    },
+  );
 });

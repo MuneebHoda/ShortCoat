@@ -52,6 +52,7 @@ ErrorCode = Literal[
     "incompatible",
     "start_failed",
     "agent_lost",
+    "paused",
 ]
 ERROR_MESSAGES: dict[ErrorCode, str] = {
     "unavailable": "Interview service is not available yet.",
@@ -65,6 +66,8 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "incompatible": "The interview components are not compatible.",
     "start_failed": "The interview could not be started.",
     "agent_lost": "The interviewer connection was lost.",
+    # Release admission pause (#109): no interview was created and no allowance used.
+    "paused": "Interviews are temporarily paused. Please try again later.",
 }
 
 
