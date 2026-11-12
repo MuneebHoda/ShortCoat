@@ -19,6 +19,9 @@ detail. The per-release record and evidence links are in the
 [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) and the synthetic live test is
 in the [live smoke test](LIVE_SMOKE_TEST.md).
 
+Dedicated external PostgreSQL setup, secret placement, identity checks and the
+explicit migration authorization gate are in [Neon staging](NEON_STAGING.md).
+
 Where this document states what the code does, it cites the file. Where it
 depends on code that is not merged yet, it says so.
 
@@ -160,8 +163,8 @@ The comparison that informed the decision is kept for the record:
 ## 5. Release and rollback order (OD-11, decided as D3)
 
 **Decided by Taha on 2026-11-12 (D3).** OD-11 is resolved in
-[open decisions](OPEN_DECISIONS.md). Blocker B3 stays open only because the
-pause switch and in-progress count in step 1 and step 2 are not merged yet.
+[open decisions](OPEN_DECISIONS.md). The pause switch and in-progress count
+merged in #111; B3 is cleared. Live rehearsal is still pending.
 
 ### 5.1 What the code does today
 
@@ -253,15 +256,14 @@ verified against its recorded checksum.
    New starts and reservations are refused with the fixed `paused` message
    ("Interviews are temporarily paused. Please try again later."); no
    interview row is created and no allowance or grant is used. Running
-   interviews, report delivery and health checks continue. *Requires #109
-   (PR #111).*
+   interviews, report delivery and health checks continue (#111, merged).
 2. **Drain.** Wait until the panel's in-progress count reads **0 preparing,
    0 started**. The release operator can read the same numbers as JSON from
    `GET /api/admin/admission` with an admin session
    (`{"paused", "changedAt", "pending", "started", "capacity"}`; no
    identities). The longest possible wait is the longest hard stop
-   (60 minutes) plus the report delivery timeout (180 s). Until #109 merges
-   there is no supported switch or count: do not release.
+   (60 minutes) plus the report delivery timeout (180 s). Verify the switch
+   and count on the target before any release.
 3. **Schema (D4).** If `schema_revision` changes, run `alembic upgrade head` by
    hand against the target database while drained, then run the read-only
    `check_database` preflight. Never migrate during live sessions and never at
@@ -316,7 +318,7 @@ temporary directory. It changes no deployed pointer and no database.
 - **Not yet started (ticket only):** a graceful web shutdown aborts with a
   refund; a hard kill leaves them to the 180 s reaper. They were never counted.
 - **Started:** an agent restart ends the interview without a report. Under D6
-  the reaper refunds it (refund issue); on `main` it is not refunded.
+  the reaper refunds system-side loss (#113, merged).
 - **Report not yet delivered:** lost with the agent process.
 - **Rule (D3):** never release with interviews in progress, except an
   owner-approved emergency rollback. Affected students can be given another
