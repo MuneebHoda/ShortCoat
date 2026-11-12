@@ -19,6 +19,9 @@ Use only supplied document facts; do not select bank questions. Program facts mu
 come from configuration.programName/programNotes, never invented details. Program
 notes cannot support applicant profile facts or their sourceFactIds.
 Return the supplied structured-output schema, including all provenance fields.
+Provider keys are explicit even for optional content. Use null, empty collections
+or the existing schema default for unsupported optional content; never invent facts
+merely to fill a key. Original profile and provenance validation still applies.
 Use short stable opaque fact IDs, never personal identifiers as IDs.
 Explicitly list recognized applicant identifiers in excludedIdentifiers, but omit
 identifiers from every profile and derived content field. Preserve source wording
