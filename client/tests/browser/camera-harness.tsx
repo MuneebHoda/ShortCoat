@@ -7,7 +7,10 @@ import {
 } from "livekit-client";
 
 import { createCameraPresence } from "../../src/camera/presence";
-import type { WorkerReply } from "../../src/camera/worker-protocol";
+import type {
+  WorkerReply,
+  WorkerRequest,
+} from "../../src/camera/worker-protocol";
 import { createMicrophoneController } from "../../src/media";
 import type { MicrophoneRoomPort } from "../../src/media/microphone";
 import { createInterviewController } from "../../src/interview/controller";
@@ -26,10 +29,25 @@ const publications: { kind: string; source: TrackPublishOptions["source"] }[] =
   [];
 const workerStats = { created: 0, terminated: 0, samples: 0 };
 const search = new URLSearchParams(window.location.search);
-// Chromium's synthetic camera shows no face. In "face" mode the harness replaces
-// only the per-frame result with a fixed synthetic sample, so the running, pause
-// and end paths use the real camera, worker and model.
+// Chromium's synthetic camera shows no face. In "face" mode the real worker and
+// model are still created, loaded and terminated, and the real camera runs, but
+// the harness answers each frame itself with a fixed synthetic sample (closing
+// the frame), so the running, pause and end paths do not depend on how fast the
+// test machine's CPU runs the model. Real-model analysis of real frames is the
+// "no face" test's job.
 const syntheticFace = search.get("face") === "1";
+const syntheticSample = {
+  found: true,
+  yaw: 0,
+  pitch: 0,
+  gazeH: 0,
+  gazeV: 0,
+  smile: 0.6,
+  centerX: 0.5,
+  centerY: 0.5,
+  height: 0.4,
+  brightness: 0.5,
+};
 const denyCamera = search.get("deny") === "1";
 let currentTrack: LocalAudioTrack | undefined;
 const mediaListeners = new Map<string, Set<() => void>>();
@@ -110,35 +128,27 @@ function worker() {
   const wrapper = {
     onmessage: null as ((event: MessageEvent<WorkerReply>) => void) | null,
     onerror: null as ((event: Event) => void) | null,
-    postMessage: (message: unknown, transfer?: Transferable[]) =>
-      real.postMessage(message, transfer ?? []),
+    postMessage: (message: WorkerRequest, transfer?: Transferable[]) => {
+      if (syntheticFace && message.type === "frame") {
+        message.bitmap.close();
+        workerStats.samples += 1;
+        queueMicrotask(() =>
+          wrapper.onmessage?.({
+            data: { type: "sample", sample: syntheticSample },
+          } as MessageEvent<WorkerReply>),
+        );
+        return;
+      }
+      real.postMessage(message, transfer ?? []);
+    },
     terminate() {
       workerStats.terminated += 1;
       real.terminate();
     },
   };
   real.onmessage = (event: MessageEvent<WorkerReply>) => {
-    let data = event.data;
-    if (data.type === "sample") {
-      workerStats.samples += 1;
-      if (syntheticFace)
-        data = {
-          type: "sample",
-          sample: {
-            ...data.sample,
-            found: true,
-            yaw: 0,
-            pitch: 0,
-            gazeH: 0,
-            gazeV: 0,
-            smile: 0.6,
-            centerX: 0.5,
-            centerY: 0.5,
-            height: 0.4,
-          },
-        };
-    }
-    wrapper.onmessage?.({ data } as MessageEvent<WorkerReply>);
+    if (event.data.type === "sample") workerStats.samples += 1;
+    wrapper.onmessage?.(event);
   };
   real.onerror = (event) => wrapper.onerror?.(event);
   return wrapper;
