@@ -1,11 +1,12 @@
 # Synthetic end-to-end journey and browser failure suite (#47)
 
-The owner authorized local implementation of issue #47 on November 11, 2026, with
-no push, PR, merge or deployment until the owner reviews the results and says to
-push. The issue remains `status:backlog` until the repository owner approves it.
-The work is on `agent/47-e2e-journey-suite`, branched from `origin/main` commit
-`7149ed6`, in a separate worktree. The existing #44 checkout and its local changes
-are untouched.
+The owner initially authorized local implementation of issue #47 on November 11,
+2026, and subsequently asked Codex to pick up Claude Code's work and push it.
+This authorizes publishing the branch and draft PR, not merge or deployment.
+The GitHub backlog label has not been changed. The work is on
+`agent/47-e2e-journey-suite`, originally based on `7149ed6` and now rebased onto
+`origin/main` commit `abed8e9`, including merged #46 and #97. The existing #44
+checkout and its local changes are untouched.
 
 The suite adds tests and test harnesses only. It changes no product behavior,
 dependency, lockfile, workflow, specification or faculty content.
@@ -51,6 +52,10 @@ and Coming Soon use the unmodified production entry (`index.html`, `main.tsx`).
 Every test also asserts, through shared fixtures, that no request left the local
 origin, no unexpected API call occurred, no private marker reached an API body or
 the console, and that browser storage stayed empty.
+The network/console observer is an automatic Playwright fixture. Merely declaring
+it without requesting it would leave its assertions inactive; the handoff review
+corrected that wiring. External HTTP(S) requests are aborted before transmission
+and still recorded as violations.
 
 ### Composed Python boundaries (`tests/test_e2e_boundaries.py`)
 
@@ -76,6 +81,11 @@ lifecycle posts drive real accounting:
   injected Vite client script is removed.
 * `client/scripts/check-production-build.mjs`: fails the build if the harness
   marker or the synthetic room URL reaches production output. The build passes.
+* The merged #46 pytest and browser gates now require both new suites. Browser
+  gate tests also assert that the new journey is named when omitted.
+* The Python journey owns its HTTP client through late terminal retries and
+  cleans up all runtimes and clients on exit. Its terminal wait uses the actual
+  `ended_early` database state rather than comparing against nonexistent `active`.
 
 ## Acceptance criteria evidence
 
@@ -85,7 +95,7 @@ lifecycle posts drive real accounting:
 | 2. Failure paths | **Done in the browser; Python composition pending CI** | Denied Chromium microphone with typed fallback; interrupted speech shows only spoken words and rejects late, stale, control-text and forged captions; pause/resume only on confirmed status, lost ACK, agent pause limit; reconnect cycles, stale-status rejection, 15-second freshness bound, disconnect, agent's disconnect bound with no report; unverifiable connection stops the microphone; provider errors show only fixed text and end without a report; duplicate endings and resent reports; invalid and misbound reports never acknowledged; no client report deadline until the agent leaves; reload, reopened tab and `pagehide` cannot recover a report. |
 | 3. Cross-boundary invariants | **Partial** | Exactly one microphone publication and audio-only capture; one start per interview with exact start keys; same-browser sign-out and second sign-in share no setup, interview or report; disabled unavailable specialties and a start client that refuses them before network; busy start returns 503 without media. Python composition adds real accounting, refund, cross-user `client-end` and HTTP specialty rejection (needs Linux CI with PostgreSQL). **Blocked:** optional camera in the App journey (B4). |
 | 4. Accessibility | **Done (automated scope)** | Keyboard-only setup through PDF download; every visible control has an accessible name on each main screen; caption defaults; announced validation (`role="alert"`, `aria-invalid`, focus); readable key states (`aria-pressed`, state names, WCAG text contrast at least 4.5:1 in each state). These checks do not replace assistive-technology or device QA (#49). |
-| 5. CI constraints | **Partial** | No credentials, network or real content; bounded runtime (about 40 seconds locally for 14 tests); trace, video and screenshots stay off and the new spec attaches nothing; no skip markers. Fail-on-skip enforcement depends on #46 (pending). Chrome only (see CI section). |
+| 5. CI constraints | **Partial** | No vendor credentials, outside traffic or real content; bounded runtime; trace, video and screenshots stay off and the new spec attaches nothing. The merged #46 gates require the new suites and reject skips/omissions. Chrome only (see CI section). |
 | 6. Deterministic protocol tests | **Done** | Scripted room, fake clocks (`page.clock`, agent `FakeClock`) and fake providers only. No latency or device measurements; those belong to #49. |
 
 Agent-side behavior the browser only renders is proven by existing suites, for
@@ -126,8 +136,9 @@ was added.
   toggle (#42 is not a listed dependency). The harness proves no video capture is
   requested; opted-in camera isolation stays proven at the media layer
   (`client/tests/browser/media.spec.ts`).
-* **B5. Production CSP for the PDF worker** is fixed only on the unmerged
-  `agent/97-pdf-csp-compatibility`. These tests run on the Vite dev server.
+* **B5 resolved on the updated baseline.** The scoped PDF-worker CSP fix (#97,
+  PR #98) is merged into `abed8e9`. These journey tests still run on Vite; they
+  do not replace #97's production-policy verification or device QA.
 * **B6. Avatar provider.** Boston Health AI (#41) is not integrated; only
   `AVATAR_MODE=none` exists, so there is no avatar to fake.
 
@@ -149,10 +160,12 @@ current Chrome job:
 * Failure output names the failing test and shows assertion messages, which
   contain synthetic data only. CI uploads no test artifacts.
 
-Follow-ups after #46 merges (one line each, not duplicated here): add
-`e2e-journey.spec.ts` to the privacy reporter's `REQUIRED_SPECS`, and add
-`tests/test_e2e_boundaries.py` to the privacy gate's mandatory suites, so a skip,
-omission or deselection fails CI.
+The #46 integration is included: `e2e-journey.spec.ts` is in the privacy
+reporter's `REQUIRED_SPECS`, and `tests/test_e2e_boundaries.py` is in the pytest
+gate's mandatory suites. Skips, expected failures and omissions fail CI; pytest
+also rejects deselection of critical tests. Under `CI=true`, run the complete
+browser suite; intentionally selecting only the journey spec fails the mandatory
+suite gate. Focused local runs without `CI` remain supported.
 
 ### Proposed browser matrix change (not applied; protected path)
 
@@ -175,7 +188,7 @@ would add runtime without new engine coverage.
 git clone --branch agent/47-e2e-journey-suite <repository> shortcoat-47
 cd shortcoat-47/client
 npm ci --ignore-scripts
-CI=true npx playwright test tests/browser/e2e-journey.spec.ts
+CI=true npm run test:browser
 cd ..
 uv sync --all-packages --group dev --locked
 uv run --all-packages --locked pytest tests/test_e2e_boundaries.py
@@ -214,10 +227,41 @@ PostgreSQL server or Docker, and the fixture correctly refuses to substitute or 
 
 ## Remaining work
 
-* B1 to B6 above, each owned by its own issue or owner decision.
+* B1 to B4 and B6 above, each owned by its own issue or owner decision; B5 is resolved.
 * A green Linux CI run with disposable PostgreSQL for `tests/test_e2e_boundaries.py`.
-* The two #46 follow-ups and, if approved, the browser matrix workflow change.
+* The browser matrix workflow change, if separately approved. The #46 follow-ups
+  are included in this branch.
 * Device, assistive-technology and real-provider measurements in #49.
 
-Issue #47 should remain open, or be reopened after merge, until the blocked items
-are resolved and the composed Python tests pass in CI.
+Issue #47 should remain open and the PR should remain a draft until the blocked
+items are resolved and the composed Python tests pass in CI. The historical
+local results above describe Claude Code's pre-rebase run; follow-up verification
+of the updated branch is recorded below.
+
+## Codex handoff verification
+
+After the owner's request to push, the four unpublished Claude Code commits were
+rebased onto `abed8e9` without conflicts. Follow-up changes register both suites
+with the merged privacy gates, make the browser observer automatic, block
+external HTTP requests, and tighten the Python fixture's resource ownership and
+terminal-state assertion. No workflow or product code was changed.
+
+Python lint and formatting passed, Linux-target mypy passed for 237 source files,
+and all nine privacy-gate tests passed. Client type checking, ESLint, all six
+privacy-reporter unit tests, and the production build (including its synthetic
+leak negative controls) passed. Repository checks and patch whitespace checks
+also passed.
+
+The five composed Python tests were rerun and all failed at fixture setup with
+the explicit missing-disposable-PostgreSQL error. They were not skipped or
+substituted with an in-memory database. Their database and late-terminal-retry
+assertions remain unverified until the Linux/PostgreSQL run.
+
+`CI=true npm run test:browser` passed all **115 tests** on the rebased branch,
+with no failures or skips. That full run began before the automatic-observer
+correction. After correcting the observer, a temporary
+`SYNTHETIC_PRIVATE_OBSERVER_PROBE` console message in the test hook caused the
+sign-in test to fail specifically at the observer's leak assertion. The source
+was restored in a `finally` block, and the final
+`npm run test:browser -- tests/browser/e2e-journey.spec.ts` run passed all
+**14 journey tests** in 53.1 seconds. No deliberate fault remains in the branch.

@@ -98,6 +98,7 @@ class Journey:
     dispatch: Dispatch
     agent: AgentWebClient
     clients: list[httpx2.AsyncClient] = field(default_factory=list)
+    runtimes: list[InterviewRuntime] = field(default_factory=list)
 
     async def sign_in(self, email: str) -> httpx2.AsyncClient:
         client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=self.app), base_url=_ORIGIN)
@@ -139,7 +140,9 @@ class Journey:
             speech=speech,
         )
         transport = Transport()
-        lifecycle = BoundLifecycleClient(self.agent, context)
+        # The journey owns this client: terminal retries must still reach HTTP
+        # after the runtime disposes its own resources.
+        lifecycle = BoundLifecycleClient(self.agent, context, close_client=False)
         runtime = InterviewRuntime(
             coordinator,
             interview_id=started.interview_id,
@@ -147,6 +150,7 @@ class Journey:
             lifecycle=lifecycle,
             clock=clock,
         )
+        self.runtimes.append(runtime)
         await coordinator.prepare()
         assert (await runtime.respond()).delivered
         return Live(runtime, clock, model, speech, transport, lifecycle)
@@ -211,6 +215,9 @@ async def journey(engine: Engine, tmp_path: Path) -> AsyncIterator[Journey]:
         try:
             yield state
         finally:
+            for runtime in state.runtimes:
+                await runtime.aclose()
+            await agent.aclose()
             for client in state.clients:
                 await client.aclose()
 
@@ -246,9 +253,11 @@ def test_agent_ending_is_counted_once_across_browser_agent_and_retried_signals(
             )
             assert observed.status_code == 200
             await live.runtime.poll_once()
-            await j.until(lambda: j.row(started.interview_id)["status"] != "active")
+            await j.until(lambda: j.row(started.interview_id)["status"] == "ended_early")
             await live.runtime.poll_once()
+            await live.runtime.aclose()
             # A late, conflicting terminal retry cannot replace the first outcome.
+            # The harness-owned HTTP client remains usable after runtime cleanup.
             await live.lifecycle.end("error", "technical_failure")
             final = j.row(started.interview_id)
             assert final["status"] == "ended_early" and final["end_reason"] == "user_ended"
@@ -265,7 +274,6 @@ def test_agent_ending_is_counted_once_across_browser_agent_and_retried_signals(
             assert refused.status_code == 409
             assert len(j.rows()) == 1 and len(j.dispatch.tickets) == 1
 
-            await live.runtime.aclose()
             assert PRIVATE not in str([dict(row) for row in j.rows()])
             visible = " ".join(turn.text for turn in live.transport.captions)
             assert "<<" not in visible and EVALUATOR not in visible and INTERNAL not in visible

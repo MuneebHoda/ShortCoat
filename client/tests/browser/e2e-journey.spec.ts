@@ -88,21 +88,29 @@ const test = base.extend<{ api: SyntheticApi; observed: Observed }>({
     expect(api.unexpected, "Unexpected API requests").toEqual([]);
     expect(api.leaks, "Private content sent to the API").toEqual([]);
   },
-  observed: async ({ page, context }, provide) => {
-    const observed: Observed = { external: [], sockets: [], logs: [] };
-    observe(page, observed);
-    context.on("page", (other) => {
-      if (other !== page) observe(other, observed);
-    });
-    await provide(observed);
-    expect(observed.external, "Requests left the local origin").toEqual([]);
-    // The production entry's Vite client may use the local dev socket only.
-    expect(
-      observed.sockets.filter((host) => host !== new URL(ORIGIN).host),
-    ).toEqual([]);
-    const logs = observed.logs.join("\n");
-    for (const marker of PRIVATE_MARKERS) expect(logs).not.toContain(marker);
-  },
+  observed: [
+    async ({ page, context }, provide) => {
+      const observed: Observed = { external: [], sockets: [], logs: [] };
+      await context.route(
+        (url) =>
+          ["http:", "https:"].includes(url.protocol) && url.origin !== ORIGIN,
+        (route) => route.abort(),
+      );
+      observe(page, observed);
+      context.on("page", (other) => {
+        if (other !== page) observe(other, observed);
+      });
+      await provide(observed);
+      expect(observed.external, "Requests left the local origin").toEqual([]);
+      // The production entry's Vite client may use the local dev socket only.
+      expect(
+        observed.sockets.filter((host) => host !== new URL(ORIGIN).host),
+      ).toEqual([]);
+      const logs = observed.logs.join("\n");
+      for (const marker of PRIVATE_MARKERS) expect(logs).not.toContain(marker);
+    },
+    { auto: true },
+  ],
 });
 
 test.beforeEach(async ({ page, context }) => {
