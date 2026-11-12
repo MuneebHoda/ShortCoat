@@ -274,8 +274,9 @@ def test_abandonment_exact_boundary_preserves_counted_funding(
     assert store.reap() == 1
     row = snapshot(postgres_engine, value.interview_id)
     assert row["status"] == "abandoned" and row["end_reason"] == "error"
-    assert row["error_code"] is None
-    assert row["counted"] is (elapsed > 300)
+    # Decision D6: the reaper's missing-heartbeat outcome is a refunded agent loss.
+    assert row["error_code"] == "agent_lost"
+    assert row["counted"] is False
     store.end(value.interview_id, ending(value, technical=True))
     store.abort(value.interview_id, "shutdown")
     store.progress(value.interview_id, progress(value, 400))

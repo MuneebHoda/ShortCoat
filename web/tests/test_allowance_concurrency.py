@@ -257,7 +257,9 @@ def test_frozen_elapsed_heartbeat_beats_abandonment_before_exact_boundary(
     clock.advance(0.001)
     assert store.reap() == 1
     row = snapshot(postgres_engine, value.interview_id)
-    assert row["status"] == "abandoned" and row["counted"] is (elapsed > 300)
+    # Decision D6: a missing heartbeat is a system-side loss and is refunded.
+    assert row["status"] == "abandoned" and row["counted"] is False
+    assert row["error_code"] == "agent_lost" and row["funded_by"] == "none"
     assert active_count(postgres_engine) == 0
 
 
@@ -278,8 +280,9 @@ def test_at_180_seconds_abandonment_and_late_heartbeat_cannot_refund_or_resurrec
         ],
     )
     first = snapshot(postgres_engine, value.interview_id)
-    assert first["status"] == "abandoned" and first["counted"] is (elapsed > 300)
-    assert first["end_reason"] == "error" and first["error_code"] is None
+    # Decision D6: reaped interviews are refunded exactly once.
+    assert first["status"] == "abandoned" and first["counted"] is False
+    assert first["end_reason"] == "error" and first["error_code"] == "agent_lost"
     with independent_store(postgres_engine, clock) as restarted:
         restarted.end(value.interview_id, ending(value, technical=True))
         restarted.progress(value.interview_id, progress(value, 400))
@@ -311,11 +314,17 @@ def test_restarted_engine_recovers_durable_reservation_and_abandonment(
         replacement = record(owner)
         restarted.reserve(replacement)
     old = snapshot(postgres_engine, value.interview_id)
-    assert old["status"] == "abandoned" and old["counted"] is (state == "counted")
+    # Decision D6: the lost interview is refunded, so the free window stays open
+    # and the replacement holds no grant.
+    assert old["status"] == "abandoned" and old["counted"] is False
+    assert old["error_code"] == "agent_lost"
     assert snapshot(postgres_engine, replacement.interview_id)["status"] == "pending"
-    assert snapshot(postgres_engine, replacement.interview_id)["grant_id"] == (
-        grant if state == "counted" else None
-    )
+    assert snapshot(postgres_engine, replacement.interview_id)["grant_id"] is None
+    with postgres_engine.connect() as connection:
+        assert (
+            connection.execute(select(grants.c.used_at).where(grants.c.id == grant)).scalar_one()
+            is None
+        )
     assert active_count(postgres_engine) == 1
 
 
@@ -511,7 +520,8 @@ def test_waiting_heartbeat_uses_time_after_the_database_lock(postgres_engine: En
                 clock.advance(0.001)
             pending.result(timeout=10)
     row = snapshot(postgres_engine, value.interview_id)
-    assert row["status"] == "abandoned" and row["counted"]
+    assert row["status"] == "abandoned" and not row["counted"]
+    assert row["error_code"] == "agent_lost"
     assert active_count(postgres_engine) == 0
 
 
