@@ -34,10 +34,10 @@ through.
 
 | # | Blocker | Preflight code | Status | Cleared by |
 | --- | --- | --- | --- | --- |
-| B1 | **No production agent runtime.** The worker refuses to start outside development (section 2.2). | `production_worker_enablement_not_approved` | Open | #106 (PR #108) merged, then the agent image and LiveKit deploy procedure (PR #110), and the first `matchwise-dev` deploy checks passed. |
+| B1 | **Hosted worker deployment unverified.** Production runtime and image preparation are merged; this is not evidence of a registered hosted worker. | `production_worker_deployment_unverified` | Open | First separately authorized `matchwise-dev` deployment and identity/registration checks passed. |
 | B2 | Hosting target. | (cleared) | **Decided 2026-11-12: Option A (D1).** | Recorded in [decisions](DECISIONS.md#release-and-pilot-operations). Code removed from preflight. |
-| B3 | **Release and rollback order (OD-11).** Decided as D3 (section 5), but its first step needs an admission pause and an in-progress count that are not on `main` yet. | `rollout_order_not_approved` | Open (decision recorded, code in review) | #109 (PR #111) merged; section 5.3 then uses the switch and count. |
-| B4 | Schema authority. | (cleared) | **Decided 2026-11-12: Alembic only (D4).** | Recorded in [decisions](DECISIONS.md#release-and-pilot-operations). Code removed from preflight. Replit managed schema publishing stays off. |
+| B3 | Release and rollback order (OD-11). | (cleared) | D3 recorded; admission pause and in-progress count merged in #111. | Release rehearsal and human approval remain required; merged controls do not authorize a deployment. |
+| B4 | Schema authority. | (cleared) | **Decided 2026-11-12: Alembic only (D4), external staging PostgreSQL.** | Provisioning and schema verification remain pending. Replit Publish does not migrate the external database; do not assume managed schema publishing can be disabled for a Replit-managed database. |
 | B5 | **Private access unverified:** Reserved VM private access, tester access and denial of anonymous users. | `private_staging_permissions_unverified` | Open | Operator readback recorded per the [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 2. |
 | B6 | **Privacy and end-to-end gates incomplete.** See the list below this table. | `privacy_and_end_to_end_release_gates_incomplete` | Open | Every item below evidenced in the [release checklist](RELEASE_CHECKLIST.md). |
 | B7 | **Pilot QA and signoff (#49) not done.** | (not a preflight code; tracked by #49) | Open | #49, including the [live smoke test](LIVE_SMOKE_TEST.md) results. |
@@ -47,8 +47,10 @@ B6 covers these items. The last three are product gaps found on `main` at
 
 1. #46 Linux/PostgreSQL run and provider retention readback (LiveKit, Soniox,
    Anthropic), recorded per [privacy verification](PRIVACY_VERIFICATION.md).
-2. #47 end-to-end suite (PR #104) merged.
-3. **Privacy notice and acknowledgement approved.** The production client
+2. #47's partial end-to-end harness (PR #104) is merged; integrated acceptance
+   remains incomplete.
+3. **Privacy acknowledgement implementation (#114).** Wording/version 1 is
+   approved in that issue, but the production client still
    routes `/privacy` and `/setup/documents` to `PrivacyHoldView`
    (`client/src/App.tsx`), which states that interview access is on hold.
 4. **Production student journey wired.** The integrated setup, CV review,
@@ -61,7 +63,7 @@ B6 covers these items. The last three are product gaps found on `main` at
    session. `EvaluationConsumer` in `agent/matchwise_agent/report_evaluation.py`
    exists but is not composed into that path.
 
-Items 3 to 5 each need their own approved issue. Until they merge, the
+Items 3 and 4 are approved under #114; item 5 is approved under #115. Until they merge, the
 [live smoke test](LIVE_SMOKE_TEST.md) records the affected steps as BLOCKED,
 not failed.
 
@@ -87,16 +89,12 @@ Technical Specification 19.2 and 19.3 and decision D1:
 
 ### 2.2 What exists today
 
-- **No production agent runtime (B1).** `require_development_audio` in
-  `agent/matchwise_agent/runtime.py` rejects any settings other than
-  `APP_ENV=development`, `DEV_AUDIO_ENABLED=true`, `MOCK_MODE=false` and
-  `AVATAR_MODE=none`. `serve()` in `agent/matchwise_agent/main.py` calls
-  `server.run(devmode=True)`; `main()` rejects any command-line argument; the
-  worker loads only `DEVELOPMENT_SPECIALTIES` (Internal Medicine). The same
-  guard is called from `agent/matchwise_agent/bound_runtime.py`. Issue #106
-  owns the change.
-- **No agent image.** There is no `agent/Dockerfile` or `livekit.toml` on
-  `main`. The #48 follow-up adds them after #106.
+- **Production worker implemented.** #108 adds an explicit production run
+  mode with fail-closed settings and the Internal Medicine allowlist.
+  This is source/test evidence, not a verified LiveKit Cloud deployment.
+- **Agent image preparation implemented.** #110 adds `agent/Dockerfile`,
+  the configuration example and `scripts.release.agent_image`. Context staging
+  does not build, upload, deploy or register an agent.
 - **Web-only live profile.** `scripts.release.run --profile staging` builds one
   `uvicorn matchwise_web.main:app --workers 1` child bound to `0.0.0.0`,
   requires `APP_ENV=production`, `MOCK_MODE=false`, `DEV_AUDIO_ENABLED=false`
@@ -127,7 +125,7 @@ State these as they are; do not describe them as stronger controls.
 - **LiveKit Cloud deploys (`lk agent deploy`)** run with whatever CLI
   credentials the operator holds. Nothing in this repository restricts who can
   deploy; restrict it with LiveKit project membership (verify current roles).
-- **Coding agents** (Codex, Claude Code) never hold production credentials,
+- **Replit Agent** owns remaining engineering, but does not hold production deployment credentials,
   never publish and never deploy.
 
 ## 4. Hosting decision: Option A (D1, decided 2026-11-12)
@@ -200,8 +198,7 @@ pause switch and in-progress count in step 1 and step 2 are not merged yet.
   aborts outstanding tickets as `shutdown`, with a refund. A hard kill skips
   that cleanup and leaves them to the reaper.
 - **Stale interviews.** An interview with no progress for 180 s is marked
-  `abandoned`. On `main` this does not refund a counted interview; decision D6
-  changes that (the refund issue). The agent keeps posting progress while the
+  `abandoned`. Merged #113 implements D6 system-side refunds. The agent keeps posting progress while the
   student is paused or disconnected, so a missing heartbeat means the agent or
   the web was lost.
 - **Hard stop** is twice the target length from start (30 or 60 minutes). The
@@ -211,8 +208,9 @@ pause switch and in-progress count in step 1 and step 2 are not merged yet.
 - **Dispatch** targets `LIVEKIT_AGENT_NAME` and `LIVEKIT_AGENT_DEPLOYMENT` with
   restart policy `JRP_NEVER` (`web/matchwise_web/interview/livekit.py`), so a
   failed job is not restarted.
-- **No admission pause and no live count on `main`.** `MAX_CONCURRENT_INTERVIEWS`
-  cannot be set to 0. The admission-pause issue adds both.
+- **Admission pause and live count are implemented in #111.**
+  `MAX_CONCURRENT_INTERVIEWS` cannot be set to 0; use the authenticated admin
+  pause and count, not an invalid capacity setting.
 - **Offline compatibility.** `compatible()` in `scripts/release/manifest.py`
   requires exact equality of instruction version and scope, schema revision,
   protocols, dependency lock and configuration version. `preflight --peer` and
@@ -234,15 +232,12 @@ What is enforced, and what is an operator rule:
 - **Enforced in code:** `compatible()` requires equal instruction version and
   scope, schema revision, protocol versions, dependency lock and configuration
   version. At runtime only `instructionVersion` is enforced across the pair.
-- **Operator rule, not enforced on `main`:** "same reviewed SHA". `compatible()`
-  does not compare `git_sha`, and `preflight --peer` accepts a different
-  `--peer-sha`. Two different SHAs with identical contracts would pass. The
-  #48 follow-up makes `preflight --peer` refuse a `--peer-sha` that differs from
-  `--expected-sha`; until then the release operator checks it by eye and records
-  both SHAs in the [release checklist](RELEASE_CHECKLIST.md).
-- Under Option A the agent artifact is a LiveKit build, which carries no
-  manifest. The #48 follow-up records its image labels (Git SHA and
-  instruction version) against the reviewed SHA.
+- **Same candidate SHA is enforced by preflight:** #110 makes `preflight
+  --peer` reject a peer SHA different from the expected SHA. `compatible()`
+  itself compares contracts, allowing a separately checked rollback target.
+- Under Option A, `preflight --agent-build` checks the staged agent identity
+  against the web SHA and instructions. This does not prove that LiveKit has
+  deployed that identity; hosted version readback is still required.
 
 ### 5.3 Release order (D3)
 
@@ -343,10 +338,10 @@ temporary directory. It changes no deployed pointer and no database.
 
 | Change | Owner | Status |
 | --- | --- | --- |
-| Admission pause and in-progress count (steps 1, 2 and 7) | #109 (PR #111) | In review; B3 stays open until merged |
-| Refunds for system-side failures (D6; reaper and report unavailable) | New issue (W6 of the 2026-11-12 request) | In progress |
-| Production agent runtime (B1) | #106 (PR #108) | In review |
-| `agent/Dockerfile`, build identity and LiveKit deploy procedure; `preflight --peer` same-SHA check | #48 follow-up (PR #110, stacked on PR #108) | In review |
+| Admission pause and in-progress count (steps 1, 2 and 7) | #109 (PR #111) | Merged; live rehearsal pending |
+| Refunds for system-side failures (D6; reaper and report unavailable) | #112 (PR #113) | Merged |
+| Production agent runtime (B1) | #106 (PR #108) | Merged; hosted deployment verification pending |
+| `agent/Dockerfile`, build identity and LiveKit deploy procedure; `preflight --peer` same-SHA check | #48 follow-up (PR #110) | Merged; image build/deploy verification pending |
 
 ## 6. Build, verify and reproduce artifacts
 

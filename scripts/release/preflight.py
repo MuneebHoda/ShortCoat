@@ -15,10 +15,8 @@ from .manifest import Manifest, compatible, verify
 # in docs/DECISIONS.md, so those two codes are cleared. A code is removed only by a
 # reviewed change once its decision is recorded and no required code is missing.
 STAGING_BLOCKERS = (
-    # B1: until the production agent runtime (#106) merges.
-    "production_worker_enablement_not_approved",
-    # B3: D3 is recorded, but the admission pause and in-progress count must merge.
-    "rollout_order_not_approved",
+    # B1: production runtime/image are merged; hosted deployment is not verified.
+    "production_worker_deployment_unverified",
     # B5: private access readback.
     "private_staging_permissions_unverified",
     # B6: privacy, provider readback and end-to-end journey evidence.
