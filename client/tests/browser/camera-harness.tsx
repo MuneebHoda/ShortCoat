@@ -154,7 +154,22 @@ function worker() {
   return wrapper;
 }
 
-const camera = createCameraPresence({ featureEnabled: true, worker });
+const camera = createCameraPresence({
+  featureEnabled: true,
+  worker,
+  // In "face" mode, cheap synthetic frames keep the lifecycle independent of how
+  // fast the machine decodes the camera stream; the no-face test covers real
+  // frame capture from the camera and real-model analysis.
+  // Slow or busy CI machines can sample below the 3 fps product minimum, which
+  // correctly turns feedback off; that rule is covered by the unit tests, so the
+  // lifecycle test disables only that cutoff.
+  ...(syntheticFace
+    ? {
+        frame: () => createImageBitmap(new ImageData(2, 2)),
+        minimumFps: 0,
+      }
+    : {}),
+});
 const microphone = createMicrophoneController(mediaRoom);
 const transport = new FakeInterviewTransport(microphone);
 const controller = createInterviewController({

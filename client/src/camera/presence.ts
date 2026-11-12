@@ -74,6 +74,8 @@ export type CameraPresenceOptions = Readonly<{
   frame?: (video: HTMLVideoElement) => Promise<ImageBitmap>;
   now?: () => number;
   rate?: () => number;
+  /** Test seam like `rate`; production uses the provisional minimum (3 fps). */
+  minimumFps?: number;
 }>;
 
 const CALIBRATION_MS = 3_000;
@@ -239,7 +241,7 @@ export function createCameraPresence(
     totals.add(sample, seconds);
     if (runningSince !== null && at - runningSince >= FPS_WINDOW_MS) {
       const fps = recent.length / (FPS_WINDOW_MS / 1000);
-      if (fps < PROVISIONAL_THRESHOLDS.minimumFps) {
+      if (fps < (options.minimumFps ?? PROVISIONAL_THRESHOLDS.minimumFps)) {
         unavailable("low_fps");
         return;
       }
