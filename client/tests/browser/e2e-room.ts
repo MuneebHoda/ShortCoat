@@ -283,6 +283,11 @@ export class ScriptedRoom implements InterviewTransport {
     this.timers.add(timer);
   }
 
+  // The scripted agent may read camera totals (#42); without an opt-in this is "{}".
+  cameraReply: (() => string) | undefined;
+  serveCameraMetrics(reply: () => string): void {
+    this.cameraReply = reply;
+  }
   async acknowledgeReport(raw: ReportAck): Promise<string> {
     const ack = parseReportAck(raw);
     this.record.acks.push(ack);
