@@ -73,9 +73,10 @@ For the redesigned setup/profile journey and an isolated, no-vendor localhost
 demonstration, see [client setup integration](client/SETUP.md).
 
 The [release runbook](docs/RELEASE_RUNBOOK.md) and [release checklist](docs/RELEASE_CHECKLIST.md)
-describe coordinated web/agent packaging, the open release blockers, and the proposed
-rollout and rollback order (OD-11, pending owner decision). The project is not
-release-ready, and no deployment is authorized.
+describe coordinated web/agent packaging, the open release blockers, and the owner's
+release and rollback order (D3, resolving OD-11). The [pilot setup checklist](docs/PILOT_SETUP_CHECKLIST.md)
+and [live smoke test](docs/LIVE_SMOKE_TEST.md) list the provisioning readback and the
+synthetic live test. The project is not release-ready, and no deployment is authorized.
 
 ## Checks
 

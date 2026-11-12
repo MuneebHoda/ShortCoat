@@ -5,10 +5,22 @@ it with identifiers, hashes, links and yes/no results only. Never paste
 secrets, connection strings, applicant content, transcripts, reports or
 faculty pack text.
 
-**This checklist does not claim release readiness.** At the #48 baseline every
-blocker in [runbook section 1](RELEASE_RUNBOOK.md#1-release-blockers) is open,
-and the pilot QA and signoff items owned by #49 are pending. A completed
-checklist is evidence for the owner's decision, not the decision itself.
+**This checklist does not claim release readiness.** Blockers B2 (hosting) and
+B4 (schema authority) were cleared by owner decisions D1 and D4 on 2026-11-12;
+B1, B3, B5, B6 and B7 in [runbook section 1](RELEASE_RUNBOOK.md#1-release-blockers)
+are open, and the pilot QA and signoff items owned by #49 are pending. A
+completed checklist is evidence for the owner's decision, not the decision
+itself.
+
+Companion documents:
+
+- [Pilot setup checklist](PILOT_SETUP_CHECKLIST.md): provisioning steps and the
+  readback evidence for each (Replit, secrets by process, PostgreSQL and the
+  manual migration, LiveKit, Soniox, Anthropic, privacy notice).
+- [Live smoke test](LIVE_SMOKE_TEST.md): the synthetic live test, first against
+  `matchwise-dev`, then the production subset; latency and report time as
+  numbers only.
+- [Owner decisions D1 to D6](DECISIONS.md#release-and-pilot-operations).
 
 ## A. Release record
 
@@ -22,9 +34,12 @@ checklist is evidence for the owner's decision, not the decision itself.
 | Manifest: public / context / report protocol | |
 | Manifest: `configuration_version` and `dependency_lock` | |
 | Manifest: tool versions (python, uv, node, npm) | |
-| Agent artifact identity (LiveKit build or image digest under option A; same bundle under option B) | Not available until runbook B1 and B2 are resolved |
-| Hosting option approved by the owner (runbook section 4) | Pending owner decision |
-| OD-11 procedure approved by the owner (runbook section 5) | Pending owner decision |
+| Agent artifact identity under Option A: LiveKit build identifier and image labels (Git SHA, `instruction_version`), matching the reviewed SHA | Available after #106 and the #48 follow-up (agent image and deploy procedure) |
+| Web and agent built from the **same** reviewed SHA (record both; runbook 5.2) | |
+| Hosting option (runbook section 4) | **Option A, decided by Taha 2026-11-12 (D1)** |
+| Release and rollback order (runbook section 5) | **Decided by Taha 2026-11-12 (D3, resolves OD-11)**; pause and count code pending |
+| Schema authority | **Alembic only, decided by Taha 2026-11-12 (D4)**; Replit managed schema publishing off |
+| Pilot concurrency | `MAX_CONCURRENT_INTERVIEWS=3` (D5) |
 | Rollback target: previous known-good SHA and archive SHA-256 | None yet; there is no known-good deployed release |
 | Target environment and the owner's explicit authorization for it | |
 | Release owner / operator (runbook section 9) | |
@@ -40,7 +55,8 @@ checklist is evidence for the owner's decision, not the decision itself.
 - [ ] `scripts.release.smoke` passes (offline, mock settings, no worker).
 - [ ] `scripts.release.rollback` rehearsal passes against the recorded rollback
       target, when one exists.
-- [ ] `preflight --staging` reports no blockers. **At the #48 baseline it exits 2.**
+- [ ] `preflight --staging` reports no blockers. **It exits 2 while B1, B3, B5
+      or B6 is open.**
 - [ ] Disposable migration and downgrade rehearsal passes on Linux with
       PostgreSQL: `pytest tests/test_release_database.py`.
 
@@ -50,7 +66,11 @@ checklist is evidence for the owner's decision, not the decision itself.
 | --- | --- | --- |
 | Production rejects mock and development-audio modes and exposes no debug or development surface | `web/tests/test_http_security.py` (`test_production_rejects_mock_and_development_audio_modes`, `test_production_exposes_no_debug_schema_or_development_surface`), `core/tests/test_shared_config.py::test_production_mock_mode_is_rejected`, `web/tests/test_web_development_audio.py::test_disabled_and_production_routes_are_unavailable_before_body_validation` | On `main`; CI |
 | Agent production guards remain in place | `tests/test_release_manifest.py::test_original_worker_production_and_loopback_guards_remain`, `agent/tests/test_audio_runtime.py::test_runtime_refuses_non_development_or_mock_settings_before_provider_construction`, `agent/tests/test_agent_config.py::test_production_agent_disallows_insecure_urls` | On `main`; CI |
-| Release blockers keep staging closed | `tests/test_release_manifest.py::test_staging_blockers_name_every_unresolved_release_decision` | Added by #48 |
+| Release blockers keep staging closed | `tests/test_release_manifest.py::test_staging_blockers_name_every_unresolved_release_decision`, `::test_recorded_owner_decisions_clear_only_their_own_blockers` | Added by #48 |
+| Live web profile is one process, no migration, no agent; unsafe settings refused | `tests/test_release_manifest.py::test_live_web_profile_is_one_uvicorn_worker_without_migrations_or_agent`, `::test_live_web_profile_refuses_unsafe_settings`, `::test_replit_reference_configuration_is_web_only_without_migrations` | Added by #48 |
+| Bundled worker is development-only (D1) | `tests/test_release_manifest.py::test_bundled_worker_environment_is_development_only` | Added by #48 |
+| Production student journey, privacy acknowledgement and live report composition (runbook B6 items 3 to 5) | Separate approved issues (not yet filed) | **Missing on `main`** |
+| Provisioning readback (Replit, secrets, database, LiveKit, Soniox, Anthropic, privacy notice) | [Pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 10 table | **Pending** |
 | Version and protocol mismatch refuse release or rollback | `tests/test_release_manifest.py::test_rollback_rejects_incompatible_contracts` | On `main`; CI |
 | Cross-layer privacy regression gate | [Privacy verification (#46)](PRIVACY_VERIFICATION.md) | Merged; Linux/PostgreSQL run and provider readback **pending** |
 | Synthetic end-to-end journey and failure suite | #47, [PR #104](https://github.com/MuneebHoda/ShortCoat/pull/104) (`docs/E2E_VERIFICATION.md` on that branch) | **Open draft; not merged** |
@@ -62,14 +82,19 @@ checklist is evidence for the owner's decision, not the decision itself.
 
 ## D. Release procedure (only after section A is complete and the owner authorizes this environment)
 
-- [ ] Maintenance window announced; drain confirmed (runbook 5.3).
-- [ ] Schema applied through the approved schema authority, if changed; read-only
-      `check_database` passes.
-- [ ] Agent deployed, then web (or the single bundle restarted under option B).
-- [ ] Live synthetic smoke passed, separately authorized
-      ([Replit development](REPLIT_DEVELOPMENT.md) section 6).
-- [ ] No new instruction-mismatch analytics events since the deploy.
-- [ ] Owner confirms reopening.
+Order D3 (runbook 5.3); rollback uses the same order (runbook 5.4).
+
+- [ ] Admission pause on (admin dashboard); new starts show "temporarily paused".
+- [ ] Drain: in-progress count (pending and started) reads 0.
+- [ ] Schema applied by hand with Alembic while drained, if changed; read-only
+      `check_database` passes ([pilot setup checklist](PILOT_SETUP_CHECKLIST.md)
+      step 5).
+- [ ] Agent deployed for the reviewed SHA; deployed build labels match.
+- [ ] Web deployed for the same SHA (web-only profile).
+- [ ] [Live smoke test](LIVE_SMOKE_TEST.md) production subset passed, separately
+      authorized; results table attached.
+- [ ] No new instruction-mismatch analytics events since the agent deploy.
+- [ ] Owner confirms reopening; admission pause off.
 
 ## E. Pending pilot QA and signoff (owned by #49, not by #48)
 
@@ -80,8 +105,10 @@ These are not satisfied by any #48 artifact:
       Firefox), including earphones versus speaker, interruptions, pauses,
       network drop and phone lock.
 - [ ] Latency against PRD 8 (median 1.5 s, p90 3 s) and report time (median
-      40 s), measured with real providers in a separately authorized synthetic run.
-- [ ] Five simultaneous interviews against actual vendor quotas.
+      40 s), measured with real providers in a separately authorized synthetic run
+      ([live smoke test](LIVE_SMOKE_TEST.md) section 4).
+- [ ] Three simultaneous interviews (D5) against actual vendor quotas; five only
+      after Soniox confirms the capacity in writing.
 - [ ] Data saver on mobile data, PDF on iOS and Android, allowance-used path and
       admin grant, concurrency limit reached.
 - [ ] Full 15-minute and 30-minute runs.

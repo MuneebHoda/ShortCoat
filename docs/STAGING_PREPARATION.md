@@ -138,12 +138,15 @@ The supervisor propagates TERM/INT, stops siblings on any child exit, enforces
 readiness and shutdown deadlines, kills remaining process groups and never
 restarts indefinitely. Child content logs are not forwarded.
 
-The proposed live topology is one Reserved VM, one web process and one bound
-worker. (#48 note: this is the development/staging packaging only. The production
-target remains Technical Specification 19.3, with the agent on LiveKit Cloud; the
-conflict is a pending owner decision in [the release runbook](RELEASE_RUNBOOK.md).)
-`packaging/replit-staging.toml.example` is a reference, not applied
-workspace configuration. Its staging command intentionally fails closed.
+The live topology is decided (D1 in [decisions](DECISIONS.md#release-and-pilot-operations)):
+one Reserved VM runs **one web process only**; the agent is a LiveKit Cloud hosted
+agent. The bundled web-plus-worker arrangement from #93 is a local development
+and testing tool only, and `process_environment("worker", ...)` refuses any
+`APP_ENV` other than `development`. `packaging/replit-staging.toml.example` is the
+web-only reference configuration, not applied workspace configuration. Its run
+command uses the live web profile (`--profile staging`: one `uvicorn --workers 1`,
+no migration, no agent), which exits 2 while
+[the release runbook](RELEASE_RUNBOOK.md) section 1 has open blocker codes.
 Do not activate it or substitute the mock profile for live staging.
 Web and worker environment allowlists are separate; only explicitly supplied
 values reach either process. The future owner-approved release must reconcile

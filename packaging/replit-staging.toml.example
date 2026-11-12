@@ -1,21 +1,27 @@
-# Reference only: do not apply to workspace settings or publish under this issue.
-# This is the #93 development/staging packaging: one Reserved VM, one web process,
-# one bound worker. It is NOT the production target. Technical Specification 19.3
-# places the production agent on LiveKit Cloud; see the hosting conflict section of
-# docs/RELEASE_RUNBOOK.md (pending owner decision).
-# The staging runner intentionally exits 2 until separately approved blockers
-# (worker, hosting, rollout order, database ownership, access restrictions,
-# privacy/E2E) are resolved.
-# Replace the revision and paths only through an approved immutable release flow.
-# No schema mutation belongs in build or run.
+# Reference only: do not apply to workspace settings or publish without the owner's
+# explicit authorization for the named environment.
+#
+# Decision D1 (docs/DECISIONS.md): web API and built client on ONE Replit Reserved
+# VM, one process; the agent is a LiveKit Cloud hosted agent and is NOT started
+# here. Decision D4: Alembic is the only schema authority; migrations run by hand
+# while drained, never in build or run. Replit managed schema publishing stays off.
+#
+# Build: produce the private release bundle from the reviewed SHA (this builds the
+# client with the pinned Node/npm and refuses other tool versions or a dirty tree),
+# install its hashed runtime requirements, then verify and install the wheels.
+# Run: the web-only live profile starts exactly one `uvicorn ... --workers 1`
+# bound to 0.0.0.0:5000 with the web secret allowlist, exposes /api/health and
+# exits 2 while docs/RELEASE_RUNBOOK.md section 1 has open blocker codes.
+#
+# Replace REVIEWED_40_CHARACTER_SHA and /approved/python only through the release
+# checklist. The pinned uv 0.13.7, Node 24.15.0 and npm 11.12.1 must be on PATH in
+# the build (docs/PILOT_SETUP_CHECKLIST.md step 1).
 [deployment]
 deploymentTarget = "vm"
-build = ["python", "-B", "-m", "scripts.release.install", "--release", "/approved/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--python", "/approved/python"]
-run = ["python", "-B", "-m", "scripts.release.run", "--release", "/approved/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging"]
+build = ["sh", "-c", "python -B -m scripts.release.build --sha REVIEWED_40_CHARACTER_SHA --output generated-artifacts/candidate && uv pip install --python /approved/python --require-hashes -r generated-artifacts/candidate/release/runtime-requirements.txt && /approved/python -B -m scripts.release.install --release generated-artifacts/candidate/release --expected-sha REVIEWED_40_CHARACTER_SHA --python /approved/python"]
+run = ["/approved/python", "-B", "-m", "scripts.release.run", "--release", "generated-artifacts/candidate/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging", "--port", "5000"]
 
-# Future approved web command binds 0.0.0.0:5000 with --workers 1.
-# Future approved worker command uses the same release with a distinct env map.
-# Only the web port is externally mapped; internal API authorization remains.
+# Only the web port is externally mapped. Health: GET /api/health.
 [[ports]]
 localPort = 5000
 externalPort = 80

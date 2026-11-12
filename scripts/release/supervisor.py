@@ -58,6 +58,10 @@ _WORKER = {
 def process_environment(
     role: Literal["web", "worker"], values: Mapping[str, str]
 ) -> dict[str, str]:
+    # Decision D1: the production agent is a LiveKit Cloud hosted agent. A worker
+    # started from this bundle is a local development and testing tool only.
+    if role == "worker" and values.get("APP_ENV", "development").strip().lower() != "development":
+        raise ReleaseError("bundled_worker_development_only")
     allowed = _COMMON | (_WEB if role == "web" else _WORKER)
     return clean_environment() | {key: value for key, value in values.items() if key in allowed}
 
