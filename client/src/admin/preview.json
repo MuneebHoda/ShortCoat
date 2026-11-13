@@ -77,8 +77,16 @@
       "id": "coming_soon",
       "title": "Coming-soon specialty demand",
       "columns": ["Specialty", "Distinct tap milestones"],
-      "rows": [["unattributed", 1]],
-      "note": "Approved ingestion stores empty properties for specialty taps; their target is unavailable. No specialty is inferred from a later interview. These are deduplicated milestones, not all taps."
+      "rows": [
+        ["general-surgery", 0],
+        ["family-medicine", 0],
+        ["pediatrics", 0],
+        ["pediatric-neurology", 0],
+        ["psychiatry", 0],
+        ["pmr", 0],
+        ["unattributed", 1]
+      ],
+      "note": "Each tap records which coming-soon specialty was chosen, from a fixed list (#114); taps recorded before that have no specialty and are unattributed. No specialty is inferred from a later interview. These are deduplicated milestones (once per visitor and specialty), not all taps."
     },
     {
       "id": "surveys",

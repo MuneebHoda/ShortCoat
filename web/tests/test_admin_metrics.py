@@ -19,6 +19,7 @@ from matchwise_web.admin.seed import (
 )
 from matchwise_web.admin.service import export_csv, spreadsheet_cell
 from matchwise_web.config import WebSettings
+from matchwise_web.db.schema import COMING_SOON_SPECIALTIES
 
 
 def test_every_panel_has_independent_known_counts_and_costs() -> None:
@@ -43,7 +44,11 @@ def test_every_panel_has_independent_known_counts_and_costs() -> None:
     assert tables["daily"].rows == (("2026-11-01", 2, 2, 1), ("2026-11-02", 2, 1, 1))
     assert tables["specialties"].rows == (("general-surgery", 1, 4), ("internal-medicine", 3, 4))
     assert tables["styles"].rows == (("behavioral", 1, 4), ("traditional", 4, 4))
-    assert tables["coming_soon"].rows == (("unattributed", 1),)
+    # One older empty-props tap: every listed specialty reads 0 (#114).
+    assert tables["coming_soon"].rows == (
+        *((name, 0) for name in COMING_SOON_SPECIALTIES),
+        ("unattributed", 1),
+    )
     ratings = {(row[0], row[1]): row[2:] for row in tables["surveys"].rows}
     assert ratings["post_report", "usefulness"] == (4.0, 2, 3)
     assert ratings["post_report", "realism"] == (3.0, 2, 3)
