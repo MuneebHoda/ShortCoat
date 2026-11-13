@@ -11,13 +11,13 @@ The inspected `main` is `3061ca03ec26a7137ebd027ca1ebc867a5eb9dee`.
 | PR | Inspected head | Integration state |
 | --- | --- | --- |
 | #121 | `af8efaaed6d4b07a0bfd1877734ca5668a72a221` | Merged as `812925ca2ed5000795562a7a66a2aa3bea783add`, an ancestor of main. |
-| #119 (#115 report step) | `5a7c1e3c744701766cc3c4df60f681eb1a41dba4` | Its complete implementation is the parent of #121's delivery-metrics commit. Main contains it, plus delivery collection. It is not a release prerequisite to merge #119 again. |
+| #119 (#115 report step) | Reconciled at `a13c9d983d546286b45c30f20eef4f02d30b70ef` | Original `5a7c1e3` is the parent of #121's delivery-metrics commit. All four stale conflicts are resolved using the newer main versions; the entire reconciled tree equals main. No additional reporting implementation is needed. |
 | #116 (#42 camera) | `0906b71363db7cd0ded1319baf0af1eb61f37447` | Independently reviewed first; this head is already an ancestor of #122. GitHub currently reports no conflict. |
 | #122 (#114 journey) | Exact updated SHA and CI linked in the PR verification comment | Includes main and #116; requires independent human review after #116. |
 
 Human integration order: **#116, then #122**. Keep the merged #121 reporting and
-delivery collection. The old #119 branch needs reconciliation with main for
-review hygiene; it must not replace the newer main implementation. No PR is
+delivery collection. #119 is reconciled for review hygiene and has no remaining
+source diff against main; a human can close it as superseded. No PR is
 merged by this task. Recheck branch heads before integration, since other agents
 can update them.
 
