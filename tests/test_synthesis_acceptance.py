@@ -3,7 +3,6 @@
 import asyncio
 import json
 
-import anthropic
 import httpx2
 import pytest
 from matchwise_core.report.models import ReportJudgments
@@ -46,8 +45,10 @@ def test_one_request(kind: str, category: str, valid: bool) -> None:
         assert body["output_config"]["effort"] == "low"
         assert body["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
         assert request.headers["anthropic-version"] == "2023-06-01"
-        assert body["output_config"]["format"]["schema"] == anthropic.transform_schema(
-            ReportJudgments
+        assert body["output_config"] == {"effort": "low"}
+        assert "output_format" not in body and "tools" not in body
+        assert json.loads(body["system"][-1]["text"].split("\n", 1)[1]) == (
+            ReportJudgments.model_json_schema(by_alias=True)
         )
         if kind.isdigit():
             return httpx2.Response(

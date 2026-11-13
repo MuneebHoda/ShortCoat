@@ -1,101 +1,89 @@
-# Synthesis provider schema compatibility (#107)
+# ReportJudgments JSON text and validation (#107)
 
 ## Status and authority
 
-**Offline implementation; live acceptance is not established.** The owner reports
-that full Synthesis was rejected for compiled grammar size even after PR #125
-reduced its counted unions from 18 to 12. The standalone ItemResult request was
-accepted. Numerical schema conformance alone did not establish compilation.
+**Offline verified; live acceptance remains unverified.** The owner reports that
+both full Synthesis and compact ReportJudgments were rejected because Anthropic's
+compiled grammar was too large. The owner authorized a report-only JSON text
+alternative on PR #127 and stopped further strict-schema rewrites and diagnostic
+expansion. No live request is authorized by this implementation.
 
-The owner explicitly approved ReportJudgments and deterministic assembly after
-the read-only proposal. This continues #107's [conditional approval](https://github.com/MuneebHoda/ShortCoat/issues/107#issuecomment-6832153019)
-without changing scoring, evidence checks, prompts or faculty instructions. It
-does not authorize a live call. Both the five-case diagnostic and earlier
-acceptance authorization are consumed. The planner (#102) is unchanged.
+The ITEM stage and deterministic assembly from PR #127 remain. No changes are
+made to the CV planner, other provider calls, model, SDK, API version, faculty
+instructions, scoring, original validators, delivery or PDF.
 
-## Exact pinned schema and counts
+## Narrow provider behavior
 
-Baseline main: `8adda7b1157fc54b8aa6d672135f982dd6f42627`. The implementation
-reuses PR #126's guarded harness from `fc1e6271d82105be74e020021b6419ba62a148ce`.
-That PR was closed unmerged; this focused PR targets main directly, includes the
-existing harness, and excludes the five-case matrix changes.
-The pinned SDK remains `anthropic==1.17.0`. Each provider request has one JSON
-output schema and no strict tools. Counts expand local `$ref` per use, using the
-existing conservative budget walker. Bytes are compact, sorted-key schema JSON,
-not provider token counts or compiled grammar bytes.
+The pinned SDK remains `anthropic==1.17.0`. Its OutputConfigParam makes `format`
+optional, independently of `effort`. The existing adapter already returns one
+text completion to the gateway's validator; no second provider or orchestration
+layer is needed.
 
-| Schema | Optional parameters | Expanded unions | Unsupported features detected |
-| --- | --- | --- | --- |
-| Original full Synthesis, validation model only | 6 | 18 | none |
-| Historical PR #125 Synthesis wire, removed | 6 | 12 | none |
-| ReportJudgments, now sent | 5 | 8 | none |
-| Standalone ItemResult, unchanged | 1 | 10 | none |
-| Report warm-up, unchanged | 0 | 0 | none |
-| Planner wire schema, unchanged | 0 | 10 | none |
+Only `schema is ReportJudgments` omits `output_config.format`. That request uses
+`output_config={"effort":"low"}`, with no legacy output_format or strict tools.
+Original evaluator system blocks remain unchanged. One additional static system
+block asks for a bare JSON object and contains the original
+`ReportJudgments.model_json_schema(by_alias=True)` as a text format guide. There
+is no SDK schema transformation, and no strict output schema is sent for
+compilation on this path.
 
-The new schema is 6,849 bytes, with 13 reachable definitions, 16 expanded objects
-and 49 expanded properties. The removed wire schema was 10,107 bytes, with 17
-definitions, 23 objects and 80 properties. The new canonical schema SHA-256 is
-`a0257f11f42b636442e954c6e9fbf46608378c0583a93b2189d57d3a340fcb11`.
+The added block contains model structure only, never student content. It uses
+the same existing one-hour static-cache TTL. The original static prefix, input
+data, thinking mode, token caps, API header and request/response bounds remain.
+The guide is included in the existing request-size check. Response guards still
+require normal completion and a single text block; refusals, truncation and
+unexpected content shapes remain failures.
 
-The [official documentation](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#schema-complexity-limits)
-also describes internal limits involving optional fields, unions and nesting.
-These measurements demonstrate structural reduction, not successful compilation.
+PlannerOutput, ItemResult, warm-up and all other schema types retain their
+existing strict output configuration. Existing SDK tests verify the exact ITEM
+and warm-up schemas and unchanged system blocks; planner and generic-provider
+regressions remain. The budget inventory covers the three actual strict schemas
+and explicitly accounts for ReportJudgments as the only JSON-text type. It does
+not add an over-budget strict-schema exception.
 
-## Assembly and invariant preservation
+## Validation, assembly and bounded repair
 
-ITEM requests still use the original SDK-transformed ItemResult and original
-validator. The final request uses `anthropic.transform_schema(ReportJudgments)`:
-the existing ScoreSheet and a ReportLevelFeedback containing every Feedback field
-except `items`. No ItemResult, STAR, per-item domain evidence or CV-opportunity
-definition remains in this output grammar. Input item results remain untrusted
-data in the existing synthesis prompt; they are not part of the output grammar.
+The response is parsed as JSON without stripping fences, extracting substrings
+or accepting surrounding commentary. The unchanged ReportJudgments model remains
+authoritative. The existing assembly callback inserts the previously validated
+ItemResults in asked order, then invokes the unchanged original Synthesis model,
+ReportValidator and deterministic score math. Provider-supplied items remain
+forbidden; missing, duplicate or tampered retained items remain invalid.
 
-`validate_synthesis_judgments` parses the compact response, inserts the validated
-items in asked order, then calls the unchanged `ReportValidator.validate_synthesis`.
-That parses the original Synthesis and performs the original score math, grounding,
-domain coverage, item equality and completeness checks. No scores or narratives
-are manufactured. Provider-supplied items fail the compact closed-object check.
-Missing, duplicated or invalid retained items still fail final validation.
+A malformed or semantically invalid text completion can use only the gateway's
+existing single validation repair, within the same absolute deadline. Both
+attempts use the same static guide and unchanged input/repair envelope. Two
+invalid responses never become a complete report; the existing fallback retains
+only independently validated items. HTTP errors, refusal, truncation, timeout and
+cancellation retain their existing fail-closed behavior. No retries or deadlines
+are added.
 
-The supplied ItemResult, Feedback and Synthesis models, scoring, evidence checks,
-prompts, delivery envelope and PDF contracts are unchanged. The obsolete
-Synthesis-only adapter is removed; the provider uses its existing generic SDK
-transformation for ReportJudgments. There are no extra calls or retries. Existing
-deadlines, token caps, fallback/partial outcomes and privacy cleanup remain.
-Every actual gateway schema remains covered by the existing budget audit; there
-is no over-budget exception for the full validation-only Synthesis model.
+There is no provider-side shape guarantee for this text path. Real output may
+fail JSON, scoring, evidence or narrative checks even after repair. This is an
+open live acceptance risk, not permission to relax a validator.
 
-## Verification and minimum future acceptance
+## Offline checks and next acceptance
 
-Run the repository's full README Checks. Focused offline command:
+Reuse the existing SDK, gateway, report validation/evaluation, score, budget,
+agent delivery and PDF tests, then run the full README checks. Regression tests
+exercise valid text -> assembly -> original validation, malformed/invalid first
+responses repaired once, two-invalid exhaustion, fenced/prose rejection, and
+unchanged strict calls. No diagnostic scripts or classifier expansion are added.
 
-```sh
-uv run --all-packages --locked pytest -q core/tests/test_synthesis_wire_schema.py core/tests/test_structured_schema_budget.py core/tests/test_report_validation.py core/tests/test_report_scoring.py core/tests/test_report_evaluation.py tests/test_synthesis_acceptance.py
-```
+PR #127 reuses the guarded harness from closed PR #126. The existing harness
+already calls ReportJudgments and the production assembly callback, so it now
+exercises JSON text automatically. Its code and one-request gates are unchanged;
+see [SYNTHESIS_ACCEPTANCE.md](SYNTHESIS_ACCEPTANCE.md).
 
-Existing tests use fake providers or MockTransport. The SDK/acceptance tests
-forbid real HTTP. Tests compare the exact compact schema with the original minus
-only the item subtree, preserve original negative controls and exercise the real
-SDK -> assembly -> original model -> validator path. Exact-head checks belong in
-the focused draft PR. No live acceptance result is claimed.
+**The next live acceptance requires separate explicit authorization at the exact
+reviewed SHA.** Use one fictional ReportJudgments request, the pinned model and
+settings, 4096 output tokens, ten seconds, zero SDK retries, no warm-up, ITEM
+request, gateway repair or repeat of the consumed diagnostic. Keep content in
+memory and emit only the existing status/category/duration/count/validation fields.
 
-**Proposed minimum, requiring new explicit authorization:** one development
-Anthropic request at the reviewed candidate SHA, using the production
-`AnthropicProvider.complete` route with `schema=ReportJudgments`. Keep the pinned
-report model/settings/API version, cap at 4096 output tokens, ten seconds, SDK
-retries zero. Do not use the gateway's repair loop or repeat the five-case matrix
-or successful ItemResult case.
-
-Reuse PR #126's guarded harness, now targeting the compact response and production
-assembly callback. It holds one validator-positive fictional report and item in
-memory, without warm-up, repair or ItemResult requests. It validates the assembled
-report with the original Synthesis and ReportValidator. It tests compilation and
-assembly, not model scoring quality. See [SYNTHESIS_ACCEPTANCE.md](SYNTHESIS_ACCEPTANCE.md)
-for the unchanged gates, sanitized output and cleanup rules.
-
-Acceptance requires exactly one successful response and both original validators
-passing. Timeout is inconclusive; 400, malformed/refused or truncated output is
-not acceptance. Stop after that one request regardless of result. Any later
-request needs separate authorization. This test does not certify full-report
-latency, complete interview operation, delivery/PDF download or the CV planner.
+HTTP 200 alone is not acceptance. Require normal completion, exactly one request,
+a valid ReportJudgments response, deterministic assembly and a complete report
+accepted by the original Synthesis and ReportValidator. Invalid JSON, scores,
+evidence, refusal or truncation fail; timeout is inconclusive. Stop after every
+outcome. This verifies a validated synthetic report response, not model scoring
+quality or a complete interview-to-PDF journey.

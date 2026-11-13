@@ -1,4 +1,4 @@
-"""Pinned non-live Anthropic structured-output adapter, with no ambient routing."""
+"""Pinned Anthropic adapter; ReportJudgments uses JSON text validated by its caller."""
 
 import asyncio
 import json
@@ -10,9 +10,10 @@ from collections.abc import AsyncIterator
 
 import anthropic
 import httpx2
-from anthropic.types import TextBlockParam, ThinkingConfigParam
+from anthropic.types import OutputConfigParam, TextBlockParam, ThinkingConfigParam
 from pydantic import BaseModel
 
+from matchwise_core.report.models import ReportJudgments
 from matchwise_core.schemas.cv import PlannerOutput
 
 from .contracts import (
@@ -187,6 +188,7 @@ class AnthropicProvider:
         code: ErrorCode = "unavailable"
         result = None
         output_schema = {}
+        output_config: OutputConfigParam = {"effort": "low"}
         cancelled = False
         try:
             if self._closed:
@@ -211,10 +213,23 @@ class AnthropicProvider:
                 {"type": "text", "text": text, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
                 for text in system
             ]
-            if schema is PlannerOutput:
-                output_schema = planner_wire_schema()
+            if schema is ReportJudgments:
+                system_blocks.append(
+                    {
+                        "type": "text",
+                        "text": "Return only one JSON object matching this response schema. "
+                        "Do not include Markdown fences or commentary.\n"
+                        + json.dumps(schema.model_json_schema(by_alias=True), ensure_ascii=False),
+                        "cache_control": {"type": "ephemeral", "ttl": "1h"},
+                    }
+                )
             else:
-                output_schema = anthropic.transform_schema(schema)
+                output_schema = (
+                    planner_wire_schema()
+                    if schema is PlannerOutput
+                    else anthropic.transform_schema(schema)
+                )
+                output_config["format"] = {"type": "json_schema", "schema": output_schema}
             # Bound before SDK serialization as well as at the transport boundary.
             if (
                 len(
@@ -231,10 +246,7 @@ class AnthropicProvider:
                 system=system_blocks,
                 messages=[{"role": "user", "content": data}],
                 thinking=thinking,
-                output_config={
-                    "effort": "low",
-                    "format": {"type": "json_schema", "schema": output_schema},
-                },
+                output_config=output_config,
                 timeout=timeout,
             )
             usage = TokenUsage(
@@ -283,6 +295,7 @@ class AnthropicProvider:
             system_blocks.clear()
             result = None
             output_schema.clear()
+            output_config = {}
         if cancelled:
             raise asyncio.CancelledError
         fail(code, usage=usage)
