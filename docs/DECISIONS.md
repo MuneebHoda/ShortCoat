@@ -17,6 +17,25 @@ Recorded 2026-11-12 under #48 (PR #105). Approval: Taha Nasim (`tahanasim11`, pr
 - 2026-11-12 | D6 refunds: an interview that ends because of a system-side cause (agent crash or loss, a deploy or restart, a hard kill, a provider failure) is refunded, following Technical Specification 4.9. An interview that the student ends or abandons uses up their allowance. When no report can be produced because the evaluator or its provider failed, the interview is refunded on the agent's server-side signal; it counts as used only when a report was produced and the student left before receiving it. A browser claim alone never triggers a refund (OPEN_DECISIONS, decision 3) | Technical Specification 4.9; PRD FR-6 | Taha
 - 2026-11-12 | D6 supersedes Technical Specification 11.3's sentence "Abandoned interviews stay counted if they passed 5 minutes." The agent keeps posting progress while the student is paused or disconnected (OPEN_DECISIONS, decision 3), so a missing heartbeat means a system-side loss and the reaper refunds it. A student who stays disconnected for more than 2 minutes is still ended by the agent as `client_disconnected`, which keeps its existing technical-error refund. The specification text is protected and unchanged | D6 above | Taha
 
+## Live report step (#115)
+
+Recorded 2026-11-12 under #115. Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, issue #115 and the plan approval in chat (Q1, Q4, Q5, Q6, Q8).
+
+- 2026-11-12 | Pilot report display: `SHOW_DOMAIN_SCORES=false`, `SHOW_WEIGHTED_AVERAGE=true`, `SHOW_GLOBAL_RATING=true`. The rating is labeled "How a faculty rater might rank this interview" with a fixed line that it is not a prediction of match results. Also shown: the coaching summary, per-question detail and three things to practice | Issue #115 | Taha
+- 2026-11-12 | Report failures: `report_unavailable` (evaluator or provider failure, nothing produced) is refunded through the #113 signal; `report_undelivered` (a produced report the student did not acknowledge) keeps the interview counted | Issue #115; D6 | Taha
+- 2026-11-12 | Report generation bounds: ITEM concurrency 6 and an absolute deadline 120 s after the interview ends. Per-call ceilings, each covering the request and its one repair: setup 10 s (unchanged), report ITEM 30 s, report SYNTHESIS 60 s, never past the absolute deadline. No extra retries | Plan Q4 | Taha
+- 2026-11-12 | Camera numbers never reach domain scoring, the weighted average or the global rating. Because the protected Prompt Architecture places scoring and camera comments in one SYNTHESIS request, the agent passes **no** camera input to the evaluator (camera input is optional there); the browser shows its own measured totals and tips (#42). A test with a negative control proves the scores are identical with and without camera input | Plan Q1 condition | Taha (implementation choice by Claude Code, for confirmation)
+- 2026-11-12 | Report generation time is recorded as a number only: the agent prints one numbers-only JSON line per interview (`reportGenerationSeconds`, `reportStatus`, `reportDelivered`), like the existing latency report. Storing it in `interviews.timings` would need a migration of that column's check constraint, which #115 does not include | Plan Q6, adjusted | Claude Code (for confirmation)
+- 2026-11-12 | `SHOW_DOMAIN_SCORES`, `SHOW_WEIGHTED_AVERAGE` and `SHOW_GLOBAL_RATING` are passed to the live web process (web allowlist in `scripts/release/supervisor.py`) | Plan Q5 | Taha
+
+## Delivery metrics in the live agent (#120)
+
+Recorded 2026-11-12 under #120. Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, in chat ("F3 (delivery metrics): approved ... Record timings and counts only, no content. Mark fillers unavailable if Soniox doesn't provide them through the plugin.").
+
+- 2026-11-12 | The agent collects per answer only numbers: speaking intervals from the SDK's `user_state_changed` events, when the interviewer's turn stopped playing (`agent_state_changed`), pause and disconnect intervals, and a word count taken when the turn is finalized (the text is not kept). The existing `compute_delivery_metrics` turns them into pace, long pauses, answer length and response start (fallback path of Technical Specification 13, `vad_segments`) | Issue #120 | Taha
+- 2026-11-12 | Filler words are reported unavailable. Disfluency preservation through the pinned Soniox plugin is not verified here, and the core function marks fillers unavailable until an operational rule is approved | Issue #120 | Taha
+- 2026-11-12 | Only answers in the report's own completed segments are measured, and spoken timing is dropped for an item that was answered by typing, so delivery numbers can never make the evaluator reject a report. A failing collector leaves the report without delivery numbers | Implementation choice | Claude Code (for review)
+
 ## Build process
 
 - 2026-11-03 | The app is built with OpenAI Codex instead of Claude Code. `AGENTS.md` replaces `CLAUDE.md`; `docs/codex-tasks/M0` to `M7` replace `BUILD_PROMPT.md`; each milestone starts with an ExecPlan in `.agent/plans/` | Codex access is provided through Taha's job | Taha
@@ -78,6 +97,6 @@ Every **(verify)** item in the spec, resolved by Codex with live documentation. 
 | 8 | FastAPI `UploadFile` spooling and memory-only reads | | |
 | 10.3 | Per-session `record=False` (or equivalent) and project observability settings | | |
 | 11.3 | `room_finished` webhook setup | | |
-| 13 | Soniox disfluencies (filler words) through the plugin | | |
+| 13 | Soniox disfluencies (filler words) through the plugin | Not verified; fillers are reported unavailable (#120) | Owner decision 2026-11-12 (#120) |
 | 18 | Agent console and dev-mode tooling | | |
 | n/a | Exact model IDs for Claude Haiku 5.5 and Claude Sonnet 5.5 | | |

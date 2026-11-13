@@ -60,6 +60,14 @@ class LifecycleSink(Protocol):
 AckCode = Literal["accepted", "duplicate", "stale", "invalid_state", "ended", "busy"]
 
 
+class TimingObserver(Protocol):
+    """Numbers-only delivery timing (#120): finalized turns and suspension state."""
+
+    def turn(self, turn: ConversationTurn) -> None: ...
+
+    def suspended(self, value: bool) -> None: ...
+
+
 class InterviewRuntime:
     def __init__(
         self,
@@ -71,7 +79,9 @@ class InterviewRuntime:
         clock: Clock,
         report_consumer: ReportConsumer | None = None,
         evaluator_inputs: EvaluatorInputs | None = None,
+        observer: TimingObserver | None = None,
     ) -> None:
+        self._observer = observer
         if interview_id.version != 4:
             evaluator_inputs = None
             raise ControlError("invalid_message")
@@ -199,6 +209,11 @@ class InterviewRuntime:
         self._spawn(self.publish_status)
 
     def _on_caption(self, turn: ConversationTurn) -> None:
+        if self._observer is not None:
+            try:
+                self._observer.turn(turn)
+            except Exception:
+                pass  # Timing is optional; it never affects the interview.
         self._spawn(lambda: bounded(lambda: self.transport.caption(turn)))
 
     def _on_terminal(self, snapshot: TerminalSnapshot) -> None:
@@ -406,6 +421,12 @@ class InterviewRuntime:
             except TimeoutError:
                 await self.provider_failure()
         self._refresh_revision()
+        if self._observer is not None:
+            current = self.coordinator.state
+            try:
+                self._observer.suspended(current.paused or current.disconnected)
+            except Exception:
+                pass
         if self.clock.now() - self._last_status >= 5 or previous != self._fingerprint:
             await self.publish_status()
         if (
