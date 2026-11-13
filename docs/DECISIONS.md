@@ -6,6 +6,8 @@ Entry format: `YYYY-MM-DD | decision or fact | why or source (link) | who`
 
 ## Release and pilot operations
 
+- 2026-11-12 | Restricted staging uses dedicated externally managed PostgreSQL, preserving D4's Alembic-only schema authority. It must not reuse the demo database. This choice does not authorize provisioning, spending, credential changes or migrations | Owner selected "External PostgreSQL (recommended)" during the Replit pipeline migration | Taha
+
 Recorded 2026-11-12 under #48 (PR #105). Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, in the coordinated "next issues and voice-only production readiness" request. These entries record decisions only. Each code change they need has its own approved issue.
 
 - 2026-11-12 | D1 hosting (runbook blocker B2): Option A. The web API and built client run as a single instance on one Replit Reserved VM. The agent is a LiveKit Cloud hosted agent built from `agent/Dockerfile` and deployed with the `lk` CLI. Separate `matchwise-dev` and `matchwise-prod` LiveKit projects. The #93 single-VM web-plus-worker bundle is a local development and testing tool only, never a production path | Matches Technical Specification 19.3, so no erratum is needed; [release runbook](RELEASE_RUNBOOK.md) section 4 | Taha

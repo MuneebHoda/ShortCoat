@@ -21,11 +21,20 @@ def create_metadata_engine(database_url: SecretStr) -> Engine:
             raise ValueError
         if not url.database:
             raise ValueError
+        connect_args: dict[str, str | int] = {"connect_timeout": 5}
+        if (url.host or "").lower().endswith(".neon.tech"):
+            # Neon connections must validate the certificate and hostname.
+            # Psycopg keyword arguments override weaker URL query parameters.
+            # Preserve an explicit CA bundle; otherwise use libpq's system trust.
+            root_cert = url.query.get("sslrootcert", "system")
+            if not isinstance(root_cert, str) or not root_cert:
+                raise ValueError
+            connect_args.update(sslmode="verify-full", sslrootcert=root_cert)
         engine = create_engine(
             url.set(drivername="postgresql+psycopg"),
             echo=False,
             hide_parameters=True,
-            connect_args={"connect_timeout": 5},
+            connect_args=connect_args,
         )
     except Exception:
         failed = True
