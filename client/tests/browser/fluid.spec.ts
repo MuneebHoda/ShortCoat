@@ -34,7 +34,17 @@ const configuration: PublicConfig = {
   },
 };
 
-async function open(page: Page) {
+// Since #114 the production app sends a signed-out visitor from /setup to
+// sign-in. Tests that visit the animated setup preview open the mock-mode app,
+// whose previews send no analytics at all.
+async function open(page: Page, { preview = false } = {}) {
+  const served = preview
+    ? {
+        ...configuration,
+        features: { ...configuration.features, mockMode: true },
+      }
+    : configuration;
+  const counted = preview ? [] : ["visit"];
   const requests: { url: string; method: string; type: string }[] = [];
   const errors: string[] = [];
   const events: string[] = [];
@@ -82,8 +92,7 @@ async function open(page: Page) {
     if (path === "/api/events") {
       events.push(readAnalyticsType(route.request()));
       await route.fulfill({ json: { schemaVersion: 1, code: "accepted" } });
-    } else if (path === "/api/config")
-      await route.fulfill({ json: configuration });
+    } else if (path === "/api/config") await route.fulfill({ json: served });
     else if (path === "/api/auth/me")
       await route.fulfill({
         status: 401,
@@ -102,14 +111,14 @@ async function open(page: Page) {
       name: "Find your voice before interview day.",
     }),
   ).toBeVisible();
-  await expect.poll(() => events).toEqual(["visit"]);
+  await expect.poll(() => events).toEqual(counted);
   const initialApi = requests.filter((request) =>
     new URL(request.url).pathname.startsWith("/api/"),
   );
   const initialCount = requests.length;
   return async () => {
     expect(errors).toEqual([]);
-    expect(events).toEqual(["visit"]);
+    expect(events).toEqual(counted);
     expect(
       requests.filter((request) =>
         new URL(request.url).pathname.startsWith("/api/"),
@@ -215,7 +224,7 @@ test("3D sculpture has keyboard alternatives and remains presentation-only", asy
 test("motion off pauses playback and remains in memory across routes without resuming", async ({
   page,
 }) => {
-  const verify = await open(page);
+  const verify = await open(page, { preview: true });
   await expect(motion(page)).toBeChecked();
   await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(
@@ -388,7 +397,7 @@ test("route changes dispose the old scene and never accumulate canvases", async 
       )
       .toEqual([...Array<boolean>(count - 1).fill(true), false]);
   }
-  const verify = await open(page);
+  const verify = await open(page, { preview: true });
   for (let visit = 0; visit < 3; visit += 1) {
     await painted(presence(page));
     await expect(page.locator("canvas")).toHaveCount(1);
