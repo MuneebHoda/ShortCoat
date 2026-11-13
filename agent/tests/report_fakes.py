@@ -85,7 +85,6 @@ def synthesis_candidate(data: dict[str, Any], prompts: EvaluatorPrompts) -> dict
         },
         "feedback": {
             "summary": {"strongest": [], "weakest": [], "modelAnswer": None},
-            "items": items,
             "applicantQuestions": [],
             "delivery": [],
             "flagsCoaching": [],

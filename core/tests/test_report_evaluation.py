@@ -41,6 +41,7 @@ def test_parallel_items_then_synthesis_have_bounded_concurrency_and_code_math(
         result = await evaluator.evaluate(make_context(prompts, 5), deadline=time.monotonic() + 5)
         assert result.outcome.status == "complete" and result.outcome.report is not None
         assert result.outcome.report.score_sheet.weighted_average == 3.0
+        assert result.outcome.report.feedback.items == result.outcome.items
         assert provider.maximum == 2 and provider.active == 0
         assert [r[1]["mode"] for r in provider.requests] == ["ITEM"] * 5 + ["SYNTHESIS"]
         assert [i.item_id for i in result.outcome.items] == [

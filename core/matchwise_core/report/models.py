@@ -183,3 +183,18 @@ class Feedback(ReportModel):
 class Synthesis(ReportModel):
     score_sheet: ScoreSheet
     feedback: Feedback
+
+
+class ReportLevelFeedback(ReportModel):
+    summary: Summary
+    applicant_questions: Annotated[tuple[ApplicantQuestion, ...], Field(max_length=32)]
+    delivery: Annotated[tuple[DeliveryComment, ...], Field(max_length=4)]
+    camera_presence: Annotated[tuple[CameraComment, ...], Field(max_length=4)] | None = None
+    flags_coaching: Strings
+    practice_next: Annotated[tuple[Text, ...], Field(min_length=3, max_length=3)]
+    transcription_caveat: Text | None = None
+
+
+class ReportJudgments(ReportModel):
+    score_sheet: ScoreSheet
+    feedback: ReportLevelFeedback

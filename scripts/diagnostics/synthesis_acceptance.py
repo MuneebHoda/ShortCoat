@@ -13,7 +13,8 @@ import httpx2
 from matchwise_core.instructions.models import Domains
 from matchwise_core.llm import AnthropicProvider, GatewayError
 from matchwise_core.report.context import AnswerSegment, AskedItem, ReportContext
-from matchwise_core.report.models import Synthesis
+from matchwise_core.report.evaluation import validate_synthesis_judgments
+from matchwise_core.report.models import ReportJudgments, Synthesis
 from matchwise_core.report.validation import ReportValidator
 
 from .anthropic_errors import ERROR_BODY_LIMIT, RejectionCategory, classify_error_bytes
@@ -200,14 +201,13 @@ async def run_acceptance(
                     "as JSON without changing values. Add only schema-required default fields.",
                 ),
                 data=report,
-                schema=Synthesis,
+                schema=ReportJudgments,
                 timeout=DEADLINE,
                 max_tokens=4096,
             )
             raw = completion.raw_json
             del completion
-            Synthesis.model_validate_json(raw)
-            outcome = validator.validate_synthesis(raw, (validated_item,))
+            outcome = validate_synthesis_judgments(validator, (validated_item,), raw)
             valid = outcome.status == "complete" and outcome.report is not None
             category = "success" if valid else "validation_failed"
     except TimeoutError:

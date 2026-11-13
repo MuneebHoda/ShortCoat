@@ -23,9 +23,8 @@ from typing import Any
 import anthropic
 import pytest
 from matchwise_core.llm.cv_wire_schema import planner_wire_schema
-from matchwise_core.llm.synthesis_wire_schema import synthesis_wire_schema
 from matchwise_core.report.evaluation import _Warmup
-from matchwise_core.report.models import ItemResult, Synthesis
+from matchwise_core.report.models import ItemResult, ReportJudgments
 from matchwise_core.schemas.cv import PlannerOutput
 from pydantic import BaseModel
 
@@ -76,7 +75,7 @@ GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
     "setup PlannerOutput (wire)": planner_wire_schema(),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
-    "report Synthesis": synthesis_wire_schema(),
+    "report ReportJudgments": anthropic.transform_schema(ReportJudgments),
 }
 
 
@@ -232,5 +231,5 @@ def test_budget_covers_every_schema_sent_through_the_gateway() -> None:
     sent = _schema_names(root / "llm" / "setup.py") | _schema_names(
         root / "report" / "evaluation.py"
     )
-    covered: set[type[BaseModel]] = {PlannerOutput, _Warmup, ItemResult, Synthesis}
+    covered: set[type[BaseModel]] = {PlannerOutput, _Warmup, ItemResult, ReportJudgments}
     assert sent == {model.__name__ for model in covered}

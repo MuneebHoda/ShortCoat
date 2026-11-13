@@ -6,21 +6,29 @@ approval for one execution at the reviewed harness commit. Never repeat the
 consumed five-case matrix.
 
 The owner reports that the earlier PR #126 invocation also returned HTTP 400.
-Its authorization is consumed too. This diagnostic correction is offline only;
-it neither repairs the application schema nor authorizes a replacement request.
+Its authorization is consumed too. That invocation predates the compact response.
+The current implementation is verified offline only and does not authorize a
+replacement request.
 
-The harness calls `AnthropicProvider.complete(schema=Synthesis)` directly,
-therefore exercising the current wire schema from PR #125. It never uses Gateway,
+The harness calls `AnthropicProvider.complete(schema=ReportJudgments)` directly,
+therefore exercising the compact production response schema. It never uses Gateway,
 its repair path, the evaluator's warm-up, or an ItemResult provider request.
 The fixture is one fictional asked item, answer, validated item, and tiny report.
 It reads no instruction packs, database, student documents, or application logs.
-Both the fixture and successful returned JSON must pass the original Synthesis
-model and ReportValidator in memory. This is schema acceptance, not scoring QA.
+The fixture passes the original Synthesis model and ReportValidator in memory.
+The returned compact response passes the production `validate_synthesis_judgments`
+callback, which inserts the previously validated ItemResult and runs both original
+validators on the complete assembled Synthesis. This is schema acceptance, not
+scoring QA. Provider-supplied `feedback.items` is rejected, never overwritten.
 
 ## Preconditions
 
-- Main schema baseline: `8adda7b1157fc54b8aa6d672135f982dd6f42627`.
-- Review the separate `agent/107-synthesis-acceptance` harness commit and CI.
+- Main baseline: `8adda7b1157fc54b8aa6d672135f982dd6f42627`.
+- The compact implementation reuses the guarded harness from closed, unmerged
+  PR #126 at `fc1e6271d82105be74e020021b6419ba62a148ce`. This PR targets main
+  directly and does not depend on reopening #126 or changing the five-case matrix.
+- Review the `agent/107-report-judgments` commit and its exact-head CI. Use that
+  reviewed implementation revision, not the older full-Synthesis harness.
 - Use the development Replit **Shell**, not the preview console or deployment.
 - Existing development environment must provide `APP_ENV=development`,
   `LLM_REPORT_PROVIDER=anthropic`, `LLM_REPORT_MODEL=claude-sonnet-5-5`, and

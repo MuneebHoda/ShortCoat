@@ -13,7 +13,6 @@ import httpx2
 from anthropic.types import TextBlockParam, ThinkingConfigParam
 from pydantic import BaseModel
 
-from matchwise_core.report.models import Synthesis
 from matchwise_core.schemas.cv import PlannerOutput
 
 from .contracts import (
@@ -26,7 +25,6 @@ from .contracts import (
     fail,
 )
 from .cv_wire_schema import planner_wire_schema
-from .synthesis_wire_schema import synthesis_wire_schema
 
 REQUEST_LIMIT = 16 * 1024 * 1024
 RESPONSE_LIMIT = 2 * 1024 * 1024
@@ -215,8 +213,6 @@ class AnthropicProvider:
             ]
             if schema is PlannerOutput:
                 output_schema = planner_wire_schema()
-            elif schema is Synthesis:
-                output_schema = synthesis_wire_schema()
             else:
                 output_schema = anthropic.transform_schema(schema)
             # Bound before SDK serialization as well as at the transport boundary.

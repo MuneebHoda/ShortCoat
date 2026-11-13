@@ -3,9 +3,10 @@
 import asyncio
 import json
 
+import anthropic
 import httpx2
 import pytest
-from matchwise_core.llm.synthesis_wire_schema import synthesis_wire_schema
+from matchwise_core.report.models import ReportJudgments
 
 from scripts.diagnostics import synthesis_acceptance as diagnostic
 
@@ -45,12 +46,15 @@ def test_one_request(kind: str, category: str, valid: bool) -> None:
         assert body["output_config"]["effort"] == "low"
         assert body["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
         assert request.headers["anthropic-version"] == "2023-06-01"
-        assert body["output_config"]["format"]["schema"] == synthesis_wire_schema()
+        assert body["output_config"]["format"]["schema"] == anthropic.transform_schema(
+            ReportJudgments
+        )
         if kind.isdigit():
             return httpx2.Response(
                 int(kind), json={"error": {"type": "invalid_request_error", "message": "CANARY"}}
             )
         raw = json.loads(body["messages"][0]["content"])
+        del raw["feedback"]["items"]
         if kind == "bad_score":
             raw["scoreSheet"]["domains"][0]["score"] = 3.25
         if kind == "bad_evidence":
