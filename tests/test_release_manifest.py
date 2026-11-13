@@ -249,19 +249,18 @@ def test_staging_blockers_name_every_unresolved_release_decision(
     assert preflight.main() == 2
     reported = json.loads(capsys.readouterr().out)
     assert reported["ready"] is False
-    # Runbook section 1: B1 (no production agent runtime), B3 (the D3 order needs the
-    # admission pause), B5 (private access) and B6 (privacy/E2E) keep staging closed.
+    # Merged runtime and admission controls do not prove hosted deployment,
+    # private access or privacy/E2E acceptance.
     assert set(reported["blockers"]) == {
-        "production_worker_enablement_not_approved",
-        "rollout_order_not_approved",
+        "production_worker_deployment_unverified",
         "private_staging_permissions_unverified",
         "privacy_and_end_to_end_release_gates_incomplete",
     }
     monkeypatch.setattr("sys.argv", args + ["--profile", "staging"])
     assert run.main() == 2
     printed = capsys.readouterr().out
-    assert "production_worker_enablement_not_approved" in printed
-    assert "rollout_order_not_approved" in printed
+    assert "production_worker_deployment_unverified" in printed
+    assert "rollout_order_not_approved" not in printed
 
 
 def test_recorded_owner_decisions_clear_only_their_own_blockers(
@@ -270,6 +269,8 @@ def test_recorded_owner_decisions_clear_only_their_own_blockers(
     # D1 (hosting) and D4 (Alembic) are recorded decisions with no missing code.
     assert "hosting_target_unresolved" not in preflight.STAGING_BLOCKERS
     assert "managed_schema_and_alembic_ownership_unresolved" not in preflight.STAGING_BLOCKERS
+    assert "production_worker_enablement_not_approved" not in preflight.STAGING_BLOCKERS
+    assert "rollout_order_not_approved" not in preflight.STAGING_BLOCKERS
     # Negative control: clearing them does not open staging while others remain.
     assert preflight.STAGING_BLOCKERS
     root = tmp_path / "release"
