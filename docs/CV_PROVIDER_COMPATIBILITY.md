@@ -2,10 +2,18 @@
 
 ## Status
 
-**Unresolved.** The live rejection is not explained by any documented rule we can
-check offline, so no further planner behavior change is made under #102 until the
-approved diagnostic below identifies the cause. Do not merge this branch as a
-verified fix.
+The owner's five-case diagnostic is now consumed (2026-11-13): planner cases
+(a)/(b) returned 400 `other_400`, trivial schema (c) and ItemResult (d) succeeded,
+and Synthesis (e) returned 400 `other_400`. Do not repeat it. #107 adapts only
+Synthesis's provider schema; see [the current report conformance candidate](SYNTHESIS_PROVIDER_COMPATIBILITY.md).
+It removes the report budget exception but has no live acceptance yet. The
+planner behavior and its unexplained rejection remain unchanged. The schema
+counts and diagnostic procedure below document the historical #102 baseline,
+not an authorization to run that procedure again.
+
+**Planner unresolved.** Its exact rejection reason remains unknown. The merged
+#103 candidate did not establish live planner compatibility, and #107 makes no
+further planner behavior change. No new provider request is authorized here.
 
 ## Evidence so far
 
@@ -56,11 +64,11 @@ Conclusions:
   TTL); and the pinned API version. The adapter sends `anthropic-version:
   2023-06-01`, while the current documentation examples use `2026-10-21`
   (recorded as OPEN in [Anthropic evidence](vendor/ANTHROPIC.md)).
-- Separately, the report `Synthesis` schema is over the documented union limit.
-  It is not changed under #102; it is tracked by backlog issue
+- Separately, the original report `Synthesis` SDK schema is over the documented
+  union limit. It was not changed under #102; its provider adaptation is tracked by
   [#107](https://github.com/MuneebHoda/ShortCoat/issues/107).
 
-## This branch
+## Historical #103 changes
 
 - `core/matchwise_core/llm/cv_wire_schema.py` (from the 2026-11-11 candidate) makes
   every planner property explicitly required on the wire. It is kept because the
@@ -69,16 +77,18 @@ Conclusions:
   every response. It is **not** the fix: the live acceptance request still failed.
 - `core/tests/test_structured_schema_budget.py` runs the pinned SDK transformation
   on every schema the gateway sends, fails if any exceeds the documented limits or
-  uses a documented unsupported feature, and pins the one known exception
-  (`Synthesis`, #107) at its exact counts so it cannot grow and nothing can join it. An
+  uses a documented unsupported feature. #103 originally pinned the one known
+  exception (`Synthesis`); #107 removes that exception and checks its adapted
+  provider schema under the same limits as every other schema. An
   AST check fails if a new schema is passed to the gateway without being covered.
 - `scripts/diagnostics/structured_output_matrix.py` is the owner-approved live
   diagnostic below. It is never run by CI or by the application.
 
-## Live diagnostic for Taha (approved 2026-11-12; the only approved live step)
+## Historical live diagnostic (authorization consumed; do not repeat)
 
-Five requests, each sent exactly once, fictional input, a 10-second deadline,
-`max_retries=0`. Nothing beyond these five is approved.
+The approved run allowed five requests, each exactly once, fictional input,
+a 10-second deadline and `max_retries=0`. It has completed. The following is a
+record of its procedure, not permission to execute it again.
 
 | Case | Schema | Settings | What it tells us |
 | --- | --- | --- | --- |

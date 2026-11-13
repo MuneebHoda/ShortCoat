@@ -23,6 +23,7 @@ from typing import Any
 import anthropic
 import pytest
 from matchwise_core.llm.cv_wire_schema import planner_wire_schema
+from matchwise_core.llm.synthesis_wire_schema import synthesis_wire_schema
 from matchwise_core.report.evaluation import _Warmup
 from matchwise_core.report.models import ItemResult, Synthesis
 from matchwise_core.schemas.cv import PlannerOutput
@@ -75,12 +76,8 @@ GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
     "setup PlannerOutput (wire)": planner_wire_schema(),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
-    "report Synthesis": anthropic.transform_schema(Synthesis),
+    "report Synthesis": synthesis_wire_schema(),
 }
-
-# Known over-budget schemas, pinned so they cannot silently grow and so no new
-# schema can join them. Not changed under #102; tracked by backlog issue #107.
-KNOWN_OVER_BUDGET = {"report Synthesis": {"optional": 6, "unions": 18}}
 
 
 def _walk(
@@ -196,11 +193,6 @@ def test_gateway_schema_uses_only_documented_features(name: str) -> None:
 @pytest.mark.parametrize("name", sorted(GATEWAY_SCHEMAS))
 def test_gateway_schema_within_documented_limits(name: str) -> None:
     counts = budget(GATEWAY_SCHEMAS[name])
-    if name in KNOWN_OVER_BUDGET:
-        # Pinned exactly: any change needs review under the evaluator budget issue.
-        assert counts == KNOWN_OVER_BUDGET[name]
-        assert counts["unions"] > UNION_LIMIT or counts["optional"] > OPTIONAL_LIMIT
-        return
     assert counts["optional"] <= OPTIONAL_LIMIT, counts
     assert counts["unions"] <= UNION_LIMIT, counts
 
