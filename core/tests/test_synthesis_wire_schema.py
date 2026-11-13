@@ -53,10 +53,11 @@ def test_only_the_six_tristate_boolean_schemas_change() -> None:
     fields = wire["$defs"]["StarCheck"]["properties"]
     assert len(fields) == 6
     for field in fields.values():
-        assert field.pop("enum") == [True, False, None]
+        assert json.dumps(field.pop("enum")) == "[true, false, null]"
         field["anyOf"] = [{"type": "boolean"}, {"type": "null"}]
     # Reversing just those six equivalent expressions recovers the entire schema.
-    assert wire == before == original == anthropic.transform_schema(Synthesis)
+    assert json.dumps(wire, sort_keys=True) == json.dumps(before, sort_keys=True)
+    assert before == original == anthropic.transform_schema(Synthesis)
 
 
 def test_unexpected_sdk_field_shape_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,10 +113,14 @@ def test_real_evaluator_sdk_request_and_original_synthesis_validation(tmp_path: 
                 assert type(result.outcome.report) is Synthesis
                 assert result.outcome.report.score_sheet.weighted_average == 3.0
                 original_validator.assert_called_once()
-            assert [r["output_config"]["format"]["schema"] for r in requests] == [
+            expected_schemas = [
                 anthropic.transform_schema(ItemResult),
                 synthesis_wire_schema(),
             ]
+            actual_schemas = [r["output_config"]["format"]["schema"] for r in requests]
+            assert json.dumps(actual_schemas, sort_keys=True) == json.dumps(
+                expected_schemas, sort_keys=True
+            )
             assert all(call.attempts == 1 for call in result.calls)
         finally:
             await gateway.aclose()
