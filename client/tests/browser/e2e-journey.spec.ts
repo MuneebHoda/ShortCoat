@@ -463,8 +463,12 @@ test("keyboard-only journey from setup through a microphone-only interview, repo
   await expect(
     page.getByRole("radio", { name: "IMG", exact: true }),
   ).toBeChecked();
-  await page.getByRole("combobox", { name: "Program type" }).focus();
-  await page.keyboard.press("ArrowDown");
+  const programType = page.getByRole("combobox", { name: "Program type" });
+  await programType.focus();
+  await expect(programType).toBeFocused();
+  // Native-select ArrowDown commits differently on macOS and Linux Chrome.
+  await page.keyboard.type("University-affiliated");
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("combobox", { name: "Program type" }),
   ).toHaveValue("university_affiliated_community");
