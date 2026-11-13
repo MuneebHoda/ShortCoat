@@ -90,7 +90,11 @@ answers. Record every row; do not average away a failing interview.
 
 **Report time.** PRD target: **median 40 s or less** from the interview ending.
 Start a stopwatch when Dr. Morgan's closing line ends (or the End button is
-pressed) and stop it when the report is displayed. Record seconds only.
+pressed) and stop it when the report is displayed. Record seconds only. The
+agent also prints one numbers-only line per interview (#115), for example
+`{"event": "report", "reportDelivered": true, "reportGenerationSeconds": 31.4, "reportStatus": "complete"}`;
+read it from the `matchwise-dev` agent logs (`lk agent logs`) and record
+`reportGenerationSeconds` beside the stopwatch value.
 
 ## 5. Pass and fail criteria
 

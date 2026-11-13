@@ -80,9 +80,31 @@ never acknowledges invalid input. `dispose()` clears it on logout, departure or
 teardown. Nothing is written to storage, URLs, logs, telemetry or uploads. The
 interview controller ignores `mw.report`.
 
-## Not yet wired
+## Live wiring (#115)
 
-Injecting `ReportDelivery` into the live worker, connecting the #35 evaluator's
-result to `build_envelope`, posting `reportDelivered`/`report_undelivered` from the
-outcome sink, and the #44 report view (which uses `createReportReceiver`) remain
-their own approved work.
+`agent/matchwise_agent/report_pipeline.py` (`LiveReportStep`) is the report
+consumer of every bound runtime, development and production. At each ending it
+runs the #35 evaluator (concurrency 6, absolute deadline 120 s after the ending,
+per-call ceilings ITEM 30 s and SYNTHESIS 60 s), builds the envelope and delivers
+it with `ReportDelivery` and `mw.reportAck`. `run_bound_session` keeps the job
+and room alive until the step finishes (at most 120 s + 180 s + 30 s), so the
+session closing after the closing line no longer cancels the report.
+
+- Nothing produced (evaluator or provider failure, or an envelope over the size
+  bound): the content-free `unavailable` envelope is delivered and the
+  authenticated `report_unavailable` event is posted first (refund, #113).
+- A produced report that is not acknowledged: `report_undelivered` is posted;
+  the interview stays counted. The usage post carries `reportDelivered` and the
+  report token counts (numbers only).
+- A student who stayed disconnected for two minutes (`client_disconnected`): no
+  evaluation and no envelope (Technical Specification 4.9).
+- Camera numbers are not passed to the evaluator (decision of 2026-11-12); the
+  browser shows its own camera totals (#42).
+- Delivery numbers (#120): `agent/matchwise_agent/delivery_timing.py` keeps only
+  speaking intervals, prompt end times, suspensions and word counts, and the
+  envelope's `delivery` field carries `compute_delivery_metrics` for the report's
+  own answers. Fillers are reported unavailable.
+- The agent prints one numbers-only line per interview with the generation time.
+
+The report evaluator and its provider client are created only at the ending and
+closed when the step ends, fails or is cancelled.

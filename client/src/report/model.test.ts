@@ -43,9 +43,17 @@ describe("shared screen/PDF projection", () => {
       expect(model.sections.some((s) => s.title === "Weighted average")).toBe(
         flag === "showWeightedAverage",
       );
-      expect(
-        model.sections.some((s) => s.title === "Global practice rating"),
-      ).toBe(flag === "showGlobalRating");
+      const rating = model.sections.find(
+        (s) => s.title === "How a faculty rater might rank this interview",
+      );
+      expect(!!rating).toBe(flag === "showGlobalRating");
+      if (rating)
+        expect(rating.paragraphs[0]).toBe(
+          "A practice estimate from this interview only. It is not a prediction of match results.",
+        );
+      expect(JSON.stringify(model.sections)).not.toMatch(
+        /will match|predicts? your match/i,
+      );
       expect(
         model.sections.find((s) => s.title === "Teamwork")!.paragraphs[0],
       ).toBe(
@@ -103,5 +111,23 @@ describe("shared screen/PDF projection", () => {
     expect(() =>
       buildReportDocument({ secret: "PRIVATE_MARKER" }, defaultReportOptions),
     ).toThrow("Report message is invalid.");
+  });
+  it("shows the pilot settings: weighted average and rating, no domain scores", () => {
+    const model = buildReportDocument(syntheticReport(), {
+      ...defaultReportOptions,
+      features: {
+        ...defaultReportOptions.features,
+        showDomainScores: false,
+        showWeightedAverage: true,
+        showGlobalRating: true,
+      },
+    });
+    const titles = model.sections.map((s) => s.title);
+    expect(titles).toContain("Weighted average");
+    expect(titles).toContain("How a faculty rater might rank this interview");
+    expect(titles).toContain("Practice next");
+    expect(
+      model.sections.find((s) => s.title === "Teamwork")!.paragraphs[0],
+    ).toBe("Assessed from your answers.");
   });
 });

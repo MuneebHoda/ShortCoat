@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from matchwise_core.llm import Gateway, GatewayError, TokenUsage
+from matchwise_core.llm.contracts import REPORT_ITEM_SECONDS, REPORT_SYNTHESIS_SECONDS
 from matchwise_core.metrics.delivery import DeliveryMetrics
 from matchwise_core.selection import NaturalItem
 
@@ -87,8 +88,17 @@ class ReportEvaluator:
         schema: type[BaseModel],
         validate: Callable[[str], T],
         calls: list[EvaluationCall],
+        deadline: float | None = None,
     ) -> T | None:
         spec = self.gateway.models.report
+        # Per-call ceilings (owner decision, #115), never past the absolute report
+        # deadline; warm-up keeps the gateway default.
+        limit = {"item": REPORT_ITEM_SECONDS, "synthesis": REPORT_SYNTHESIS_SECONDS}.get(phase)
+        if limit is not None and deadline is not None:
+            remaining = self._remaining(deadline)
+            if not remaining:
+                return None
+            limit = min(limit, remaining)
         try:
             result = await self.gateway.generate(
                 purpose="report",
@@ -96,6 +106,7 @@ class ReportEvaluator:
                 data=data,
                 schema=schema,
                 validate=validate,
+                deadline_seconds=limit,
             )
             calls.append(
                 EvaluationCall(
@@ -218,6 +229,7 @@ class ReportEvaluator:
                                 ItemResult,
                                 validate,
                                 calls,
+                                deadline,
                             )
                             if result is not None:
                                 kept[identifier] = result
@@ -241,6 +253,7 @@ class ReportEvaluator:
                         Synthesis,
                         lambda raw: active_validator.validate_synthesis(raw, items),
                         calls,
+                        deadline,
                     )
                     return (
                         result

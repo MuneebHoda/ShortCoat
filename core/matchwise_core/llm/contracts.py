@@ -10,6 +10,14 @@ from typing import Literal, NoReturn, Protocol, get_args
 from pydantic import BaseModel
 
 Purpose = Literal["setup", "report"]
+
+# Per-call ceilings, each covering the request and its single repair (owner decision
+# 2026-11-12, #115). Setup keeps 10 s. Report calls run inside the absolute 120 s
+# report deadline: ITEM 30 s, SYNTHESIS 60 s.
+SETUP_CALL_SECONDS = 10.0
+REPORT_ITEM_SECONDS = 30.0
+REPORT_SYNTHESIS_SECONDS = 60.0
+REPORT_CALL_MAX_SECONDS = 60.0
 ErrorCode = Literal[
     "configuration",
     "request_too_large",
