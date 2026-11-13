@@ -24,7 +24,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -32,6 +32,8 @@ import anthropic
 import httpx2
 from matchwise_core.llm.cv_wire_schema import planner_wire_schema
 from matchwise_core.report.models import ItemResult, Synthesis
+
+from .anthropic_errors import RejectionCategory, classify_error_body
 
 API_VERSION = "2023-06-01"
 DEADLINE_SECONDS = 10.0
@@ -41,25 +43,7 @@ CONFIRMATION = "--i-confirm-one-run-of-five-requests"
 Case = Literal["a", "b", "c", "d", "e"]
 CASES: tuple[Case, ...] = ("a", "b", "c", "d", "e")
 
-Category = Literal[
-    "success",
-    "schema_too_complex",
-    "unsupported_schema_feature",
-    "parameter_combination_rejected",
-    # Documented structured-output incompatibilities ("Feature compatibility",
-    # https://platform.claude.com/docs/en/build-with-claude/structured-outputs,
-    # read 2026-11-12): citations and assistant prefill are incompatible with JSON
-    # outputs, and the deprecated `output_format` parameter is rejected without
-    # its beta header. None of the five requests uses them; these categories keep
-    # such a rejection from hiding inside `other_400`.
-    "citations_incompatible",
-    "prefill_incompatible",
-    "deprecated_output_format",
-    "other_400",
-    "timeout",
-    # Not a 400: authentication, permission, rate limit, server or connection.
-    "other_error",
-]
+Category = RejectionCategory | Literal["success", "timeout", "other_error"]
 
 TRIVIAL_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -176,46 +160,6 @@ def build_request(case: Case) -> dict[str, Any]:
     }
 
 
-_PARAMETER_WORDS = (
-    "thinking",
-    "effort",
-    "cache_control",
-    "ttl",
-    "output_config",
-    "anthropic-version",
-    "api version",
-    "max_tokens",
-)
-_UNSUPPORTED_WORDS = ("not supported", "unsupported", "not allowed", "not permitted", "invalid")
-
-
-def classify_rejection(message: str) -> Category:
-    """Map a 400 message to a fixed category. The message is never returned."""
-    text = message.lower()
-    if "too complex" in text:
-        return "schema_too_complex"
-    if "citation" in text:
-        return "citations_incompatible"
-    if "prefill" in text:
-        return "prefill_incompatible"
-    if "output_format" in text:
-        return "deprecated_output_format"
-    if "schema" in text and any(word in text for word in _UNSUPPORTED_WORDS):
-        return "unsupported_schema_feature"
-    if any(word in text for word in _PARAMETER_WORDS):
-        return "parameter_combination_rejected"
-    return "other_400"
-
-
-def _error_message(error: anthropic.APIStatusError) -> str:
-    body = error.body
-    if isinstance(body, Mapping):
-        inner = body.get("error")
-        if isinstance(inner, Mapping) and isinstance(inner.get("message"), str):
-            return str(inner["message"])
-    return ""
-
-
 def _quiet_provider_logs() -> None:
     # SDK debug logs can contain whole request bodies; never emit them here.
     for name in ("anthropic", "anthropic._base_client", "httpx2", "httpcore"):
@@ -255,7 +199,7 @@ async def run_case(
         category = "timeout"
     except anthropic.APIStatusError as error:
         status = error.status_code
-        category = classify_rejection(_error_message(error)) if status == 400 else "other_error"
+        category = classify_error_body(error.body) if status == 400 else "other_error"
     except Exception:
         category = "other_error"
     finally:

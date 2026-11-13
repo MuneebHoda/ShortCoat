@@ -13,6 +13,7 @@ from matchwise_core.report.models import ItemResult, Synthesis
 from matchwise_core.schemas.cv import PlannerOutput
 
 from scripts.diagnostics import structured_output_matrix as matrix
+from scripts.diagnostics.anthropic_errors import classify_rejection
 
 CANARY = "SYNTHETIC-PROVIDER-MESSAGE-CANARY-7f3a"
 
@@ -143,8 +144,8 @@ def test_matrix_sends_each_case_exactly_once_and_never_prints_provider_text() ->
     assert len(bodies) == 5  # no retries, no extra request
     assert [(o.case, o.status, o.category) for o in outcomes] == [
         ("a", 400, "schema_too_complex"),
-        ("b", 400, "parameter_combination_rejected"),
-        ("c", 400, "other_400"),
+        ("b", 400, "effort_rejected"),
+        ("c", 400, "error_message_unrecognized"),
         ("d", 500, "other_error"),
         ("e", 200, "success"),
     ]
@@ -175,14 +176,14 @@ def test_timeouts_and_connection_failures_are_fixed_categories() -> None:
         ("Prefilling the assistant message is not supported here", "prefill_incompatible"),
         ("output_format requires the structured-outputs beta header", "deprecated_output_format"),
         ("output_config.format.schema: 'maxLength' is not supported", "unsupported_schema_feature"),
-        ("thinking.type: unexpected value for this model", "parameter_combination_rejected"),
-        ("cache_control.ttl is not available", "parameter_combination_rejected"),
-        ("Something unexpected happened", "other_400"),
-        ("", "other_400"),
+        ("thinking.type: unexpected value for this model", "thinking_rejected"),
+        ("cache_control.ttl is not available", "cache_control_rejected"),
+        ("Something unexpected happened", "error_message_unrecognized"),
+        ("", "error_details_missing"),
     ],
 )
 def test_classify_rejection(message: str, category: str) -> None:
-    assert matrix.classify_rejection(message) == category
+    assert classify_rejection(message) == category
 
 
 def test_main_refuses_without_confirmation_or_key(

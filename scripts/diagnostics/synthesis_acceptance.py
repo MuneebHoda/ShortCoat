@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import AsyncGenerator
 from typing import TypedDict
 
 import httpx2
@@ -14,6 +15,8 @@ from matchwise_core.llm import AnthropicProvider, GatewayError
 from matchwise_core.report.context import AnswerSegment, AskedItem, ReportContext
 from matchwise_core.report.models import Synthesis
 from matchwise_core.report.validation import ReportValidator
+
+from .anthropic_errors import ERROR_BODY_LIMIT, RejectionCategory, classify_error_bytes
 
 CONFIRMATION = "--i-confirm-one-synthesis-request"
 DEADLINE = 10.0
@@ -107,13 +110,47 @@ def fictional_fixture() -> tuple[ReportValidator, str, str]:
     return validator, item, report
 
 
+class _ErrorStream(httpx2.AsyncByteStream):
+    """Tee a bounded 400 body; pass bytes unchanged through the provider's size cap."""
+
+    def __init__(
+        self, inner: httpx2.AsyncByteStream, observed: "OneRequestTransport", encoding: str
+    ) -> None:
+        self.inner = inner
+        self.observed = observed
+        self.buffer = bytearray()
+        self.encoding = (
+            encoding if encoding in ("", "identity", "gzip", "deflate") else "unsupported"
+        )
+
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        try:
+            async for chunk in self.inner:
+                if self.observed.rejection != "error_body_too_large":
+                    if len(self.buffer) + len(chunk) > ERROR_BODY_LIMIT:
+                        self.buffer.clear()
+                        self.observed.rejection = "error_body_too_large"
+                    else:
+                        self.buffer.extend(chunk)
+                yield chunk
+            if self.observed.rejection != "error_body_too_large":
+                self.observed.rejection = classify_error_bytes(self.buffer, self.encoding)
+        finally:
+            self.buffer.clear()
+
+    async def aclose(self) -> None:
+        self.buffer.clear()
+        await self.inner.aclose()
+
+
 class OneRequestTransport(httpx2.AsyncBaseTransport):
-    """Observe only status/count; reject a second transport attempt before sending."""
+    """Keep status/count/fixed rejection only; prohibit a second transport attempt."""
 
     def __init__(self, inner: httpx2.AsyncBaseTransport) -> None:
         self.inner = inner
         self.count = 0
         self.status = 0
+        self.rejection: RejectionCategory = "error_body_incomplete"
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if self.count:
@@ -121,6 +158,17 @@ class OneRequestTransport(httpx2.AsyncBaseTransport):
         self.count += 1
         response = await self.inner.handle_async_request(request)
         self.status = response.status_code
+        if self.status == 400 and isinstance(response.stream, httpx2.AsyncByteStream):
+            return httpx2.Response(
+                response.status_code,
+                headers=response.headers,
+                stream=_ErrorStream(
+                    response.stream,
+                    self,
+                    response.headers.get("content-encoding", "").strip().lower(),
+                ),
+                extensions=response.extensions,
+            )
         return response
 
     async def aclose(self) -> None:
@@ -165,7 +213,7 @@ async def run_acceptance(
     except TimeoutError:
         category = "timeout"
     except GatewayError as error:
-        category = "http_400" if observed.status == 400 else error.code
+        category = observed.rejection if observed.status == 400 else error.code
     except Exception:
         category = "validation_failed" if observed.status == 200 else "other_error"
     finally:

@@ -27,7 +27,7 @@ def forbid_live_http(monkeypatch: pytest.MonkeyPatch) -> None:
         ("malformed", "validation_failed", False),
         ("refused", "refused", False),
         ("truncated", "truncated", False),
-        ("400", "http_400", False),
+        ("400", "error_message_unrecognized", False),
         ("401", "configuration", False),
         ("429", "throttled", False),
         ("500", "unavailable", False),
