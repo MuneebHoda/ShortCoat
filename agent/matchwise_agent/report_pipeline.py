@@ -22,7 +22,7 @@ fails or is cancelled. Only fixed codes and numbers leave this module.
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
@@ -32,6 +32,7 @@ from matchwise_core.interview_contracts import TokenUsage
 from matchwise_core.llm import AnthropicProvider, Gateway, ModelConfig, ModelSpec
 from matchwise_core.llm import TokenUsage as CallUsage
 from matchwise_core.llm.contracts import REPORT_CALL_MAX_SECONDS
+from matchwise_core.metrics.delivery import DeliveryMetrics
 from matchwise_core.report.delivery import EnvelopeStatus, ReportAckResult
 from matchwise_core.report.evaluation import ReportEvaluator
 from matchwise_core.report.prompts import EvaluatorPrompts
@@ -128,7 +129,10 @@ class LiveReportStep:
         signal: Callable[[SignalCode], Awaitable[None]],
         clock: Callable[[], float] = time.monotonic,
         delivery: Callable[[ReportChannel], ReportDelivery] | None = None,
+        timing: Callable[[Mapping[str, bool]], DeliveryMetrics | None] | None = None,
     ) -> None:
+        # #120: numbers-only delivery timing, computed for the report's own answers.
+        self._timing = timing
         self._evaluator = evaluator
         self._interview_id = interview_id
         self._signal = signal
@@ -173,8 +177,10 @@ class LiveReportStep:
         started = self._clock()
         snapshot = lease.snapshot
         context = evaluation = outcome = envelope = None
+        metrics: DeliveryMetrics | None = None
         evaluator: ReportEvaluator | None = None
         history: tuple[ConversationTurn, ...] = ()
+        evaluation_delivery: DeliveryMetrics | None = None
         try:
             if snapshot is None or lease.poll() or self._delivery is None:
                 return
@@ -186,6 +192,16 @@ class LiveReportStep:
             try:
                 evaluator = self._evaluator()
                 context = context_from_snapshot(snapshot, evaluator.prompts)
+                if self._timing is not None:
+                    eligible: dict[str, bool] = {}
+                    for segment in context.completed_segments():
+                        eligible[segment.item_id] = (
+                            eligible.get(segment.item_id, False) or segment.typed
+                        )
+                    try:
+                        metrics = self._timing(eligible)
+                    except Exception:
+                        metrics = None  # Delivery numbers are optional for a report.
                 application = snapshot.application_items
                 notes = snapshot.context.program_notes
                 snapshot = None
@@ -194,9 +210,11 @@ class LiveReportStep:
                     deadline=started + REPORT_DEADLINE_SECONDS,
                     application=application,
                     program_notes=notes,
+                    delivery=metrics,
                 )
                 application, notes = (), ""
                 outcome = evaluation.outcome
+                evaluation_delivery = evaluation.delivery
                 self.result.report_tokens = _total([call.usage for call in evaluation.calls])
             except asyncio.CancelledError:
                 raise
@@ -211,7 +229,10 @@ class LiveReportStep:
             produced = outcome.status != "unavailable"
             try:
                 envelope = build_envelope(
-                    self._interview_id, outcome, history=history if produced else ()
+                    self._interview_id,
+                    outcome,
+                    history=history if produced else (),
+                    delivery=evaluation_delivery if produced else None,
                 )
             except Exception:
                 # An envelope that cannot be built (for example over the size bound)
@@ -234,6 +255,7 @@ class LiveReportStep:
                 await self._send_signal("report_undelivered")
         finally:
             snapshot = context = evaluation = outcome = envelope = None
+            metrics = evaluation_delivery = None
             history = ()
             lease.dispose()
             if evaluator is not None:

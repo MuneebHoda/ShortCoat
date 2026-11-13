@@ -100,6 +100,10 @@ session closing after the closing line no longer cancels the report.
   evaluation and no envelope (Technical Specification 4.9).
 - Camera numbers are not passed to the evaluator (decision of 2026-11-12); the
   browser shows its own camera totals (#42).
+- Delivery numbers (#120): `agent/matchwise_agent/delivery_timing.py` keeps only
+  speaking intervals, prompt end times, suspensions and word counts, and the
+  envelope's `delivery` field carries `compute_delivery_metrics` for the report's
+  own answers. Fillers are reported unavailable.
 - The agent prints one numbers-only line per interview with the generation time.
 
 The report evaluator and its provider client are created only at the ending and
