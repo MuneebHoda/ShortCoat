@@ -26,7 +26,7 @@ export function NavigationAnalytics({
     }
     lastSession.current = signedIn;
     if (lastPath.current !== pathname) {
-      // /setup is a synthetic preview until the API-backed journey is wired.
+      // setup_started is counted by the production journey itself (#114).
       if (pathname === "/coming-soon") void client.emit("coming_soon_viewed");
     }
     lastPath.current = pathname;

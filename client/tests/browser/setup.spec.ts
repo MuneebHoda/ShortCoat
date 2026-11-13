@@ -26,7 +26,9 @@ const configuration: PublicConfig = {
   ],
   targetMinutesOptions: [15, 30],
   features: {
-    mockMode: false,
+    // Since #114 the production app sends a signed-out visitor from /setup to
+    // sign-in; the local, start-nothing setup preview is the mock-mode page.
+    mockMode: true,
     eyeTrackingEnabled: false,
     showDomainScores: false,
     showWeightedAverage: false,
@@ -109,7 +111,7 @@ test("native controls support keyboard selection, visible focus and validation r
   await page.getByRole("button", { name: "Continue to personalise" }).click();
   await page.getByRole("button", { name: "Preview my setup" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
     "Your setup preview is ready.",
   );
   await expect(
@@ -197,7 +199,7 @@ test("local changes and submit make no content request, storage write or media r
   await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
   await expect(summary).not.toContainText("Not answered");
   await page.getByRole("button", { name: "Preview my setup" }).click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
     "Nothing has been saved or started.",
   );
   expect(requests).toEqual([]);

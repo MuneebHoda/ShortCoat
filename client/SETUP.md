@@ -22,7 +22,7 @@ Arbitrary uploads and editable statement text are disabled in this demonstration
 
 This entry is Vite-development-only. Its fixtures and marker are checked absent
 from the production build. Neither `?demo=1` nor `?mock=1` enables it in production.
-A backend mock flag alone does not activate it or bypass the pilot privacy hold.
+A backend mock flag alone does not activate it or bypass the privacy notice.
 
 ## Browser integration
 
@@ -38,12 +38,17 @@ PDF/DOCX files are limited to 5 MiB each. The statement can instead be pasted
 creates a configured, session-owned no-profile setup and never calls the planner.
 Document failures display fixed errors and support retry or skipping.
 
-The normal HTTP application remains at the approved privacy hold: no final notice,
-version or acknowledgement contract exists. The fully composed setup entry is
-therefore available only in the explicit isolated development demo and contract
-tests. The real HTTP adapter and default start factory are implemented and tested,
-but this is not a claim that public pilot progression or live voice is enabled.
-The existing static public setup preview stays independent and local-only.
+Since #114 the production HTTP application mounts this journey with the real
+setup client and the default start factory (real start client, LiveKit transport)
+once the student is signed in, has an available allowance and has accepted the
+current privacy notice ([access](ACCESS.md#privacy-notice-and-acknowledgement-114)).
+Only Internal Medicine can be selected; the six coming-soon specialties are
+`aria-disabled` buttons whose taps send their fixed ID
+(`coming_soon_specialty_tapped`). The documents step shows the PRD CV notice. The
+device check adds a speaker tone, a local 10-second microphone level test that is
+never published or sent, and phone tips on touch devices. After the report the
+optional post-report survey is shown. Mock mode and the static preview stay
+local-only and start nothing.
 
 ## HTTP contract
 

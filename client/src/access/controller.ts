@@ -33,7 +33,7 @@ export interface PilotController {
   dispose(): void;
 }
 
-// Eligibility is server-owned. The privacy/acknowledgement contract is still absent.
+// Eligibility is server-owned. Setup waits for the privacy notice acknowledgement (#114).
 export function nextPilotPath(
   allowance: Allowance,
 ): "/privacy" | "/coming-soon" {

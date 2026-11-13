@@ -12,7 +12,9 @@ are not anonymous. This work introduces no observability service or vendor call.
 ## Identity and public events
 
 `POST /api/events` accepts only `schemaVersion: 1`, a UUID4 `eventId`, an allowed
-`type`, empty `props: {}`, and an optional UUID4 `interviewId`. It rejects unknown
+`type`, empty `props: {}` (a `coming_soon_specialty_tapped` event may instead
+carry exactly `{"specialty": <id>}` from the fixed coming-soon list, #114), and
+an optional UUID4 `interviewId`. It rejects unknown
 fields, duplicate JSON keys, non-JSON bodies, query strings, more than 4 KiB, and
 wrong origins. It uses the existing signed first-party `mw_vid`/proof cookies,
 with Secure, HttpOnly, SameSite=Lax and a one-year lifetime. Unsigned caller IDs
@@ -48,9 +50,11 @@ raw peer addresses never enter analytics storage. This limit is not a distribute
 rate-limit guarantee; the existing single-process platform boundary still applies.
 
 The browser emits only real API-backed navigation/authentication milestones.
-Mock previews and decorative landing interactions emit nothing. The current
-synthetic setup preview does not emit `setup_started`; the real setup entry must
-emit it when that API-backed flow is wired. Its bounded
+Mock previews and decorative landing interactions emit nothing. The synthetic
+setup preview does not emit `setup_started`; the production setup (#114) emits it
+once per page load after sign-in and the privacy acknowledgement, and each
+coming-soon tap sends its fixed specialty ID. Taps are deduplicated per visitor,
+user and specialty, so a repeated tap on the same specialty counts once. Its bounded
 memory queue makes one bounded best-effort attempt and never uses browser storage.
 Report placeholders do not claim that a report was viewed or downloaded.
 

@@ -113,7 +113,7 @@ def test_admin_dashboard_shows_demand_per_specialty(postgres_engine: Engine) -> 
             snapshot, filters, instruction_version=VERSION, content_status="unknown", plan=None
         ).tables
     }
-    rows = dict(tables["coming_soon"].rows)
+    rows = {str(row[0]): row[1] for row in tables["coming_soon"].rows}
     assert rows == {
         "general-surgery": 0,
         "family-medicine": 0,

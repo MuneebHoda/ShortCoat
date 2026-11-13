@@ -88,6 +88,10 @@ export class SyntheticApi {
   readonly interviews: { id: string; user: string; setupId: string | null }[] =
     [];
   readonly surveys: { user: string; context: string; keys: string[] }[] = [];
+  /** Privacy notice acknowledgements (#114): account and body keys only. */
+  readonly acknowledgements: { user: string; keys: string[] }[] = [];
+  /** Coming-soon taps (#114): the props each tap carried, verbatim. */
+  readonly taps: { user: string | null; props: unknown }[] = [];
   /** Paths whose request bodies contained a registered private marker. */
   readonly leaks: { marker: string; path: string }[] = [];
   busy = false;
@@ -95,6 +99,8 @@ export class SyntheticApi {
   private readonly sessions = new Map<string, SyntheticUser>();
   private readonly setups = new Map<string, Setup>();
   private readonly surveyed = new Set<string>();
+  // Server-owned, per account: survives sign-out and reload like the real table.
+  private readonly acknowledged = new Set<string>();
   private readonly markers: readonly string[];
 
   constructor(
@@ -233,7 +239,36 @@ export class SyntheticApi {
           : user.allowance,
       );
     }
+    if (path === "/api/privacy" && method === "GET") {
+      if (!user) return unauthorized();
+      return reply(200, {
+        schemaVersion: 1,
+        noticeVersion: 1,
+        acknowledged: this.acknowledged.has(user.label),
+      });
+    }
+    if (path === "/api/privacy/acknowledge" && method === "POST") {
+      if (!user) return unauthorized();
+      if (
+        Object.keys(body).sort().join() !== "noticeVersion,schemaVersion" ||
+        body.schemaVersion !== 1 ||
+        body.noticeVersion !== 1
+      )
+        return reply(400, { code: "invalid_request", message: "Invalid." });
+      this.acknowledged.add(user.label);
+      this.acknowledgements.push({
+        user: user.label,
+        keys: Object.keys(body).sort(),
+      });
+      return reply(200, {
+        schemaVersion: 1,
+        noticeVersion: 1,
+        acknowledged: true,
+      });
+    }
     if (path === "/api/events" && method === "POST") {
+      if (body.type === "coming_soon_specialty_tapped")
+        this.taps.push({ user: user?.label ?? null, props: body.props });
       this.events.push({
         user: user?.label ?? null,
         type: String(body.type),

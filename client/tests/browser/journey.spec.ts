@@ -346,8 +346,11 @@ test("clearing and sign-out remove private views while the public privacy hold r
     .getByRole("link", { name: "Privacy", exact: true })
     .first()
     .click();
+  // Signed out, the notice can be read but not accepted.
   await expect(
-    page.getByRole("heading", { name: "Pilot privacy status." }),
+    page.getByRole("heading", {
+      name: "Before you start: how ShortCoat handles your information",
+    }),
   ).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(

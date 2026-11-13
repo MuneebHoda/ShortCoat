@@ -829,3 +829,19 @@
     background: Canvas;
   }
 }
+
+/* Coming-soon specialties (#114): visible, not selectable, taps counted. */
+.coming-soon-specialties .preference-segments {
+  gap: 0.375rem;
+}
+.coming-soon-specialties .button-small {
+  padding-inline: 12px;
+  color: var(--color-muted);
+}
+.coming-soon-specialties legend {
+  margin-bottom: 0.25rem;
+}
+/* While empty, the live region stays mounted but out of the layout. */
+.coming-soon-status:empty {
+  position: absolute;
+}

@@ -194,7 +194,7 @@ test("public landing modes and manual sample stay local and show illustrative fe
     page.getByRole("link", { name: "Pilot sign-in", exact: true }),
   ).toHaveAttribute("href", "/sign-in");
   await expect(
-    page.getByText(/interview access remains on hold/i),
+    page.getByText(/you read and accept the privacy notice/i),
   ).toBeVisible();
   await verify();
 });

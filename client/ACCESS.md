@@ -57,7 +57,8 @@ This drops owned references; JavaScript cannot promise physical memory zeroizati
 The client never calculates eligibility from the clock or `nextFreeAt`. After
 sign-in, `allowance_unavailable` routes to Coming Soon; capacity/active-session
 responses remain distinct busy states. Eligible, busy and failed allowance checks
-lead to the privacy hold. An unavailable check is not presented as a used interview.
+lead to the privacy notice (#114), which shows the allowance status under it. An
+unavailable check is not presented as a used interview.
 No survey, payment or grant operation is added. Untrusted return-URL parameters
 are not used; existing explicit development configuration selection is preserved.
 
@@ -105,7 +106,7 @@ records exact local commands, results, screenshots and separate CI evidence.
 | -------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Landing        | [Image](design-system/shortcoat/access/access-landing-desktop.png)        | [Image](design-system/shortcoat/access/access-landing-mobile.png)        |
 | Sign-in        | [Image](design-system/shortcoat/access/access-sign-in-desktop.png)        | [Image](design-system/shortcoat/access/access-sign-in-mobile.png)        |
-| Privacy hold   | [Image](design-system/shortcoat/access/access-privacy-hold-desktop.png)   | [Image](design-system/shortcoat/access/access-privacy-hold-mobile.png)   |
+| Privacy notice | [Image](design-system/shortcoat/access/access-privacy-notice-desktop.png) | [Image](design-system/shortcoat/access/access-privacy-notice-mobile.png) |
 | Used allowance | [Image](design-system/shortcoat/access/access-allowance-used-desktop.png) | [Image](design-system/shortcoat/access/access-allowance-used-mobile.png) |
 
 Additional captures show [busy capacity](design-system/shortcoat/access/access-allowance-busy-desktop.png)
@@ -126,3 +127,19 @@ remain. The complete 371-unit/50-browser suite passed again after that correctio
 Completion requires approved notice wording plus its version and permitted
 acknowledgement contract. Those decisions must be supplied through the existing
 privacy/readiness work; this client-only issue does not authorize a backend change.
+
+## Privacy notice and acknowledgement (#114)
+
+`/privacy` renders the owner-approved notice version 1 word for word
+(`src/access/privacy-notice.ts`, compared by a test with
+[`docs/PRIVACY_NOTICE.md`](../docs/PRIVACY_NOTICE.md) and checked again in the
+production bundle). Signed out, it offers sign-in only. Signed in, the student
+ticks "I understand how ShortCoat handles my information." and continues; the
+client sends only `{"schemaVersion": 1, "noticeVersion": 1}` to
+`POST /api/privacy/acknowledge`. The server stores the account, version and time,
+once per version, and refuses setup creation and interview start until the
+current version is accepted. Nothing about the acknowledgement is kept in
+browser storage. In the production app every `/setup*` and `/interview` route
+waits for the session check, then sends a signed-out visitor to sign-in, a used
+allowance to Coming Soon, and an unacknowledged account to the notice. Mock-mode
+and development previews keep their local, start-nothing behaviour.

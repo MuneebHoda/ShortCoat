@@ -15,6 +15,18 @@ Recorded 2026-11-12 under #42. Approval: Taha Nasim (`tahanasim11`, product owne
 - 2026-11-12 | MediaPipe runs in a dedicated module worker that receives the same narrow worker-only `'wasm-unsafe-eval'` CSP exception as the PDF worker (#97); `.wasm` and `.task` are served only as hashed build assets. No page-wide WebAssembly permission | Plan Q2 | Taha
 - 2026-11-12 | `EYE_TRACKING_ENABLED` is passed to the live web process (web allowlist in `scripts/release/supervisor.py`) | Plan Q5 | Taha
 - 2026-11-12 | MediaPipe pinned to 0.10.35 because every 1.x release contains a usage logger that posts to `odml.pa.googleapis.com`; the build fails if any built file names that host | Verified in the package sources | Claude Code (for review)
+## Production student journey (#114)
+
+Recorded 2026-11-12 under #114. Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, issue #114 ("Owner decisions for this issue") and the coordinated pilot plan approval (Q7). Notice text: [privacy notice](PRIVACY_NOTICE.md).
+
+- 2026-11-12 | Privacy notice version 1 approved verbatim. Acknowledgement is required once per notice version; a new version prompts again. Only the account, the notice version and the acknowledgement time are stored (`privacy_acknowledgements`, migration `0006_privacy_and_specialty_taps`). Setup creation (`/api/cv/parse`) and interview start refuse with a fixed `privacy_acknowledgement_required` code until the current version is accepted | Issue #114 | Taha
+- 2026-11-12 | Interview lengths: 15 and 30 minutes | Issue #114 | Taha
+- 2026-11-12 | Specialties: Internal Medicine is the only selectable specialty. General Surgery, Family Medicine, Pediatrics, Pediatric Neurology (Child Neurology), Psychiatry and PM&R are shown as "Coming soon" and each tap is counted | Issue #114 | Taha
+- 2026-11-12 | A coming-soon tap records which specialty was tapped, as one value from the fixed list `general-surgery`, `family-medicine`, `pediatrics`, `pediatric-neurology`, `psychiatry`, `pmr`. No free text. The browser, the API contract and a database check all refuse any other value; the admin dashboard shows taps per specialty (taps recorded before this change show as "unattributed") | Plan Q7 (changed default); PRD section 9 | Taha
+- 2026-11-12 | Devices: phones, tablets and laptops. The device check has a speaker tone, a local microphone level test (never published, recorded or sent; stops after 10 seconds, on Stop and when the page is left) and, on touch devices, the earphones/Wi-Fi tip | Issue #114 | Taha
+- 2026-11-12 | The camera feedback toggle is shown, off by default, only when the global camera setting is on; the camera feature itself is #42 | Issue #114 | Taha
+- 2026-11-12 | `setup_started` is sent by the production setup once per page load (the dashboard counts distinct visitors). The development and mock-mode previews send nothing for setup | Funnel step in PRD section 9; implementation detail | Claude Code (for review)
+
 ## Release and pilot operations
 
 Recorded 2026-11-12 under #48 (PR #105). Approval: Taha Nasim (`tahanasim11`, product owner), 2026-11-12, in the coordinated "next issues and voice-only production readiness" request. These entries record decisions only. Each code change they need has its own approved issue.

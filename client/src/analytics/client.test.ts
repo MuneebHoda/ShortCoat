@@ -213,3 +213,36 @@ describe("bounded in-memory event queue", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("coming-soon specialty taps (#114)", () => {
+  it("sends the fixed specialty ID and nothing else", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response());
+    const client = createAnalyticsClient(fetcher, () => eventId);
+    await client.emit("coming_soon_specialty_tapped", {
+      specialty: "pediatric-neurology",
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+      schemaVersion: 1,
+      eventId,
+      type: "coming_soon_specialty_tapped",
+      props: { specialty: "pediatric-neurology" },
+    });
+  });
+
+  it.each([
+    ["coming_soon_specialty_tapped", { specialty: "Pediatrics" }],
+    ["coming_soon_specialty_tapped", { specialty: privateCanary }],
+    ["coming_soon_specialty_tapped", { specialty: "pmr", note: privateCanary }],
+    ["coming_soon_specialty_tapped", { specialty: 3 }],
+    ["visit", { specialty: "pmr" }],
+    ["coming_soon_viewed", { specialty: "pmr" }],
+  ])("drops any other props before sending (%s %#)", async (type, props) => {
+    const fetcher = vi.fn<typeof fetch>();
+    const client = createAnalyticsClient(fetcher, () => eventId);
+    await client.emit(
+      type as ClientEventType,
+      props as unknown as { specialty: "pmr" },
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});

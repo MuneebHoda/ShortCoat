@@ -12,9 +12,9 @@ import type { PilotErrorCode } from "./api";
 import type { PilotSnapshot } from "./controller";
 import * as surveyApi from "../surveys/api";
 import {
+  AllowancePanel,
   ComingSoonView,
   LandingView,
-  PrivacyHoldView,
   SignInView,
 } from "./views";
 
@@ -355,16 +355,16 @@ describe("truthful pilot and allowance views", () => {
     for (const name of ["Prepare", "Practise", "Reflect"]) {
       expect(journey.getByRole("heading", { name, level: 2 })).toBeTruthy();
     }
-    expect(journey.getByText(/Reports are still in development/)).toBeTruthy();
+    expect(journey.getByText(/a report you can save as a PDF/)).toBeTruthy();
     const limits = within(screen.getByLabelText("Pilot status and AI limits"));
     expect(limits.getByText(/Pilot access is by invitation/)).toBeTruthy();
     expect(
-      limits.getByText(/privacy notice and acknowledgement await approval/),
+      limits.getByText(/you read and accept the privacy notice/),
     ).toBeTruthy();
-    expect(limits.getByText(/interview access remains on hold/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/on hold|awaiting/i);
     expect(
       limits
-        .getByRole("link", { name: /Read the pilot status/ })
+        .getByRole("link", { name: /Read the privacy notice/ })
         .getAttribute("href"),
     ).toBe("/privacy");
     expect(
@@ -406,32 +406,20 @@ describe("truthful pilot and allowance views", () => {
     ).toBe("/demo/sign-in");
   });
 
-  it("keeps the unapproved privacy notice closed without acceptance or persistence controls", () => {
-    render(
-      <MemoryRouter>
-        <PrivacyHoldView
-          snapshot={signedIn()}
-          onRetryAllowance={vi.fn()}
-          destination={destination}
-        />
-      </MemoryRouter>,
-    );
+  it("states an available interview without offering to start one", () => {
+    render(<AllowancePanel snapshot={signedIn()} onRetryAllowance={vi.fn()} />);
     expect(
       screen.getByRole("heading", {
-        name: "Privacy acknowledgement is not available yet.",
+        name: "An interview is available on your account.",
       }),
     ).toBeTruthy();
-    expect(document.body.textContent).toContain("awaiting owner approval");
     expect(document.body.textContent).toContain(
-      "An interview is available on your account.",
+      "This status check did not start an interview or use an allowance.",
     );
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
-      screen.queryByRole("button", {
-        name: /accept|acknowledge|continue|start/i,
-      }),
+      screen.queryByRole("button", { name: /accept|continue|start/i }),
     ).toBeNull();
-    expect(screen.queryByRole("link", { name: /setup/i })).toBeNull();
     expect(document.querySelector("input, textarea, form")).toBeNull();
   });
 
@@ -610,17 +598,14 @@ describe("truthful pilot and allowance views", () => {
   it("allows retrying allowance failure without claiming an interview was consumed", () => {
     const retry = vi.fn();
     render(
-      <MemoryRouter>
-        <PrivacyHoldView
-          snapshot={signedIn({
-            allowance: null,
-            allowancePhase: "error",
-            allowanceError: "network",
-          })}
-          onRetryAllowance={retry}
-          destination={destination}
-        />
-      </MemoryRouter>,
+      <AllowancePanel
+        snapshot={signedIn({
+          allowance: null,
+          allowancePhase: "error",
+          allowanceError: "network",
+        })}
+        onRetryAllowance={retry}
+      />,
     );
     expect(screen.getByRole("alert").textContent).toContain(
       "This does not mean an interview was used.",
@@ -633,13 +618,10 @@ describe("truthful pilot and allowance views", () => {
 
   it("announces loading allowance without displaying a consumed-account result", () => {
     render(
-      <MemoryRouter>
-        <PrivacyHoldView
-          snapshot={signedIn({ allowance: null, allowancePhase: "loading" })}
-          onRetryAllowance={vi.fn()}
-          destination={destination}
-        />
-      </MemoryRouter>,
+      <AllowancePanel
+        snapshot={signedIn({ allowance: null, allowancePhase: "loading" })}
+        onRetryAllowance={vi.fn()}
+      />,
     );
     expect(screen.getByRole("status").textContent).toContain(
       "Checking your allowance",
@@ -649,19 +631,11 @@ describe("truthful pilot and allowance views", () => {
     );
   });
 
-  it("offers only sign-in to an anonymous visitor at the privacy hold", () => {
-    render(
-      <MemoryRouter>
-        <PrivacyHoldView
-          snapshot={snapshot()}
-          onRetryAllowance={vi.fn()}
-          destination={destination}
-        />
-      </MemoryRouter>,
+  it("asks an anonymous visitor to sign in before showing any allowance", () => {
+    render(<AllowancePanel snapshot={snapshot()} onRetryAllowance={vi.fn()} />);
+    expect(document.body.textContent).toContain(
+      "Sign in with your invitation to check your account’s allowance.",
     );
-    expect(
-      screen.getByRole("link", { name: /Pilot sign-in/ }).getAttribute("href"),
-    ).toBe("/sign-in");
     expect(screen.queryByRole("button", { name: /allowance/i })).toBeNull();
   });
 
