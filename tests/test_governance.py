@@ -1,6 +1,8 @@
 """Synthetic negative cases for the merge gates."""
 
 import copy
+import json
+import urllib.error
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -12,6 +14,7 @@ from scripts.check_pr_metadata import (
     SECTIONS,
     changed_files,
     is_dependabot_update,
+    main,
     validate_metadata,
     verify_issues,
 )
@@ -33,6 +36,94 @@ def event(body: str | None = None) -> dict[str, Any]:
 
 def test_complete_metadata() -> None:
     assert validate_metadata(event(), ["web/main.py"]) == [1]
+
+
+def reference_event(reference: str) -> dict[str, Any]:
+    return event(
+        "\n".join(
+            f"## {heading}\n{reference if heading == 'Issue' else 'Synthetic evidence'}\n"
+            for heading in SECTIONS
+        )
+    )
+
+
+@pytest.mark.parametrize("reference", ["Refs #123", "refs #123", "REFS #123", "Closes #123"])
+def test_explicit_issue_reference(reference: str) -> None:
+    assert validate_metadata(reference_event(reference), ["scripts/check_pr_metadata.py"]) == [123]
+
+
+def test_mixed_references_are_deduplicated_and_sorted() -> None:
+    sample = reference_event("Refs #123; Closes #2; Fixes #3; Resolves #4; Refs #2")
+    assert validate_metadata(sample, ["scripts/check_pr_metadata.py"]) == [2, 3, 4, 123]
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "No issue",
+        "#123",
+        "Refs #0",
+        "Refs #-1",
+        "Refs #abc",
+        "Refs #123abc",
+        "Refs 123",
+        "Refs#123",
+        "Prefs #123",
+        "Refs #ISSUE_NUMBER",
+        "Synthetic evidence <!-- Refs #123 -->",
+    ],
+)
+def test_invalid_nonclosing_reference_fails(reference: str) -> None:
+    with pytest.raises(ValueError, match="Reference an actual issue"):
+        validate_metadata(reference_event(reference), ["scripts/check_pr_metadata.py"])
+
+
+@pytest.mark.parametrize("section", SECTIONS)
+def test_nonclosing_reference_still_requires_every_section(section: str) -> None:
+    sample = reference_event("Refs #123")
+    sample["pull_request"]["body"] = sample["pull_request"]["body"].replace(
+        f"## {section}\n", "## Other heading\n"
+    )
+    with pytest.raises(ValueError, match="Missing or empty PR section"):
+        validate_metadata(sample, ["scripts/check_pr_metadata.py"])
+
+
+@pytest.mark.parametrize("outcome", ["issue", "pr", "inaccessible"])
+def test_nonclosing_reference_is_verified_with_sanitized_failure(
+    outcome: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    event_path = tmp_path / "event.json"
+    event_path.write_text(json.dumps(reference_event("Refs #123")))
+    monkeypatch.setattr("sys.argv", ["check_pr_metadata", "--event", str(event_path)])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/private")
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic-token")
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = (
+        b'{"pull_request": {}}' if outcome == "pr" else b'{"number": 123}'
+    )
+    with (
+        patch(
+            "scripts.check_pr_metadata.changed_files", return_value=["scripts/check_pr_metadata.py"]
+        ),
+        patch("urllib.request.urlopen", return_value=response) as request,
+    ):
+        if outcome == "inaccessible":
+            request.side_effect = urllib.error.URLError("synthetic private response")
+        assert main() == (0 if outcome == "issue" else 1)
+        request.assert_called_once()
+        assert request.call_args.args[0].full_url == (
+            "https://api.github.com/repos/example/private/issues/123"
+        )
+    output = capsys.readouterr()
+    if outcome != "issue":
+        assert output.out == (
+            "PR metadata failed: complete every template section and link an accessible issue.\n"
+        )
+    assert "synthetic-token" not in output.out + output.err
+    assert "synthetic private response" not in output.out + output.err
 
 
 @pytest.mark.parametrize(
