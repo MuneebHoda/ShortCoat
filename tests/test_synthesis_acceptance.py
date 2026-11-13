@@ -5,7 +5,8 @@ import json
 
 import httpx2
 import pytest
-from matchwise_core.report.models import ReportJudgments
+from matchwise_core.report.evaluation import validate_synthesis_judgments
+from matchwise_core.report.models import ReportJudgments, Synthesis
 
 from scripts.diagnostics import synthesis_acceptance as diagnostic
 
@@ -50,16 +51,19 @@ def test_one_request(kind: str, category: str, valid: bool) -> None:
         assert json.loads(body["system"][-1]["text"].split("\n", 1)[1]) == (
             ReportJudgments.model_json_schema(by_alias=True)
         )
+        assert "Return only ReportJudgments, not full Synthesis" in body["system"][0]["text"]
+        raw = json.loads(body["messages"][0]["content"])
+        assert "items" not in raw["feedback"]
+        ReportJudgments.model_validate_json(body["messages"][0]["content"])
         if kind.isdigit():
             return httpx2.Response(
                 int(kind), json={"error": {"type": "invalid_request_error", "message": "CANARY"}}
             )
-        raw = json.loads(body["messages"][0]["content"])
-        del raw["feedback"]["items"]
         if kind == "bad_score":
             raw["scoreSheet"]["domains"][0]["score"] = 3.25
         if kind == "bad_evidence":
             raw["scoreSheet"]["domains"][0]["quotes"][0]["text"] = "Invented achievement."
+        assert "items" not in raw["feedback"]
         return httpx2.Response(
             200,
             json={
@@ -96,6 +100,24 @@ def test_one_request(kind: str, category: str, valid: bool) -> None:
         "request_count",
         "validation_pass",
     }
+
+
+def test_fictional_judgments_assemble_with_validated_item() -> None:
+    validator, item, raw = diagnostic.fictional_fixture()
+    assert "items" not in json.loads(raw)["feedback"]
+    ReportJudgments.model_validate_json(raw)
+    validated_item = validator.validate_item(item)
+    outcome = validate_synthesis_judgments(validator, (validated_item,), raw)
+    assert outcome.status == "complete"
+    assert outcome.report is not None
+    report = Synthesis.model_validate(outcome.report)
+    assert report.feedback.items == (validated_item,)
+    assert (
+        validator.validate_synthesis(
+            report.model_dump(mode="json", by_alias=True), (validated_item,)
+        ).status
+        == "complete"
+    )
 
 
 def test_absolute_deadline(monkeypatch: pytest.MonkeyPatch) -> None:

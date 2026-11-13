@@ -33,7 +33,7 @@ class Outcome(TypedDict):
 
 
 def fictional_fixture() -> tuple[ReportValidator, str, str]:
-    """Known-validator-positive, one-item report; no instruction packs or files."""
+    """Validated item and report-level judgments; no instruction packs or files."""
     answer = "I clarified the plan. I asked for feedback. I reflected on the result."
     domains = Domains.model_validate(
         {
@@ -108,7 +108,9 @@ def fictional_fixture() -> tuple[ReportValidator, str, str]:
     )
     Synthesis.model_validate_json(report)
     validator.validate_synthesis(report, (validator.validate_item(item),))
-    return validator, item, report
+    judgments = json.loads(report)
+    del judgments["feedback"]["items"]
+    return validator, item, json.dumps(judgments)
 
 
 class _ErrorStream(httpx2.AsyncByteStream):
@@ -197,8 +199,10 @@ async def run_acceptance(
             completion = await provider.complete(
                 model=MODEL,
                 system=(
-                    "Synthetic schema acceptance only. Return the supplied fictional report "
-                    "as JSON without changing values. Add only schema-required default fields.",
+                    "Synthetic schema acceptance only. Return only ReportJudgments, not full "
+                    "Synthesis, using the supplied fictional report-level JSON without changing "
+                    "values. Do not include feedback.items; Python inserts validated ItemResults "
+                    "afterward. Add only schema-required default fields.",
                 ),
                 data=report,
                 schema=ReportJudgments,
