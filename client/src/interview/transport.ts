@@ -1,6 +1,7 @@
 import {
   Room,
   RoomEvent,
+  RpcError,
   Track,
   type RemoteParticipant,
   type RemoteTrackPublication,
@@ -17,6 +18,7 @@ import type {
   StartResponse,
   TypedInput,
 } from "./protocol";
+import { CAMERA_METRICS_METHOD } from "../camera/metrics";
 import {
   REPORT_ACK_METHOD,
   REPORT_ENVELOPE_MAX_BYTES,
@@ -52,6 +54,11 @@ export interface InterviewTransport {
   sendTyped(input: TypedInput): Promise<void>;
   /** Sent only after the whole report envelope has been validated (#39). */
   acknowledgeReport(ack: ReportAck): Promise<string>;
+  /**
+   * Answer `mw.getCameraMetrics` (#42) for the bound agent only. The reply holds
+   * numeric totals or `{}`; it never carries frames or landmarks.
+   */
+  serveCameraMetrics(reply: () => string): void;
   dispose(): Promise<void>;
 }
 
@@ -64,6 +71,7 @@ export function createLiveKitTransport(): InterviewTransport {
   let binding: StartResponse | undefined;
   let disposed = false;
   let disposal: Promise<void> | undefined;
+  let cameraReply: (() => string) | undefined;
 
   const emit = (event: TransportEvent) => {
     if (!disposed) for (const listener of listeners) listener(event);
@@ -167,6 +175,18 @@ export function createLiveKitTransport(): InterviewTransport {
     }
   }
 
+  room.registerRpcMethod(CAMERA_METRICS_METHOD, async (data) => {
+    // Only the agent bound to this interview may read the totals; anyone else gets
+    // a fixed error and no payload is read.
+    if (disposed || !binding || data.callerIdentity !== binding.agentIdentity)
+      throw new RpcError(RpcError.ErrorCode.APPLICATION_ERROR, "unavailable");
+    try {
+      return cameraReply?.() ?? "{}";
+    } catch {
+      return "{}";
+    }
+  });
+
   room.on(RoomEvent.TrackPublished, subscribeAudio);
   room.on(RoomEvent.ParticipantConnected, (participant) => {
     for (const publication of participant.trackPublications.values()) {
@@ -243,6 +263,9 @@ export function createLiveKitTransport(): InterviewTransport {
         responseTimeout: 5_000,
       });
     },
+    serveCameraMetrics(reply) {
+      if (!disposed) cameraReply = reply;
+    },
     async sendTyped(input) {
       if (!binding || disposed) throw new Error("Interview unavailable.");
       await room.localParticipant.sendText(input.text, {
@@ -266,6 +289,8 @@ export function createLiveKitTransport(): InterviewTransport {
       for (const topic of topics) {
         room.unregisterTextStreamHandler(topic);
       }
+      cameraReply = undefined;
+      room.unregisterRpcMethod(CAMERA_METRICS_METHOD);
       disposal = (async () => {
         // #8 stops capture synchronously; a stalled room disconnect cannot delay it.
         const cleanup = Promise.allSettled([

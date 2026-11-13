@@ -363,4 +363,60 @@ describe("interview controller boundaries", () => {
     expect(transport.controls).toHaveLength(1);
     visible.mockRestore();
   });
+
+  it("feeds validated status and student captions to an opted-in camera and serves its totals", async () => {
+    const transport = new FakeInterviewTransport();
+    const camera = {
+      snapshot: vi.fn(),
+      subscribe: vi.fn(() => () => undefined),
+      attach: vi.fn(),
+      mount: vi.fn(),
+      enable: vi.fn(),
+      calibrate: vi.fn(),
+      begin: vi.fn(),
+      observe: vi.fn(),
+      caption: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      finish: vi.fn(),
+      metrics: vi.fn(() => '{"schemaVersion":1}'),
+      totals: vi.fn(() => null),
+      dispose: vi.fn(),
+    };
+    const controller = createInterviewController({
+      startClient: { start: async () => startResponse },
+      transportFactory: () => transport,
+      camera,
+    });
+    controllers.push(controller);
+    expect(transport.cameraReply).toBeUndefined();
+    await controller.start(new Event("click"));
+    expect(camera.begin).toHaveBeenCalledTimes(1);
+    expect(transport.cameraReply?.()).toBe('{"schemaVersion":1}');
+    expect(camera.metrics).toHaveBeenCalledWith(interviewId);
+    transport.status({ activity: "listening" });
+    expect(camera.observe).toHaveBeenLastCalledWith(
+      expect.objectContaining({ activity: "listening" }),
+    );
+    transport.caption("Synthetic answer.", "student", "mw-3");
+    transport.caption("Synthetic question.", "interviewer", "mw-4");
+    expect(camera.caption.mock.calls).toEqual([["mw-3"]]);
+    transport.status({ paused: true, activity: "paused" });
+    expect(camera.pause).toHaveBeenCalled();
+    transport.status({
+      paused: false,
+      activity: "ended",
+      phase: "ended",
+      reason: "completed",
+    });
+    expect(camera.finish).toHaveBeenCalledTimes(1);
+    expect(camera.dispose).not.toHaveBeenCalled();
+    await controller.dispose();
+    expect(camera.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers the camera request with {} when the student did not opt in", async () => {
+    const { transport } = await started();
+    expect(transport.cameraReply?.()).toBe("{}");
+  });
 });

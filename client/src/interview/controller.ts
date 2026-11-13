@@ -1,3 +1,4 @@
+import type { CameraPresence } from "../camera/presence";
 import type { MicrophoneSnapshot } from "../media";
 import {
   createReportController,
@@ -47,6 +48,8 @@ export type InterviewSnapshot = Readonly<{
 
 export interface InterviewController {
   readonly reports?: ReportController;
+  /** Present only when the student opted in to camera feedback (#42). */
+  readonly camera?: CameraPresence;
   snapshot(): InterviewSnapshot;
   subscribe(listener: () => void): () => void;
   start(event: Event): Promise<boolean>;
@@ -83,7 +86,9 @@ export function createInterviewController(options: {
   startClient: InterviewStartClient | null;
   transportFactory?: () => InterviewTransport;
   reportEvents?: ReportEvents;
+  camera?: CameraPresence;
 }): InterviewController {
+  const camera = options.camera;
   const reports = createReportController(
     options.reportEvents ??
       (import.meta.env.PROD ? createReportEvents() : undefined),
@@ -210,7 +215,12 @@ export function createInterviewController(options: {
       typedRevision = undefined;
       lastTyped = undefined;
     }
+    camera?.observe(status);
+    if (status.paused) camera?.pause();
     if (ended) {
+      // The camera and its worker stop now; only numeric totals remain for the
+      // agent's request and the report.
+      camera?.finish();
       reports.preparing();
       epoch++;
       clearTimeout(staleTimer);
@@ -231,6 +241,7 @@ export function createInterviewController(options: {
     if (terminal() || !binding) return;
     if (event.kind === "failed") {
       reports.fail();
+      camera?.dispose();
       failed = true;
       epoch++;
       abortStart?.abort();
@@ -312,6 +323,7 @@ export function createInterviewController(options: {
         update(
           speaker === "interviewer" ? { caption } : { ownCaption: caption },
         );
+        if (speaker === "student") camera?.caption(id);
       }
     } catch {
       // Unknown schemas and malformed content never change authoritative UI state.
@@ -410,6 +422,7 @@ export function createInterviewController(options: {
 
   const controller: InterviewController = {
     reports,
+    ...(camera ? { camera } : {}),
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -439,6 +452,11 @@ export function createInterviewController(options: {
         return false;
       }
       transport = current;
+      // Always answered, so the agent never waits for a timeout: totals when the
+      // student opted in and the camera ran, otherwise `{}`.
+      current.serveCameraMetrics(() =>
+        binding && camera ? camera.metrics(binding.interviewId) : "{}",
+      );
       unsubscribeTransport = current.subscribe(receive);
       unsubscribeMicrophone = current.microphone.subscribe(() =>
         update({ microphone: current.microphone.snapshot() }),
@@ -463,6 +481,7 @@ export function createInterviewController(options: {
           stage: state.status ? "active" : "waiting",
           microphone: current.microphone.snapshot(),
         });
+        camera?.begin();
         setFreshness();
         const audioReady = await bounded(unlocked, controlWait).catch(
           () => false,
@@ -606,6 +625,7 @@ export function createInterviewController(options: {
       document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("pagehide", pageHidden);
       reports.dispose();
+      camera?.dispose();
       unsubscribeTransport?.();
       unsubscribeMicrophone?.();
       releaseWake();

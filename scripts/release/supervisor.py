@@ -39,6 +39,8 @@ _WEB = {
     "LLM_SETUP_MODEL",
     "ANTHROPIC_API_KEY",
     "MAX_CONCURRENT_INTERVIEWS",
+    # Master switch for local camera feedback (#42); a non-secret web setting.
+    "EYE_TRACKING_ENABLED",
     # Pilot report display decision (#115): non-secret web settings.
     "SHOW_DOMAIN_SCORES",
     "SHOW_WEIGHTED_AVERAGE",

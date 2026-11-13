@@ -25,6 +25,22 @@ class TestRoom {
   disconnect = vi.fn().mockResolvedValue(undefined);
   startAudio = vi.fn().mockResolvedValue(undefined);
   removeAllListeners = vi.fn();
+  rpc = new Map<
+    string,
+    (data: { callerIdentity: string; payload: string }) => Promise<string>
+  >();
+  registerRpcMethod(
+    method: string,
+    handler: (data: {
+      callerIdentity: string;
+      payload: string;
+    }) => Promise<string>,
+  ) {
+    this.rpc.set(method, handler);
+  }
+  unregisterRpcMethod(method: string) {
+    this.rpc.delete(method);
+  }
   registerTextStreamHandler(topic: string, handler: TextHandler) {
     this.handlers.set(topic, handler);
   }
@@ -388,5 +404,32 @@ describe("pinned browser transport adapter", () => {
     expect(room.disconnect).toHaveBeenCalledTimes(1);
     await transport.dispose();
     expect(room.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers camera metrics only to the bound agent and stops on dispose", async () => {
+    const transport = createLiveKitTransport();
+    const room = rooms[0];
+    const handler = room.rpc.get("mw.getCameraMetrics")!;
+    const call = (callerIdentity: string) =>
+      handler({ callerIdentity, payload: "" });
+    // Before a binding exists nobody can read anything.
+    await expect(call(startResponse.agentIdentity)).rejects.toThrow(
+      "unavailable",
+    );
+    await transport.connect(startResponse);
+    // Without a camera reply the agent gets the empty response.
+    await expect(call(startResponse.agentIdentity)).resolves.toBe("{}");
+    transport.serveCameraMetrics(() => '{"schemaVersion":1}');
+    await expect(call(startResponse.agentIdentity)).resolves.toBe(
+      '{"schemaVersion":1}',
+    );
+    await expect(call("student-other")).rejects.toThrow("unavailable");
+    await expect(call("agent-impostor")).rejects.toThrow("unavailable");
+    transport.serveCameraMetrics(() => {
+      throw new Error("SYNTHETIC_PRIVATE_FAILURE");
+    });
+    await expect(call(startResponse.agentIdentity)).resolves.toBe("{}");
+    await transport.dispose();
+    expect(room.rpc.has("mw.getCameraMetrics")).toBe(false);
   });
 });

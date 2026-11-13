@@ -1,0 +1,146 @@
+{
+  "description": "Synthetic mw.getCameraMetrics replies shared by Python and TypeScript (#42). Invalid cases apply `set` (dotted paths) or `remove` to `metrics`. Numbers only; no frames or landmarks exist in this contract.",
+  "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+  "metrics": {
+    "schemaVersion": 1,
+    "interviewId": "6f1c2a4e-8b3d-4c5e-9f60-7a8b9c0d1e2f",
+    "overall": {
+      "sampledSeconds": 840.5,
+      "samples": 6600,
+      "faceFoundShare": 0.97,
+      "eyeContactShare": 0.64,
+      "yawSdDegrees": 6.2,
+      "pitchSdDegrees": 4.1,
+      "lookAways": 11,
+      "centeredShare": 0.9,
+      "faceSizeOkShare": 0.85,
+      "faceTooSmallShare": 0.15,
+      "faceTooLargeShare": 0,
+      "lightingOkShare": 0.99
+    },
+    "greetingSmileShare": 0.4,
+    "closingSmileShare": 0.55,
+    "answers": [
+      {
+        "segmentId": "mw-2",
+        "sampledSeconds": 95,
+        "samples": 760,
+        "faceFoundShare": 1,
+        "eyeContactShare": 0.71,
+        "yawSdDegrees": 5,
+        "pitchSdDegrees": 3.5,
+        "lookAways": 1,
+        "centeredShare": 0.95,
+        "faceSizeOkShare": 0.9,
+        "faceTooSmallShare": 0.1,
+        "faceTooLargeShare": 0,
+        "lightingOkShare": 1
+      },
+      {
+        "segmentId": "mw-4",
+        "sampledSeconds": 0,
+        "samples": 0,
+        "faceFoundShare": null,
+        "eyeContactShare": null,
+        "yawSdDegrees": null,
+        "pitchSdDegrees": null,
+        "lookAways": 0,
+        "centeredShare": null,
+        "faceSizeOkShare": null,
+        "faceTooSmallShare": null,
+        "faceTooLargeShare": null,
+        "lightingOkShare": null
+      }
+    ]
+  },
+  "invalid": [
+    {
+      "name": "unknown field",
+      "set": {
+        "frames": []
+      }
+    },
+    {
+      "name": "landmark history",
+      "set": {
+        "overall.landmarks": [[0.1, 0.2]]
+      }
+    },
+    {
+      "name": "share above one",
+      "set": {
+        "overall.eyeContactShare": 1.5
+      }
+    },
+    {
+      "name": "negative degrees",
+      "set": {
+        "overall.yawSdDegrees": -1
+      }
+    },
+    {
+      "name": "schema version",
+      "set": {
+        "schemaVersion": 2
+      }
+    },
+    {
+      "name": "string number",
+      "set": {
+        "overall.samples": "6600"
+      }
+    },
+    {
+      "name": "missing overall",
+      "remove": ["overall"]
+    },
+    {
+      "name": "bad segment id",
+      "set": {
+        "answers.0.segmentId": "turn_1"
+      }
+    },
+    {
+      "name": "duplicate segment",
+      "set": {
+        "answers.1.segmentId": "mw-2"
+      }
+    },
+    {
+      "name": "empty window with values",
+      "set": {
+        "answers.1.lookAways": 3
+      }
+    },
+    {
+      "name": "face found without measures",
+      "set": {
+        "overall.eyeContactShare": null
+      }
+    },
+    {
+      "name": "framing over one",
+      "set": {
+        "overall.faceTooLargeShare": 0.5
+      }
+    },
+    {
+      "name": "wrong interview",
+      "set": {
+        "interviewId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      }
+    },
+    {
+      "name": "framing without a face",
+      "set": {
+        "answers.0.faceFoundShare": 0
+      }
+    },
+    {
+      "name": "eye contact missing on sampled window",
+      "set": {
+        "answers.0.eyeContactShare": null
+      }
+    }
+  ]
+}

@@ -91,9 +91,15 @@ This matches the application's actual behavior:
 - No `*`, `'unsafe-inline'`, `'unsafe-eval'`, nonce, `data:` or `blob:` source
   is allowed.
 
-**Approval needed later:** self-hosted MediaPipe (#42) will need
-`'wasm-unsafe-eval'` in `script-src`, and may need `worker-src`, before it can
-run. It isn't added here because no MediaPipe assets exist yet.
+**Camera worker (#42, approved 2026-11-12):** self-hosted MediaPipe runs only in
+the dedicated `camera.worker-<hash>.js` build worker. Exactly like the PDF worker
+(#97), only a successful response for that validated, existing build asset gets
+`script-src 'self' 'wasm-unsafe-eval'`; pages, ordinary scripts, missing assets
+and API responses keep the policy above. The worker loads its runtime
+(`vision_wasm_module_internal-<hash>.js` and `.wasm`) and model
+(`face_landmarker-<hash>.task`) from `'self'`; `spa.py` serves `.wasm` as
+`application/wasm` and `.task` as `application/octet-stream`, only under hashed
+names. No `worker-src` change is needed: workers are same-origin build assets.
 
 ## Trusted origin and reverse proxies
 

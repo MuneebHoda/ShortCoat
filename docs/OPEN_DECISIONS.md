@@ -209,8 +209,9 @@ claim or handover model/API name becomes verified through this approval.
 **Sources:** [Technical Spec](TECHNICAL_SPEC.md), §4.1 versus §§6.3 and 14.
 Use the existing `mw.getCameraMetrics` RPC rather than a second camera-metrics
 topic. Keep camera disabled for the initial audio milestone. The answer-only
-versus greeting/closing sampling decision remains deferred before #42; do not
-invent missing measurements. #39 can use the specified empty response when camera
+versus greeting/closing sampling decision was resolved by the owner on
+2026-11-12 (sample throughout the interview; see [decisions](DECISIONS.md#camera-presence-42)
+and [camera feedback](../client/CAMERA.md)). #39 can use the specified empty response when camera
 feedback is disabled. Camera remains local and optional.
 
 ## Approved order toward the first audio interview
