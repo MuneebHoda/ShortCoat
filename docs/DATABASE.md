@@ -28,6 +28,7 @@ and real PostgreSQL race verification.
 | `events` | Unique event UUID, timestamp, opaque visitor UUID and optional user/interview linkage; checked type and constrained properties. |
 | `surveys` | User/interview ownership, declared survey context, optional 1–5 ratings and fixed willingness-to-pay/price choices. No free text. |
 | `login_tokens` | Dormant SHA-256 token hash, email hash, expiry/use timestamps. This does not activate email-link authentication. |
+| `privacy_acknowledgements` | Owning user FK, notice version and acknowledgement time; primary key (user, version), so each version is accepted once (#114). |
 
 Foreign keys restrict deletion. A grant/interview link must belong to the same
 user, and each grant can have only one current link. #10 atomically clears
@@ -64,7 +65,9 @@ typed input validation:
   per-turn transcript or provider event object is accepted.
 - `events.props`: empty for ordinary declared events; existing agent event codes
   allow only integer `count`; `error` requires only an approved `code` and integer
-  `count`. Unknown keys, nested content, free-form strings and unknown types fail.
+  `count`; `coming_soon_specialty_tapped` allows empty props or exactly
+  `specialty` from the fixed coming-soon list (#114). Unknown keys, nested
+  content, free-form strings and unknown types fail.
 
 Unknown usage/timings and estimated cost remain SQL NULL, not fabricated zero
 estimates or an untyped top-level JSON null. [Analytics ingestion](ANALYTICS.md)
@@ -131,6 +134,18 @@ reservation can commit after a pause commits. Running interviews, report
 delivery and health checks never read it. Its downgrade drops both tables and
 therefore forgets a pause; run it only on a drained, disposable database.
 Migrations run by hand while drained (decision D4).
+
+### Privacy acknowledgement and specialty taps (`0006_privacy_and_specialty_taps`, #114)
+
+Revision `0006_privacy_and_specialty_taps` adds `privacy_acknowledgements`
+(`user_id`, `notice_version`, `acknowledged_at`; primary key on the first two, so
+repeating an acknowledgement keeps the first time) and widens the `events.props`
+check so a coming-soon tap may name one specialty from the fixed list. No notice
+text, IP address or browser detail is stored. The downgrade refuses with
+`lossy_downgrade_refused` when either an acknowledgement or a specialty-named tap
+exists, because dropping them would lose retained metadata; on an empty,
+drained, disposable database it restores the previous check. Migrations run by
+hand while drained (decision D4).
 
 ## Disposable PostgreSQL verification
 

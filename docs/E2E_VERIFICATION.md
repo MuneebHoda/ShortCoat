@@ -16,7 +16,7 @@ dependency, lockfile, workflow, specification or faculty content.
 ### Browser journey (`client/tests/browser/e2e-journey.spec.ts`)
 
 Fourteen Playwright tests drive the actual React application in headless Chrome.
-Real components: the App shell and routes, sign-in, privacy hold, Coming Soon and
+Real components: the App shell and routes, sign-in, the privacy notice, Coming Soon and
 survey views, the setup journey and controller, the device check and interview
 views, the interview and report controllers, the config, pilot, setup, start,
 analytics, survey and report-event HTTP clients, the microphone controller with
@@ -40,8 +40,11 @@ Only two parts are synthetic:
 
 `client/tests/browser/e2e-harness.tsx` mounts the App through the existing
 development composition point (`developmentJourney`, also used by the setup demo)
-because production intentionally cannot reach setup while the privacy hold is in
-place (see B1). `e2e-boundary.ts` is imported first and installs browser
+for the room journeys, because the production composition's start client hands
+off to a real LiveKit room. Since #114 the first test uses the unmodified
+production entry for sign-in, the privacy notice (refused before acceptance, kept
+across reloads, accepted once), a counted coming-soon tap and setup through the
+device check with every real HTTP client, stopping before Start. `e2e-boundary.ts` is imported first and installs browser
 tripwires for storage, IndexedDB, Cache Storage, beacons, peer connections,
 recording, screen capture, camera capture and sockets. The only socket allowed is
 the Vite dev server's own `vite-hmr` client, which development CSS modules load;
@@ -91,7 +94,7 @@ lifecycle posts drive real accounting:
 
 | AC | Status | Evidence |
 | --- | --- | --- |
-| 1. Journey through real components | **Partial** | Sign-in with validation, wrong code and success reaches the privacy hold; a used allowance reaches Coming Soon and submits feedback once, and the server-owned window survives reload. Setup, CV item removal, device check, microphone interview, controls, end, report, ACK and PDF run in one keyboard-only test; the PDF is downloaded and parsed. **Blocked:** a continuous sign-in to privacy to setup run (B1) and the post-report survey (B2). |
+| 1. Journey through real components | **Partial** | Sign-in with validation, wrong code and success reaches the privacy notice; acceptance (#114) leads through the production setup to the device check; a used allowance reaches Coming Soon and submits feedback once, and the server-owned window survives reload. Setup, CV item removal, device check, microphone interview, controls, end, report, ACK and PDF run in one keyboard-only test; the PDF is downloaded and parsed. **Not covered:** a single production-entry run through a room, because the production start client connects to LiveKit (the scripted room needs the development composition); the post-report survey is covered in Vitest (`views.test.tsx`). |
 | 2. Failure paths | **Done in the browser; Python composition pending CI** | Denied Chromium microphone with typed fallback; interrupted speech shows only spoken words and rejects late, stale, control-text and forged captions; pause/resume only on confirmed status, lost ACK, agent pause limit; reconnect cycles, stale-status rejection, 15-second freshness bound, disconnect, agent's disconnect bound with no report; unverifiable connection stops the microphone; provider errors show only fixed text and end without a report; duplicate endings and resent reports; invalid and misbound reports never acknowledged; no client report deadline until the agent leaves; reload, reopened tab and `pagehide` cannot recover a report. |
 | 3. Cross-boundary invariants | **Partial** | Exactly one microphone publication and audio-only capture; one start per interview with exact start keys; same-browser sign-out and second sign-in share no setup, interview or report; disabled unavailable specialties and a start client that refuses them before network; busy start returns 503 without media. Python composition adds real accounting, refund, cross-user `client-end` and HTTP specialty rejection (needs Linux CI with PostgreSQL). **Blocked:** optional camera in the App journey (B4). |
 | 4. Accessibility | **Done (automated scope)** | Keyboard-only setup through PDF download; every visible control has an accessible name on each main screen; caption defaults; announced validation (`role="alert"`, `aria-invalid`, focus); readable key states (`aria-pressed`, state names, WCAG text contrast at least 4.5:1 in each state). These checks do not replace assistive-technology or device QA (#49). |
@@ -122,12 +125,13 @@ run, and the file was restored with `git checkout`. Every one failed as required
 These are recorded rather than worked around. No bypass, flag or product change
 was added.
 
-* **B1. Privacy notice and acknowledgement contract.** After sign-in the real App
-  stops at the `/privacy` hold (#30) with no continuation. `docs/SURVEYS.md`
-  already drafts the needed owner decision. Setup-onward journeys therefore start
-  from a seeded synthetic session in the development composition.
-* **B2. Post-report survey is not mounted.** `PostReportSurvey` exists (#36) but no
-  report view renders it; `docs/SURVEYS.md` assigns mounting to #44 follow-up work.
+* **B1. Privacy notice and acknowledgement contract.** Resolved by #114: the
+  production entry continues from sign-in through the notice to setup and the
+  device check. Room journeys still start from a seeded synthetic session in the
+  development composition, because the production start client connects to a
+  real LiveKit room.
+* **B2. Post-report survey is not mounted.** Resolved by #114: the production
+  journey shows `PostReportSurvey` under the report (Vitest coverage).
 * **B3. Live report composition.** Production never injects a report consumer, so
   the evaluator (#35) is not connected to delivery (#39) in a live worker
   (`docs/REPORT_DELIVERY.md`, "Not yet wired"). Browser reports arrive through
@@ -227,7 +231,8 @@ PostgreSQL server or Docker, and the fixture correctly refuses to substitute or 
 
 ## Remaining work
 
-* B1 to B4 and B6 above, each owned by its own issue or owner decision; B5 is resolved.
+* B3, B4 and B6 above, each owned by its own issue or owner decision; B1, B2 and
+  B5 are resolved.
 * A green Linux CI run with disposable PostgreSQL for `tests/test_e2e_boundaries.py`.
 * The browser matrix workflow change, if separately approved. The #46 follow-ups
   are included in this branch.

@@ -482,4 +482,4 @@ def test_partial_usage_migration_preserves_totals_and_refuses_lossy_downgrade(
     with empty_postgres_engine.connect() as connection:
         assert connection.execute(
             sa.text("SELECT version_num FROM alembic_version")
-        ).scalar_one() == ("0005_admission_pause")
+        ).scalar_one() == ("0006_privacy_and_specialty_taps")

@@ -32,6 +32,7 @@ from .config import WebSettings, canonical_origin
 from .cv.limits import INGEST_TIMEOUT_SECONDS, MAX_OPERATION_BYTES, MAX_REQUEST_BYTES
 from .development_audio import DEVELOPMENT_AUDIO_BODY_BYTES
 from .interview.routes import INTERVIEW_BODY_BYTES
+from .privacy import PRIVACY_BODY_BYTES
 from .surveys.contracts import SURVEY_BODY_BYTES
 
 Failure = Literal["invalid_request", "request_too_large", "request_timeout", "unavailable"]
@@ -65,6 +66,7 @@ BODY_LIMITS: Final[tuple[tuple[str, int], ...]] = (
     ("/api/admin/admission", ADMIN_BODY_BYTES),
     ("/api/events", EVENT_BODY_BYTES),
     ("/api/survey", SURVEY_BODY_BYTES),
+    ("/api/privacy/acknowledge", PRIVACY_BODY_BYTES),
     ("/api/cv/parse", MAX_REQUEST_BYTES),
     ("/api/cv/", MAX_OPERATION_BYTES),
     ("/api/auth/", AUTH_BODY_BYTES),

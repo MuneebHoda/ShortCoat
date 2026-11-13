@@ -23,9 +23,10 @@ import type {} from "./e2e-harness";
  * components. The browser runs the actual App, controllers, HTTP clients,
  * microphone controller and report/PDF worker; only the web API (SyntheticApi)
  * and the LiveKit room with its agent (ScriptedRoom) are deterministic fakes.
- * Sign-in stops at the unapproved privacy hold (the acknowledgement contract
- * does not exist yet), so setup-onward journeys start from a seeded synthetic
- * session in the existing development composition. See docs/E2E_VERIFICATION.md.
+ * The production entry covers sign-in, the privacy notice (#114), setup and the
+ * device check with every real client. Starting a room from it would reach
+ * LiveKit, so the room journeys use the development composition with the
+ * scripted room and a seeded synthetic session. See docs/E2E_VERIFICATION.md.
  */
 
 const STATEMENT =
@@ -245,11 +246,13 @@ async function endFromAgent(
   ).toBeFocused();
 }
 
-test("sign-in stops at the privacy hold, and a used allowance reaches Coming Soon feedback without starting", async ({
+test("sign-in leads through the privacy notice to setup, and a used allowance reaches Coming Soon feedback without starting", async ({
   page,
   api,
 }) => {
-  // Production entry: real App, real pilot/config/analytics/survey clients.
+  // Sign-in, the notice, setup to the device check and a second student.
+  test.setTimeout(60_000);
+  // Production entry: real App and every real HTTP client.
   await page.goto("/sign-in");
   await expect(
     page.getByRole("heading", { name: "Pilot sign-in." }),
@@ -283,28 +286,74 @@ test("sign-in stops at the privacy hold, and a used allowance reaches Coming Soo
   await page.keyboard.type(studentA.code);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/privacy$/);
-  await expect(
-    page.getByRole("heading", {
-      name: "Privacy acknowledgement is not available yet.",
-    }),
-  ).toBeVisible();
+  const notice = page.getByRole("heading", {
+    level: 1,
+    name: "Before you start: how ShortCoat handles your information",
+  });
+  await expect(notice).toBeVisible();
   await expect(
     page.getByRole("heading", {
       name: "An interview is available on your account.",
     }),
   ).toBeVisible();
-  // BLOCKED (#47 B1): no approved acknowledgement exists, so nothing continues.
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  const accept = page.getByRole("checkbox", {
+    name: "I understand how ShortCoat handles my information.",
+  });
+  const proceed = page.getByRole("button", { name: "Continue to setup" });
+  await expect(accept).not.toBeChecked();
+  await expect(proceed).toBeDisabled();
+  // Setup cannot be reached around the notice, before or after a reload.
+  await page.goto("/setup/device-check");
+  await expect(page).toHaveURL(/\/privacy$/);
+  await page.reload();
+  await expect(notice).toBeVisible();
+  expect(api.acknowledgements).toEqual([]);
+  await accept.focus();
+  await page.keyboard.press("Space");
+  await proceed.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/setup$/);
   await expect(
-    page.getByRole("button", { name: /acknowledge|accept|continue|start/i }),
-  ).toHaveCount(0);
-  // The session is server-owned: a reload restores the same hold.
+    page.getByRole("heading", { name: "Set up your interview" }),
+  ).toBeVisible();
+  expect(api.acknowledgements).toEqual([
+    { user: "student-a", keys: ["noticeVersion", "schemaVersion"] },
+  ]);
+  // Only Internal Medicine can be chosen; a coming-soon tap counts its ID.
+  // aria-disabled keeps it focusable: a keyboard tap is counted too.
+  await page.getByRole("button", { name: "Psychiatry", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(
+      "Psychiatry is coming soon. Internal Medicine is available now.",
+    ),
+  ).toBeVisible();
+  await expect
+    .poll(() => api.taps)
+    .toEqual([{ user: "student-a", props: { specialty: "psychiatry" } }]);
+  // Accepted once: a reload goes straight back to setup.
   await page.reload();
   await expect(
-    page.getByRole("heading", {
-      name: "Privacy acknowledgement is not available yet.",
-    }),
+    page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
+  // The real setup client reaches the device check; nothing is started here.
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Continue to documents" }).click();
+  await page
+    .getByRole("button", { name: "Continue without documents" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Review your profile" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue to device check" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Check your audio." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Test microphone" }),
+  ).toBeVisible();
+  await expectNamedControls(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(
     page.locator(".site-header").getByRole("link", { name: /Sign in/ }),
@@ -354,18 +403,34 @@ test("sign-in stops at the privacy hold, and a used allowance reaches Coming Soo
       keys: ["context", "schemaVersion", "submissionId", "wouldPay"],
     },
   ]);
-  // Neither student reached setup, an interview start or a privacy bypass.
-  expect(
-    api.calls.filter((call) =>
-      /\/api\/(cv|interview|privacy|acknowledge|consent)/.test(call.path),
+  // Only the accepted student reached setup; nobody started an interview.
+  // (Reading the status and discarding setup on sign-out are not progress.)
+  const progress = api.calls.filter((call) =>
+    ["/api/privacy/acknowledge", "/api/cv/parse", "/api/cv/review"].includes(
+      call.path,
     ),
+  );
+  expect(progress.length).toBeGreaterThan(0);
+  expect(progress.every((call) => call.user === "student-a")).toBe(true);
+  expect(
+    api.calls.filter((call) => call.path.startsWith("/api/interview")),
   ).toEqual([]);
   expect(api.interviews).toEqual([]);
   expect(
     api.events.every((event) =>
-      ["visit", "setup_started", "coming_soon_viewed"].includes(event.type),
+      [
+        "visit",
+        "setup_started",
+        "coming_soon_specialty_tapped",
+        "coming_soon_viewed",
+      ].includes(event.type),
     ),
   ).toBe(true);
+  // Counted once per page load of the real setup (here: after accepting, and
+  // after the reload); the dashboard counts distinct visitors, not events.
+  expect(
+    api.events.filter((event) => event.type === "setup_started"),
+  ).toHaveLength(2);
   expect(
     await page.evaluate(() => [localStorage.length, sessionStorage.length]),
   ).toEqual([0, 0]);
@@ -387,16 +452,23 @@ test("keyboard-only journey from setup through a microphone-only interview, repo
   // Unavailable specialties are visible, disabled and unselectable.
   const specialty = page.getByRole("combobox", { name: "Specialty" });
   await expect(specialty).toHaveValue("internal-medicine");
+  await expect(specialty.getByRole("option")).toHaveText(["Internal Medicine"]);
   await expect(
-    specialty.getByRole("option", { name: /^General Surgery\W+Coming soon$/ }),
-  ).toHaveJSProperty("disabled", true);
+    page
+      .getByRole("group", { name: "Coming soon" })
+      .getByRole("button", { name: "General Surgery", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("radio", { name: "IMG", exact: true }).focus();
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("radio", { name: "IMG", exact: true }),
   ).toBeChecked();
-  await page.getByRole("combobox", { name: "Program type" }).focus();
-  await page.keyboard.press("ArrowDown");
+  const programType = page.getByRole("combobox", { name: "Program type" });
+  await programType.focus();
+  await expect(programType).toBeFocused();
+  // Native-select ArrowDown commits differently on macOS and Linux Chrome.
+  await page.keyboard.type("University-affiliated");
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("combobox", { name: "Program type" }),
   ).toHaveValue("university_affiliated_community");
@@ -1111,12 +1183,13 @@ test("unavailable specialties and a busy start are rejected without media or a s
   await api.seedSession(context, studentA);
   await page.goto("/setup");
   const specialty = page.getByRole("combobox", { name: "Specialty" });
+  await expect(specialty.getByRole("option")).toHaveText(["Internal Medicine"]);
   for (const name of ["General Surgery", "Pediatrics"])
     await expect(
-      specialty.getByRole("option", {
-        name: new RegExp(`^${name}\\W+Coming soon$`),
-      }),
-    ).toHaveJSProperty("disabled", true);
+      page
+        .getByRole("group", { name: "Coming soon" })
+        .getByRole("button", { name, exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
   // The setup UI cannot build such a request, and the real start client
   // refuses one before any network request is made.
   expect(

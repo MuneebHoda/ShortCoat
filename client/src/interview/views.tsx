@@ -9,8 +9,10 @@ import {
 
 import { CameraDeviceCheck, CameraInterviewTile } from "../camera/CameraPanel";
 import type { InterviewController } from "./controller";
+import { DeviceTests } from "./DeviceTests";
 import { VoicePresence } from "../ui/VoicePresence";
 import { ReportView } from "../report/ReportView";
+import { PostReportSurvey } from "../surveys";
 import type { ReportOptions } from "../report/model";
 import "./studio.css";
 
@@ -72,6 +74,7 @@ export function DeviceCheckView({
         Before you start · device access has not been tested
       </p>
       <div className="device-check-grid">
+        {!simulated && <DeviceTests />}
         <div className="device-check-card">
           <span className="device-number" aria-hidden="true">
             01
@@ -156,11 +159,14 @@ export function InterviewView({
   onBack,
   simulated = false,
   reportOptions,
+  showSurvey = false,
 }: {
   controller: InterviewController;
   onBack: () => void;
   simulated?: boolean;
   reportOptions?: ReportOptions;
+  /** The optional post-report survey (FR-51), production journey only. */
+  showSurvey?: boolean;
 }) {
   const state = useInterview(controller);
   const [interviewerCaptions, setInterviewerCaptions] = useState(true);
@@ -290,6 +296,9 @@ export function InterviewView({
               : reportOptions
           }
         />
+        {showSurvey && state.status && (
+          <PostReportSurvey interviewId={state.status.interviewId} />
+        )}
         <button className="button button-outline" onClick={onBack}>
           Leave report and return to setup
         </button>

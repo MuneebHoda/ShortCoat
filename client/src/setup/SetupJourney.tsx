@@ -8,6 +8,7 @@ import {
 import { useLocation, useNavigate } from "react-router";
 import type { PublicConfig } from "../config/client";
 import { createCameraPresence } from "../camera/presence";
+import { comingSoonOptions, type ComingSoonSpecialty } from "./options";
 import { createConfidenceStartClient } from "../surveys/confidence-start";
 import type { Rating } from "../surveys/api";
 import {
@@ -79,13 +80,20 @@ export function SetupJourney({
   interviewFactory,
   onUnauthorized,
   sampleStatement,
+  onComingSoon,
+  showSurvey = false,
 }: {
   config: PublicConfig;
   client: SetupClient;
   interviewFactory?: InterviewFactory;
   onUnauthorized: () => void;
   sampleStatement?: string;
+  /** Counts a coming-soon tap by its fixed specialty ID (#114). */
+  onComingSoon?: (specialty: ComingSoonSpecialty) => void;
+  /** Mount the optional post-report survey (production journey). */
+  showSurvey?: boolean;
 }) {
+  const [tappedSoon, setTappedSoon] = useState<string>();
   const [controller] = useState(() => createSetupController(client));
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const [draft, setDraft] = useState<SetupConfiguration>(initial);
@@ -266,6 +274,35 @@ export function SetupJourney({
               return true;
             }}
             completionLabel="Continue to documents"
+            // Coming-soon specialties follow the primary action, so how their
+            // buttons wrap never pushes "Continue to format" off screen (#114).
+            backgroundExtra={
+              <fieldset className="coming-soon-specialties">
+                <legend>Coming soon</legend>
+                <div className="preference-segments">
+                  {comingSoonOptions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="button button-small button-outline"
+                      aria-disabled="true"
+                      onClick={() => {
+                        setTappedSoon(item.name);
+                        onComingSoon?.(item.id);
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+                {/* Empty until a tap, so it takes no space; the live region stays mounted. */}
+                <p className="journey-hint coming-soon-status" role="status">
+                  {tappedSoon
+                    ? `${tappedSoon} is coming soon. Internal Medicine is available now.`
+                    : ""}
+                </p>
+              </fieldset>
+            }
             summary={
               <SessionSummary
                 specialty={
@@ -286,21 +323,20 @@ export function SetupJourney({
                 <label>
                   Specialty
                   <select value={draft.specialty} onChange={() => undefined}>
-                    {config.specialties.map((item) => (
-                      <option
-                        key={item.id}
-                        value={item.id}
-                        disabled={
-                          item.id !== "internal-medicine" ||
-                          item.status !== "active"
-                        }
-                      >
-                        {item.name}
-                        {item.status !== "active" ? " — Coming soon" : ""}
-                      </option>
-                    ))}
+                    {config.specialties
+                      .filter(
+                        (item) =>
+                          item.id === "internal-medicine" &&
+                          item.status === "active",
+                      )
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
                   </select>
                 </label>
+
                 <fieldset>
                   <legend>Applicant type</legend>
                   <div className="preference-segments">
@@ -543,9 +579,9 @@ export function SetupJourney({
             <fieldset disabled={working}>
               <legend>Optional documents</legend>
               <p className="journey-hint">
-                Your CV and personal statement are shared with an AI model to
-                personalise questions and feedback. They are processed in memory
-                and not stored after use.
+                Your CV is shared with an AI model to personalize your questions
+                and feedback. It is not stored after use. Your personal
+                statement is handled the same way.
               </p>
               <div className="document-cards">
                 <DocumentCard
@@ -837,6 +873,7 @@ export function SetupJourney({
           <InterviewView
             controller={interview}
             onBack={abandon}
+            showSurvey={showSurvey}
             simulated={!!sampleStatement}
             reportOptions={{
               specialty:

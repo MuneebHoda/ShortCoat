@@ -1,3 +1,5 @@
+import { comingSoonOptions, type ComingSoonSpecialty } from "../setup/options";
+
 /** Content-free browser events. Identity and lifecycle authority stay on the server. */
 export const clientEventTypes = [
   "visit",
@@ -8,8 +10,14 @@ export const clientEventTypes = [
 
 export type ClientEventType = (typeof clientEventTypes)[number];
 
+const specialties: readonly string[] = comingSoonOptions.map((item) => item.id);
+
 export interface AnalyticsClient {
-  emit(type: ClientEventType): Promise<void>;
+  /** Only a coming-soon tap may name its specialty, from the fixed list (#114). */
+  emit(
+    type: ClientEventType,
+    props?: Readonly<{ specialty: ComingSoonSpecialty }>,
+  ): Promise<void>;
 }
 
 const uuid =
@@ -25,10 +33,19 @@ export function createAnalyticsClient(
   let pending = 0;
 
   return {
-    emit(type) {
+    emit(type, props) {
       if (!clientEventTypes.includes(type) || pending >= maximumPending) {
         return Promise.resolve();
       }
+      const specialty = props?.specialty;
+      if (
+        props !== undefined &&
+        (type !== "coming_soon_specialty_tapped" ||
+          Object.keys(props).length !== 1 ||
+          typeof specialty !== "string" ||
+          !specialties.includes(specialty))
+      )
+        return Promise.resolve();
       let eventId: string;
       try {
         eventId = identifier();
@@ -36,12 +53,13 @@ export function createAnalyticsClient(
         return Promise.resolve();
       }
       if (!uuid.test(eventId)) return Promise.resolve();
-      // No caller-supplied props, URLs, identity, error objects or page text enter JSON.
+      // Only the fixed specialty ID may enter props; no URLs, identity, error
+      // objects or page text enter JSON.
       const body = JSON.stringify({
         schemaVersion: 1,
         eventId,
         type,
-        props: {},
+        props: specialty !== undefined ? { specialty } : {},
       });
       pending += 1;
       tail = tail.then(async () => {

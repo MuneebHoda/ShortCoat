@@ -50,9 +50,11 @@ No content or faculty text is queried or exposed. All grouping happens server-si
   deduplicated milestone semantics. Funnel units are explicit. “Never started”
   means a user signed in during the period with no observed start before its end,
   including starts before the period. Pre-interview milestones have no specialty
-  attribution; they become unavailable under a specialty filter. The approved
-  empty-props coming-soon event has no target specialty, so demand is explicitly
-  unattributed. No later interview is used to invent a tap target.
+  attribution; they become unavailable under a specialty filter. Since #114 a
+  coming-soon tap names its specialty from the fixed list, and the
+  "Coming-soon specialty demand" table counts taps per specialty; older
+  empty-props taps are shown as "unattributed". No later interview is used to
+  invent a tap target.
   Busy is a count with no rate denominator, and is unavailable under a specialty
   filter. Coming-soon survey means, sample sizes, willingness and price-band counts
   likewise remain unavailable for a selected specialty, rather than becoming zero.

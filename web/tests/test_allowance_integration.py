@@ -28,6 +28,7 @@ from matchwise_web.db.schema import grants, interviews, users
 from matchwise_web.interview.ports import DispatchResult, InterviewRecord
 from matchwise_web.interview.service import InterviewService
 from matchwise_web.main import create_app
+from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
 from sqlalchemy import Engine, RowMapping, insert, select, update
 from start_fakes import FakeClock, FakeDispatch, FakeMetadata, start_request
@@ -166,6 +167,7 @@ def integrated(postgres_engine: Engine, tmp_path: Path) -> Iterator[Harness]:
         wall_clock=clock,
     )
     app = create_app(
+        privacy_store_factory=accepted_privacy,
         environ=_ENV,
         instruction_root=tmp_path / "pack",
         auth_service_factory=lambda _settings: auth,
@@ -496,7 +498,9 @@ def test_default_app_exposes_authenticated_allowance_but_keeps_interview_unavail
             hide_password=False
         )
     }
-    with TestClient(create_app(environ=environment), base_url=_ORIGIN) as client:
+    with TestClient(
+        create_app(privacy_store_factory=accepted_privacy, environ=environment), base_url=_ORIGIN
+    ) as client:
         code = derive_code(_EMAIL, SecretStr(_ENV["PILOT_CODE_SECRET"]), 1)
         assert (
             client.post(

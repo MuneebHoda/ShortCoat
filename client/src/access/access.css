@@ -415,6 +415,26 @@
 .access-coming-soon-content {
   min-width: 0;
 }
+/* Privacy notice (#114): the acknowledgement sits on its own line above the button. */
+.privacy-acknowledgement {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin: 28px 0;
+}
+.privacy-acknowledgement label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.privacy-acknowledgement input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+}
 .access-allowance-state {
   margin-bottom: 20px;
   padding: 20px;

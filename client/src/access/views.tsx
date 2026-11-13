@@ -146,7 +146,7 @@ export function LandingView({
             </span>
             <div>
               <h2>Reflect</h2>
-              <p>Find your next step. Reports are still in development.</p>
+              <p>Find your next step in a report you can save as a PDF.</p>
             </div>
           </li>
         </ol>
@@ -157,9 +157,8 @@ export function LandingView({
         aria-label="Pilot status and AI limits"
       >
         <p>
-          <strong>Pilot access is by invitation.</strong> The final privacy
-          notice and acknowledgement await approval; interview access remains on
-          hold.
+          <strong>Pilot access is by invitation.</strong> Before your first
+          interview you read and accept the privacy notice.
         </p>
         <div>
           <p>
@@ -167,7 +166,7 @@ export function LandingView({
             does not predict a residency match.
           </p>
           <Link className="access-text-link" to={destination("/privacy")}>
-            Read the pilot status <span aria-hidden="true">→</span>
+            Read the privacy notice <span aria-hidden="true">→</span>
           </Link>
         </div>
       </footer>
@@ -289,14 +288,14 @@ export function SignInView({
           <div className="access-signed-in" role="status">
             <h2>You’re signed in.</h2>
             <p>
-              Your next step is the pilot privacy status. Interview access is
-              still on hold.
+              Your next step is the privacy notice. Read it and accept it to set
+              up your interview.
             </p>
             <Link
               className="button access-primary"
               to={destination("/privacy")}
             >
-              Review pilot status <span aria-hidden="true">→</span>
+              Review the privacy notice <span aria-hidden="true">→</span>
             </Link>
           </div>
         ) : snapshot.phase === "checking" ? (
@@ -477,12 +476,9 @@ export function SignInView({
           </form>
         )}
         <div className="access-form-boundary">
-          <p>
-            The final privacy notice is awaiting approval. Signing in does not
-            start an interview.
-          </p>
+          <p>Signing in does not start an interview.</p>
           <Link className="access-text-link" to={destination("/privacy")}>
-            Read the pilot status <span aria-hidden="true">→</span>
+            Read the privacy notice <span aria-hidden="true">→</span>
           </Link>
         </div>
       </div>
@@ -490,7 +486,7 @@ export function SignInView({
   );
 }
 
-function AllowancePanel({
+export function AllowancePanel({
   snapshot,
   onRetryAllowance,
 }: Pick<StateViewProps, "snapshot" | "onRetryAllowance">) {
@@ -532,7 +528,7 @@ function AllowancePanel({
   if (allowance.canStart) {
     title = "An interview is available on your account.";
     message =
-      "Pilot setup remains on hold until the final privacy notice and acknowledgement process are approved.";
+      "This status check did not start an interview or use an allowance.";
   } else if (allowance.reason === "admission_paused") {
     title = "Interviews are temporarily paused. Please try again later.";
     message =
@@ -570,54 +566,6 @@ function AllowancePanel({
         Refresh allowance <span aria-hidden="true">↻</span>
       </button>
     </div>
-  );
-}
-
-export function PrivacyHoldView({
-  snapshot,
-  onRetryAllowance,
-  destination,
-}: StateViewProps) {
-  return (
-    <section
-      className="access-page access-privacy"
-      aria-labelledby="page-title"
-    >
-      <header className="access-copy">
-        <p className="access-eyebrow">Before your interview</p>
-        <Heading>Pilot privacy status.</Heading>
-        <p className="access-intro">
-          Interview access is on hold while the privacy notice and
-          acknowledgement process await approval.
-        </p>
-        <Link className="access-text-link" to={destination("/")}>
-          Return to the overview <span aria-hidden="true">↗</span>
-        </Link>
-      </header>
-      <div className="access-privacy-content">
-        <div className="access-hold">
-          <p className="access-eyebrow">Awaiting approval</p>
-          <h2>Privacy acknowledgement is not available yet.</h2>
-          <p>
-            The final pilot privacy notice and acknowledgement process are
-            awaiting owner approval. Interview access remains on hold.
-          </p>
-        </div>
-        <AllowancePanel
-          snapshot={snapshot}
-          onRetryAllowance={onRetryAllowance}
-        />
-        <p className="access-private-footnote">
-          For questions about pilot access, contact{" "}
-          <a href={`mailto:${pilotContact}`}>{pilotContact}</a>.
-        </p>
-        {!snapshot.session && (
-          <Link className="button access-primary" to={destination("/sign-in")}>
-            Pilot sign-in <span aria-hidden="true">→</span>
-          </Link>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -660,7 +608,7 @@ export function ComingSoonView({
           Check when your next interview is available or contact the pilot team.
         </p>
         <Link className="access-text-link" to={destination("/privacy")}>
-          Read the pilot status <span aria-hidden="true">→</span>
+          Read the privacy notice <span aria-hidden="true">→</span>
         </Link>
       </header>
       <div className="access-coming-soon-content">
@@ -679,8 +627,7 @@ export function ComingSoonView({
           <ComingSoonSurvey key={snapshot.lifecycle} />
         )}
         <p className="access-private-footnote">
-          The pilot privacy notice and acknowledgement process are still
-          awaiting approval. No interview can be started from this page.
+          No interview can be started from this page.
         </p>
         {!snapshot.session && (
           <Link className="button access-primary" to={destination("/sign-in")}>

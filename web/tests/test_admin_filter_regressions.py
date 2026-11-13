@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from matchwise_web.admin.models import Filters
 from matchwise_web.admin.queries import Snapshot, aggregate
 from matchwise_web.admin.seed import VERSION, synthetic_snapshot
+from matchwise_web.db.schema import COMING_SOON_SPECIALTIES
 
 
 def test_unattributed_metrics_remain_unknown_under_specialty_filter() -> None:
@@ -27,7 +28,10 @@ def test_unattributed_metrics_remain_unknown_under_specialty_filter() -> None:
         ).tables
     }
     assert ("All interviewers busy", None, None) in tables["usage"].rows
-    assert tables["coming_soon"].rows == (("unattributed", None),)
+    # Per-specialty demand (#114) is unknown under a specialty filter, row by row.
+    assert tables["coming_soon"].rows == tuple(
+        (name, None) for name in (*COMING_SOON_SPECIALTIES, "unattributed")
+    )
     assert [row[2:] for row in tables["surveys"].rows if row[0] == "coming_soon"] == [
         (None, None, None)
     ] * 4

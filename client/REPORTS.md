@@ -5,8 +5,8 @@ transport. After an authoritative interview end, the room keeps its focused
 **Thank you for practicing.** acknowledgement and shows **Preparing your report**
 beneath it, then the validated report. Reception and ACK remain active after audio
 ends. The report route has no recovery mechanism; leaving the interview route
-clears that interview's report. The public pilot privacy hold remains in place.
-The worker/evaluator producer is not activated by this client change.
+clears that interview's report. In the production journey (#114) the optional
+post-report survey is shown under the report.
 
 `src/report/controller.ts` owns one frozen envelope, preparation/invalid/terminal
 states and per-delivery view/download event deduplication. Resent deliveries are

@@ -31,10 +31,10 @@ without disabling the API. Source files, maps, hidden files, instruction packs
 and arbitrary repository paths are not frontend assets. No deployment or hosting
 configuration is included here.
 
-The normal pilot journey remains at its privacy hold. The approved #33
-[setup integration and synthetic localhost demo](SETUP.md) provide upload/review
-contracts and the existing start handoff; live services, reports and admin
-operations retain their separate gates. Internal
+The production pilot journey (#114) runs sign-in, the approved privacy notice,
+the allowance check, the [setup journey](SETUP.md) with the real start client,
+the live interview, the report and PDF, and the optional survey. Live services
+are reached only from a deployed environment with real settings. Internal
 Medicine is the only available development specialty; General Surgery remains
 unavailable for runtime interviews.
 
@@ -54,7 +54,7 @@ fixed-fictional demo open `http://127.0.0.1:5173/setup?demo=1`: continue through
 three preference panels, use the sample statement or skip documents, review,
 then start the simulated interview. **Type your answer** opens its optional
 composer. Exit practice asks before clearing the session. This demo records no
-speech and uses no live services. The public privacy hold remains in effect.
+speech and uses no live services.
 The [compact refinement](design-system/shortcoat/pages/compact.md) keeps the
 landing short and preference actions near the fields. On mobile, use **Show
 session details** to expand the summary; future static-preview specialties are

@@ -59,6 +59,7 @@ type Scenario = {
   waitAllowance?: Promise<void>;
   calls: { path: string; method: string }[];
   events: string[];
+  acknowledged: boolean;
 };
 
 function gate() {
@@ -79,6 +80,7 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
     failLoginNetwork: false,
     calls: [],
     events: [],
+    acknowledged: false,
     ...initial,
   };
   await page.route("**/api/**", async (route) => {
@@ -134,6 +136,19 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
               code: status === 401 ? "unauthorized" : "unavailable",
               message: privateDetail,
             };
+    } else if (path === "/api/privacy") {
+      status = scenario.authenticated ? 200 : 401;
+      json = scenario.authenticated
+        ? {
+            schemaVersion: 1,
+            noticeVersion: 1,
+            acknowledged: scenario.acknowledged,
+          }
+        : { code: "unauthorized", message: "Sign in is required." };
+    } else if (path === "/api/privacy/acknowledge") {
+      status = scenario.authenticated ? 200 : 401;
+      if (scenario.authenticated) scenario.acknowledged = true;
+      json = { schemaVersion: 1, noticeVersion: 1, acknowledged: true };
     } else if (path === "/api/survey" && request.method() === "GET") {
       json = { schemaVersion: 1, canSubmit: true, nextEligibleAt: null };
     } else {
@@ -160,24 +175,39 @@ async function signIn(page: Page, email = syntheticEmail) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
-async function expectHold(page: Page) {
+const noticeTitle = "Before you start: how ShortCoat handles your information";
+
+/** Sign-in lands on the approved notice; nothing is accepted on the student's behalf. */
+async function expectNotice(page: Page, scenario: Scenario) {
   await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole("heading", { name: noticeTitle })).toBeVisible();
   await expect(
-    page.getByRole("heading", {
-      name: "Pilot privacy status.",
+    page.getByRole("checkbox", {
+      name: "I understand how ShortCoat handles my information.",
     }),
-  ).toBeVisible();
+  ).not.toBeChecked();
   await expect(
-    page.getByRole("heading", {
-      name: "Privacy acknowledgement is not available yet.",
-    }),
-  ).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+    page.getByRole("button", { name: "Continue to setup" }),
+  ).toBeDisabled();
   await expect(
-    page.getByRole("button", {
-      name: /acknowledge|accept|continue|start interview/i,
-    }),
+    page.getByRole("button", { name: /start interview/i }),
   ).toHaveCount(0);
+  expect(
+    scenario.calls.some((call) => call.path === "/api/privacy/acknowledge"),
+  ).toBe(false);
+}
+
+/** Signed out, setup is behind sign-in; signing in again starts from fresh choices. */
+async function reopenSetup(page: Page) {
+  await page.getByRole("link", { name: "Practice setup", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await signIn(page);
+  await page.getByRole("button", { name: /Continue to setup/ }).click();
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await expect(page.getByLabel("Interview confidence (optional)")).toHaveValue(
+    "",
+  );
 }
 
 function expectNoStart(scenario: Scenario) {
@@ -186,6 +216,8 @@ function expectNoStart(scenario: Scenario) {
       ({ path, method }) =>
         path !== "/api/events" &&
         !(path === "/api/survey" && method === "GET") &&
+        // Reading the acknowledgement status is allowed; saving one is not.
+        !(path === "/api/privacy" && method === "GET") &&
         /interview\/start|privacy|acknowledge|consent|events|survey/.test(path),
     ),
   ).toBe(false);
@@ -231,7 +263,7 @@ test("landing explains invited practice and accurate AI limits without fabricate
   expectNoStart(scenario);
 });
 
-test("navigation sends only content-free milestones and the setup preview stays uncounted", async ({
+test("navigation sends only content-free milestones and setup stays behind sign-in", async ({
   page,
 }) => {
   const scenario = await installApi(page);
@@ -240,13 +272,13 @@ test("navigation sends only content-free milestones and the setup preview stays 
     if (new URL(request.url()).pathname === "/api/events")
       analyticsBodies.push(request.postData() ?? "");
   });
+  // Signed out, setup sends the visitor to sign-in.
   await page.goto("/setup");
-  await expect(page.getByText("Synthetic setup preview.")).toBeVisible();
-  await expect.poll(() => scenario.events).toEqual(["visit"]);
-  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByLabel("Invited email", { exact: true })).toBeEnabled();
+  await expect.poll(() => scenario.events).toEqual(["visit"]);
   await signIn(page);
-  await expectHold(page);
+  await expectNotice(page, scenario);
   await expect.poll(() => scenario.events).toEqual(["visit", "visit"]);
   await page.getByRole("link", { name: "Coming soon", exact: true }).click();
   await expect
@@ -296,7 +328,7 @@ test("native sign-in controls provide keyboard validation, paste and cleared pen
     await expect(code).toHaveValue("");
     await expect(code).toHaveAttribute("type", "password");
     login.release();
-    await expectHold(page);
+    await expectNotice(page, scenario);
     expectNoStart(scenario);
   } finally {
     login.release();
@@ -366,12 +398,12 @@ for (const failure of ["network", "outage"] as const) {
     scenario.failLoginNetwork = false;
     scenario.loginStatus = 200;
     await signIn(page);
-    await expectHold(page);
+    await expectNotice(page, scenario);
     expectNoStart(scenario);
   });
 }
 
-test("eligible and grant-funded accounts stop at the unapproved privacy gate", async ({
+test("eligible and grant-funded accounts stop at the privacy notice", async ({
   page,
 }) => {
   const scenario = await installApi(page, {
@@ -383,7 +415,7 @@ test("eligible and grant-funded accounts stop at the unapproved privacy gate", a
   });
   await openSignIn(page);
   await signIn(page);
-  await expectHold(page);
+  await expectNotice(page, scenario);
   await expect(
     page.getByRole("heading", {
       name: "An interview is available on your account.",
@@ -401,7 +433,7 @@ for (const reason of ["capacity_unavailable", "active_interview"] as const) {
     });
     await openSignIn(page);
     await signIn(page);
-    await expectHold(page);
+    await expectNotice(page, scenario);
     await expect(
       page.getByRole("heading", {
         name:
@@ -455,7 +487,7 @@ test("allowance read failures do not claim a used interview and allow retry", as
   const scenario = await installApi(page, { allowanceStatus: 503 });
   await openSignIn(page);
   await signIn(page);
-  await expectHold(page);
+  await expectNotice(page, scenario);
   await expect(
     page.getByRole("heading", { name: "Allowance status unavailable" }),
   ).toBeVisible();
@@ -477,6 +509,7 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
 }) => {
   const scenario = await installApi(page, {
     authenticated: true,
+    acknowledged: true,
     logoutStatus: 503,
   });
   await page.goto("/setup");
@@ -485,7 +518,7 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
   ).toBeVisible();
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("button", { name: "Continue to personalise" }).click();
-  await page.getByRole("radio", { name: "5", exact: true }).check();
+  await page.getByLabel("Interview confidence (optional)").selectOption("5");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByText(/server sign-out could not be confirmed/),
@@ -502,23 +535,21 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
   expect(
     scenario.calls.filter(({ path }) => path === "/api/auth/logout"),
   ).toHaveLength(2);
-  await page.getByRole("link", { name: "Practice setup", exact: true }).click();
-  await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
-  await expect(
-    page.getByRole("radio", { name: "5", exact: true }),
-  ).not.toBeChecked();
+  await reopenSetup(page);
   expectNoStart(scenario);
 });
 
 test("server expiry on focus clears the prior in-memory setup", async ({
   page,
 }) => {
-  const scenario = await installApi(page, { authenticated: true });
+  const scenario = await installApi(page, {
+    authenticated: true,
+    acknowledged: true,
+  });
   await page.goto("/setup");
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("button", { name: "Continue to personalise" }).click();
-  await page.getByRole("radio", { name: "4", exact: true }).check();
+  await page.getByLabel("Interview confidence (optional)").selectOption("4");
   scenario.authenticated = false;
   const previous = scenario.calls.filter(
     ({ path }) => path === "/api/auth/me",
@@ -536,12 +567,7 @@ test("server expiry on focus clears the prior in-memory setup", async ({
   await expect(page.getByLabel("Invited email", { exact: true })).toHaveValue(
     "",
   );
-  await page.getByRole("link", { name: "Practice setup", exact: true }).click();
-  await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
-  await expect(
-    page.getByRole("radio", { name: "4", exact: true }),
-  ).not.toBeChecked();
+  await reopenSetup(page);
   expectNoStart(scenario);
 });
 
@@ -642,7 +668,7 @@ test("credentials never enter browser storage, logs, URLs, analytics or media", 
   page.on("request", (request) => urls.push(request.url()));
   await openSignIn(page);
   await signIn(page);
-  await expectHold(page);
+  await expectNotice(page, scenario);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByText(/You’re signed out/)).toBeVisible();
   const snapshot = await page.evaluate(() => {
@@ -693,8 +719,8 @@ for (const viewport of [
       },
       {
         path: "/privacy",
-        name: "privacy-hold",
-        title: "Pilot privacy status.",
+        name: "privacy-notice",
+        title: noticeTitle,
       },
       {
         path: "/coming-soon",
@@ -703,7 +729,7 @@ for (const viewport of [
       },
     ]) {
       scenario.authenticated =
-        entry.name === "privacy-hold" || entry.name === "allowance-used";
+        entry.name === "privacy-notice" || entry.name === "allowance-used";
       scenario.allowance =
         entry.name === "allowance-used" ? exhausted : eligible;
       await page.goto(entry.path);
@@ -714,7 +740,7 @@ for (const viewport of [
         await expect(
           page.getByLabel("Invited email", { exact: true }),
         ).toBeEnabled();
-      if (entry.name === "privacy-hold")
+      if (entry.name === "privacy-notice")
         await expect(
           page.getByRole("heading", {
             name: "An interview is available on your account.",

@@ -77,6 +77,11 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
           ? { authenticated: true, isAdmin: false }
           : { code: "unauthorized" },
       });
+    // A signed-in production session reads its notice status (#114); a read only.
+    if (url.pathname === "/api/privacy" && request.method() === "GET")
+      return route.fulfill({
+        json: { schemaVersion: 1, noticeVersion: 1, acknowledged: true },
+      });
     if (url.pathname === "/api/allowance")
       return route.fulfill({
         json: {

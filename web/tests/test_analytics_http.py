@@ -36,6 +36,7 @@ ENV = {
 class RecordingStore(AnalyticsStore):
     def __init__(self) -> None:
         self.calls: list[tuple[UUID, UUID | None, UUID, str, UUID | None]] = []
+        self.specialties: list[str | None] = []
         self.fail = False
 
     def public_event(
@@ -45,10 +46,12 @@ class RecordingStore(AnalyticsStore):
         event_id: UUID,
         event_type: str,
         interview_id: UUID | None = None,
+        specialty: str | None = None,
     ) -> None:
         if self.fail:
             raise RuntimeError(CANARY)
         self.calls.append((visitor_id, user_id, event_id, event_type, interview_id))
+        self.specialties.append(specialty)
 
 
 def payload(kind: str = "visit") -> dict[str, object]:
@@ -102,6 +105,33 @@ def test_visit_cookie_is_signed_first_party_and_forgery_cannot_select_identity(
         client.cookies.set(VISITOR_PROOF_COOKIE, "forged")
         assert client.post("/api/events", json=payload()).status_code == 200
         assert store.calls[-1][0] != original
+
+
+def test_a_coming_soon_tap_carries_only_a_listed_specialty(
+    boundary: tuple[TestClient, RecordingStore, AuthService],
+) -> None:
+    client, store, _ = boundary
+    tap = payload("coming_soon_specialty_tapped")
+    with client:
+        tapped = client.post("/api/events", json=tap | {"props": {"specialty": "pmr"}})
+        assert tapped.status_code == 200
+        assert store.calls[-1][3] == "coming_soon_specialty_tapped"
+        assert store.specialties == ["pmr"]
+        for props in (
+            {"specialty": CANARY},
+            {"specialty": "PMR"},
+            {"specialty": "pmr", "note": CANARY},
+        ):
+            refused = client.post(
+                "/api/events", json=payload("coming_soon_specialty_tapped") | {"props": props}
+            )
+            assert refused.status_code == 400
+            assert CANARY not in refused.text
+        refused = client.post(
+            "/api/events", json=payload("visit") | {"props": {"specialty": "pmr"}}
+        )
+        assert refused.status_code == 400
+    assert store.specialties == ["pmr"]
 
 
 @pytest.mark.parametrize(

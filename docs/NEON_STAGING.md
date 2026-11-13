@@ -122,7 +122,7 @@ Without the reference, the command reports `constraint_definitions_verified: fal
 and retains the original revision/column-name check only. A reference generated
 from staging itself is not independent evidence; never use it to approve staging.
 
-Expected head on the current source baseline: **`0005_admission_pause`**.
+Expected head on the current source baseline: **`0006_privacy_and_specialty_taps`** (#114).
 Do not hardcode that as the future head; `scripts.release.build.schema_head`
 calculates it from the migration graph without importing migration code.
 

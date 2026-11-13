@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { deliverReport } from "../tests/fixtures/report";
 import { PilotError, type Allowance, type PilotClient } from "./access/api";
+import type { PrivacyClient } from "./access/privacy";
 import { type ConfigClient, type PublicConfig } from "./config/client";
 import { createInterviewController } from "./interview/controller";
 import * as interviewFactory from "./interview/controller";
@@ -39,6 +40,14 @@ const config: PublicConfig = {
     showGlobalRating: false,
   },
 };
+
+/** The same options with backend mock mode on: setup pages are local previews. */
+const previewConfig: PublicConfig = {
+  ...config,
+  features: { ...config.features, mockMode: true },
+};
+
+const NOTICE_TITLE = "Before you start: how ShortCoat handles your information";
 
 afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
@@ -68,10 +77,21 @@ function anonymousPilotClient() {
   };
 }
 
+function privacyClient(acknowledged = true) {
+  const status = { noticeVersion: 1, acknowledged };
+  return {
+    status: vi.fn<PrivacyClient["status"]>().mockResolvedValue(status),
+    acknowledge: vi
+      .fn<PrivacyClient["acknowledge"]>()
+      .mockResolvedValue({ noticeVersion: 1, acknowledged: true }),
+  };
+}
+
 function mount(
   path = "/",
   client?: ConfigClient,
   pilotClient: PilotClient = anonymousPilotClient(),
+  privacy: PrivacyClient = privacyClient(),
 ) {
   const configClient = client ?? {
     kind: "http",
@@ -79,20 +99,35 @@ function mount(
   };
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <App configClient={configClient} pilotClient={pilotClient} />
+      <App
+        configClient={configClient}
+        pilotClient={pilotClient}
+        privacyClient={privacy}
+      />
     </MemoryRouter>,
   );
 }
 
-const routes = [
-  ["/", "Find your voice before interview day."],
-  ["/sign-in", "Pilot sign-in."],
-  ["/privacy", "Pilot privacy status."],
+function preview(path: string) {
+  return mount(path, {
+    kind: "http",
+    load: vi.fn().mockResolvedValue(previewConfig),
+  });
+}
+
+// In mock mode the setup pages stay local previews that start nothing.
+const previewRoutes = [
   ["/setup", "Set up your interview"],
-  ["/setup/documents", "Pilot privacy status."],
+  ["/setup/documents", NOTICE_TITLE],
   ["/setup/cv-review", "Your experience, in your words."],
   ["/setup/device-check", "Check your audio."],
   ["/interview", "Interview with Dr. Morgan"],
+];
+
+const routes = [
+  ["/", "Find your voice before interview day."],
+  ["/sign-in", "Pilot sign-in."],
+  ["/privacy", NOTICE_TITLE],
   ["/report", "No report available"],
   ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
@@ -133,7 +168,7 @@ describe("application routes", () => {
             <App
               configClient={{
                 kind: "http",
-                load: vi.fn().mockResolvedValue(config),
+                load: vi.fn().mockResolvedValue(previewConfig),
               }}
               interviewController={controller}
               pilotClient={anonymousPilotClient()}
@@ -209,10 +244,14 @@ describe("application routes", () => {
     expect(transport.disposed).toBe(true);
   });
 
-  it.each(routes)(
+  it.each([
+    ...routes.map(([path, title]) => [path, title, false] as const),
+    ...previewRoutes.map(([path, title]) => [path, title, true] as const),
+  ])(
     "renders %s with a focused heading and navigation",
-    async (path, title) => {
-      mount(path);
+    async (path, title, mockMode) => {
+      if (mockMode) preview(path);
+      else mount(path);
       const heading = await screen.findByRole("heading", {
         level: 1,
         name: title,
@@ -277,16 +316,37 @@ describe("application routes", () => {
     },
   );
 
+  it.each([
+    "/setup",
+    "/setup/documents",
+    "/setup/cv-review",
+    "/setup/device-check",
+    "/interview",
+  ])(
+    "sends a signed-out visitor from %s to sign-in in the production app",
+    async (path) => {
+      const privacy = privacyClient();
+      mount(path, undefined, anonymousPilotClient(), privacy);
+      await screen.findByRole("heading", { level: 1, name: "Pilot sign-in." });
+      expect(await screen.findByLabelText("Invited email")).toBeTruthy();
+      expect(screen.queryByText("Development preview")).toBeNull();
+      expect(privacy.status).not.toHaveBeenCalled();
+      expect(document.querySelector("video, audio, iframe")).toBeNull();
+    },
+  );
+
   it("shows an honest preview and identifies the AI interviewer", async () => {
     mount();
     await screen.findByRole("heading", { level: 1, name: routes[0][1] });
-    expect(screen.getByText(/interview access remains on hold/i)).toBeTruthy();
+    expect(
+      screen.getByText(/you read and accept the privacy notice/i),
+    ).toBeTruthy();
     expect(screen.getByText(/Dr. Morgan, an AI interviewer/)).toBeTruthy();
     expect(screen.queryByText("Development preview")).toBeNull();
   });
 
   it("isolates synthetic setup choices from runtime specialty availability", async () => {
-    mount("/setup");
+    preview("/setup");
     const surgery = await screen.findByRole<HTMLInputElement>("radio", {
       name: /^General Surgery/,
     });
@@ -312,7 +372,7 @@ describe("application routes", () => {
   });
 
   it("previews setup locally without refetching configuration or starting an interview", async () => {
-    const load = vi.fn().mockResolvedValue(config);
+    const load = vi.fn().mockResolvedValue(previewConfig);
     const start = vi.fn().mockResolvedValue(startResponse);
     const controller = createInterviewController({ startClient: { start } });
     render(
@@ -333,9 +393,13 @@ describe("application routes", () => {
       screen.getByRole("button", { name: "Continue to personalise" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
-    expect(screen.getByRole("status").textContent).toContain(
-      "Your setup preview is ready.",
-    );
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((status) =>
+          status.textContent?.includes("Your setup preview is ready."),
+        ),
+    ).toBe(true);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Set up your interview",
     );
@@ -344,7 +408,7 @@ describe("application routes", () => {
   });
 
   it("navigates through the preview journey and updates focus, title and current page", async () => {
-    const load = vi.fn().mockResolvedValue(config);
+    const load = vi.fn().mockResolvedValue(previewConfig);
     mount("/", { kind: "http", load });
     fireEvent.click(
       await screen.findByRole("link", { name: "Practice setup" }),
@@ -538,9 +602,9 @@ describe("pilot API composition", () => {
   }
 
   it.each([
-    [null, true, "Pilot privacy status."],
-    ["active_interview", false, "Pilot privacy status."],
-    ["capacity_unavailable", false, "Pilot privacy status."],
+    [null, true, NOTICE_TITLE],
+    ["active_interview", false, NOTICE_TITLE],
+    ["capacity_unavailable", false, NOTICE_TITLE],
     ["allowance_unavailable", false, "Paid plans are coming soon."],
   ] as const)(
     "routes the authenticated %s server allowance without bypassing privacy",
@@ -554,18 +618,39 @@ describe("pilot API composition", () => {
         hasGrant: false,
       };
       pilot.allowance.mockResolvedValue(allowance);
-      mount("/sign-in?next=https://untrusted.example.test", undefined, pilot);
+      const privacy = privacyClient(false);
+      mount(
+        "/sign-in?next=https://untrusted.example.test",
+        undefined,
+        pilot,
+        privacy,
+      );
       await submitInvitation();
       await screen.findByRole("heading", { level: 1, name: heading });
       expect(pilot.login).toHaveBeenCalledTimes(1);
       expect(pilot.allowance).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
-      expect(screen.queryByRole("checkbox")).toBeNull();
       expect(
-        screen.queryByRole("button", {
-          name: /accept|continue|start interview/i,
-        }),
+        screen.queryByRole("button", { name: /start interview/i }),
       ).toBeNull();
+      if (heading === NOTICE_TITLE) {
+        // The notice is the only way on: unticked, nothing saved yet.
+        const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+          name: "I understand how ShortCoat handles my information.",
+        });
+        expect(box.checked).toBe(false);
+        expect(
+          screen.getByRole<HTMLButtonElement>("button", {
+            name: "Continue to setup",
+          }).disabled,
+        ).toBe(true);
+        expect(privacy.acknowledge).not.toHaveBeenCalled();
+      } else {
+        expect(screen.queryByRole("checkbox")).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: /accept|continue/i }),
+        ).toBeNull();
+      }
       if (canStart)
         expect(
           screen.getByText("An interview is available on your account."),
@@ -604,12 +689,15 @@ describe("pilot API composition", () => {
       mount("/setup", undefined, pilot);
     });
     await screen.findByRole("button", { name: "Sign out" });
+    await screen.findByRole("heading", { name: "Set up your interview" });
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Continue to personalise" }),
     );
-    fireEvent.click(screen.getByRole("radio", { name: "5" }));
+    fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
+      target: { value: "5" },
+    });
     const prior = owned.at(-1)!;
     const priorDisposal = disposal.at(-1)!;
     expect(
@@ -626,7 +714,16 @@ describe("pilot API composition", () => {
       "session has expired",
     );
     expect(prior.snapshot().caption).toBeNull();
+    // Signed out, setup is out of reach until the student signs in again.
     fireEvent.click(screen.getByRole("link", { name: "Practice setup" }));
+    await screen.findByLabelText("Invited email");
+    expect(
+      screen.queryByRole("heading", { name: "Set up your interview" }),
+    ).toBeNull();
+    await submitInvitation();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue to setup/ }),
+    );
     await screen.findByRole("heading", { name: "Set up your interview" });
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     expect(
@@ -637,8 +734,94 @@ describe("pilot API composition", () => {
       screen.getByRole("button", { name: "Continue to personalise" }),
     );
     expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: "5" }).checked,
-    ).toBe(false);
+      screen.getByLabelText<HTMLSelectElement>(
+        "Interview confidence (optional)",
+      ).value,
+    ).toBe("");
+  });
+
+  it("asks for the notice once, then opens the real setup and counts coming-soon taps", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+    const privacy = privacyClient(false);
+    const analytics = { emit: vi.fn().mockResolvedValue(undefined) };
+    render(
+      <MemoryRouter initialEntries={["/setup"]}>
+        <App
+          configClient={{ kind: "http", load: async () => config }}
+          pilotClient={pilot}
+          privacyClient={privacy}
+          analyticsClient={analytics}
+        />
+      </MemoryRouter>,
+    );
+    // Setup is out of reach until the current notice is accepted.
+    await screen.findByRole("heading", { level: 1, name: NOTICE_TITLE });
+    expect(
+      screen.queryByRole("heading", { name: "Set up your interview" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "I understand how ShortCoat handles my information.",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue to setup" }));
+    await screen.findByRole("heading", { name: "Set up your interview" });
+    expect(privacy.acknowledge).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Development preview")).toBeNull();
+    await waitFor(() =>
+      expect(analytics.emit).toHaveBeenCalledWith("setup_started"),
+    );
+    // Only Internal Medicine can be chosen; a tap counts its fixed ID.
+    fireEvent.click(screen.getByRole("button", { name: "Pediatrics" }));
+    expect(analytics.emit).toHaveBeenCalledWith(
+      "coming_soon_specialty_tapped",
+      { specialty: "pediatrics" },
+    );
+    expect(screen.getByLabelText<HTMLSelectElement>("Specialty").value).toBe(
+      "internal-medicine",
+    );
+    expect(
+      analytics.emit.mock.calls.filter(([type]) => type === "setup_started"),
+    ).toHaveLength(1);
+  });
+
+  it("keeps setup closed when the privacy status cannot be checked", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+    const privacy = privacyClient();
+    privacy.status.mockRejectedValue(new Error("SYNTHETIC_PRIVATE_VALUE"));
+    mount("/setup/device-check", undefined, pilot, privacy);
+    await screen.findByRole("heading", { level: 1, name: NOTICE_TITLE });
+    expect(
+      await screen.findByText(
+        "We could not check your privacy acknowledgement. Please try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /start interview/i }),
+    ).toBeNull();
+    expect(document.body.textContent).not.toContain("SYNTHETIC_PRIVATE_VALUE");
+  });
+
+  it("sends a student whose allowance is used to coming soon, not setup", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+    pilot.allowance.mockResolvedValue({
+      canStart: false,
+      reason: "allowance_unavailable",
+      nextFreeAt: null,
+      hasGrant: false,
+    });
+    mount("/setup", undefined, pilot);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Paid plans are coming soon.",
+    });
+    expect(
+      screen.queryByRole("heading", { name: "Set up your interview" }),
+    ).toBeNull();
   });
 
   it("clears private UI on failed logout and offers a retry without claiming revocation", async () => {
@@ -649,6 +832,7 @@ describe("pilot API composition", () => {
       .mockResolvedValueOnce(undefined);
     mount("/setup", undefined, pilot);
     await screen.findByRole("button", { name: "Sign out" });
+    await screen.findByRole("heading", { name: "Set up your interview" });
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));

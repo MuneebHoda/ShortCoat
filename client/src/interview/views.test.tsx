@@ -235,6 +235,34 @@ describe("cinematic interview presentation", () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
+  it.each([true, false])(
+    "offers the optional post-report survey only in the production journey (%s)",
+    (showSurvey) => {
+      // The survey checks availability on mount; keep that request pending.
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => new Promise<Response>(() => undefined)),
+      );
+      const { controller, update } = fixture();
+      const reports = createReportController();
+      render(
+        <InterviewView
+          controller={{ ...controller, reports }}
+          onBack={vi.fn()}
+          showSurvey={showSurvey}
+        />,
+      );
+      expect(
+        screen.queryByRole("heading", { name: "A moment to reflect" }),
+      ).toBeNull();
+      update({ stage: "ended", caption: null });
+      expect(
+        Boolean(screen.queryByRole("heading", { name: "A moment to reflect" })),
+      ).toBe(showSurvey);
+      vi.unstubAllGlobals();
+    },
+  );
+
   it("keeps the focused end acknowledgement above the memory-only report", () => {
     const { controller, update } = fixture();
     const reports = createReportController();

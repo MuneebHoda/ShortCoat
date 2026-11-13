@@ -35,6 +35,7 @@ from matchwise_web.cv.store import SetupStore
 from matchwise_web.db.auth_schema import auth_sessions
 from matchwise_web.db.schema import metadata
 from matchwise_web.main import create_app
+from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, event, select, update
 from starlette.datastructures import UploadFile
@@ -162,6 +163,7 @@ def integrated(postgres_engine: Engine, tmp_path: Path) -> Iterator[Harness]:
     service = CvService(planner, store=SetupStore[OwnedSetup](clock.now))
     make_instructions(tmp_path)
     app = create_app(
+        privacy_store_factory=accepted_privacy,
         environ=_ENV,
         instruction_root=tmp_path / "pack",
         auth_service_factory=lambda _settings: auth,

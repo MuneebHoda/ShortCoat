@@ -36,6 +36,7 @@ from matchwise_web.db.schema import interviews
 from matchwise_web.interview.ports import DispatchResult, InterviewRecord
 from matchwise_web.interview.service import InterviewService
 from matchwise_web.main import create_app
+from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
 from sqlalchemy import Engine, RowMapping, select
 from start_fakes import FakeClock, FakeDispatch, FakeMetadata, start_request
@@ -199,6 +200,7 @@ async def journey(engine: Engine, tmp_path: Path) -> AsyncIterator[Journey]:
         wall_clock=wall,
     )
     app = create_app(
+        privacy_store_factory=accepted_privacy,
         environ=_ENV,
         instruction_root=tmp_path / "pack",
         auth_service_factory=lambda _settings: auth,

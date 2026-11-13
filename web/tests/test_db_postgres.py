@@ -47,6 +47,7 @@ _TABLES = {
     "auth_rate_limits",
     "admission_state",
     "admission_changes",
+    "privacy_acknowledgements",
 }
 _CANARY = "synthetic private <CV TRANSCRIPT REPORT> canary"
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -546,9 +547,18 @@ def test_typed_write_boundary_round_trips_all_six_tables(postgres_engine: Engine
             insert_metadata(connection, record)
     with postgres_engine.connect() as connection:
         for name, table in metadata.tables.items():
-            # admission_state holds its single seeded row; admission_changes starts empty.
+            # admission_state holds its single seeded row; admission_changes and
+            # privacy_acknowledgements (#114) start empty.
             expected = (
-                0 if name in {"auth_sessions", "auth_rate_limits", "admission_changes"} else 1
+                0
+                if name
+                in {
+                    "auth_sessions",
+                    "auth_rate_limits",
+                    "admission_changes",
+                    "privacy_acknowledgements",
+                }
+                else 1
             )
             assert (
                 connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one()

@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   Link,
+  Navigate,
   NavLink,
   Route,
   Routes,
@@ -30,7 +31,10 @@ import { SetupJourney, type InterviewFactory } from "./setup/SetupJourney";
 import { SetupProgress } from "./setup/PreferenceFlow";
 import { MotionProvider, MotionToggle } from "./ui/Motion";
 import { useMotion } from "./ui/useMotion";
-import type { SetupClient } from "./setup/api";
+import { createSetupClient, type SetupClient } from "./setup/api";
+import { createPrivacyClient, type PrivacyClient } from "./access/privacy";
+import { PrivacyNoticeView } from "./access/PrivacyNotice";
+import type { ComingSoonSpecialty } from "./setup/options";
 import { createPilotClient, type PilotClient } from "./access/api";
 import {
   createPilotController,
@@ -39,9 +43,9 @@ import {
   type PilotSnapshot,
 } from "./access/controller";
 import {
+  AllowancePanel,
   LandingView,
   SignInView,
-  PrivacyHoldView,
   ComingSoonView,
 } from "./access/views";
 import {
@@ -113,6 +117,9 @@ function PreviewPage({
   );
 }
 
+type PrivacyState =
+  "signed-out" | "loading" | "error" | "required" | "acknowledged";
+
 function ApplicationShell({
   config,
   clientKind,
@@ -120,6 +127,8 @@ function ApplicationShell({
   pilot,
   snapshot,
   developmentJourney,
+  privacyClient,
+  analytics,
 }: {
   config: PublicConfig;
   clientKind: ConfigClient["kind"];
@@ -127,6 +136,8 @@ function ApplicationShell({
   pilot: PilotController;
   snapshot: PilotSnapshot;
   developmentJourney?: DevelopmentJourney;
+  privacyClient: PrivacyClient;
+  analytics: AnalyticsClient;
 }) {
   const { enabled: motionEnabled } = useMotion();
   const navigate = useNavigate();
@@ -160,6 +171,102 @@ function ApplicationShell({
     import.meta.env.DEV &&
     clientKind === "development-mock" &&
     developmentJourney;
+  // The production composition (#114): real HTTP clients and start client,
+  // reached only after sign-in, an available allowance and the current notice.
+  const production = clientKind === "http" && !config.features.mockMode;
+  const [productionSetup] = useState(() =>
+    production ? createSetupClient() : null,
+  );
+  const signedIn = snapshot.session !== null;
+  // Server answers are kept per sign-in lifecycle; anything older reads as loading.
+  const session = `${snapshot.lifecycle}:${signedIn}`;
+  const [server, setServer] = useState<{
+    session: string;
+    state: PrivacyState;
+  } | null>(null);
+  const [localAcknowledged, setLocalAcknowledged] = useState(false);
+  useEffect(() => {
+    if (!signedIn || !production) return;
+    const abort = new AbortController();
+    privacyClient.status(abort.signal).then(
+      (status) => {
+        if (!abort.signal.aborted)
+          setServer({
+            session,
+            state: status.acknowledged ? "acknowledged" : "required",
+          });
+      },
+      () => {
+        if (!abort.signal.aborted) setServer({ session, state: "error" });
+      },
+    );
+    return () => abort.abort();
+  }, [privacyClient, production, signedIn, session]);
+  const privacy: PrivacyState = !signedIn
+    ? "signed-out"
+    : !production
+      ? localAcknowledged
+        ? "acknowledged"
+        : "required"
+      : server?.session === session
+        ? server.state
+        : "loading";
+  const acknowledge = useCallback(async () => {
+    if (!production) {
+      setLocalAcknowledged(true);
+      return true;
+    }
+    try {
+      const status = await privacyClient.acknowledge();
+      setServer({
+        session,
+        state: status.acknowledged ? "acknowledged" : "required",
+      });
+      return status.acknowledged;
+    } catch {
+      return false;
+    }
+  }, [privacyClient, production, session]);
+  const allowanceUsed = snapshot.allowance?.reason === "allowance_unavailable";
+  const journey = integrated
+    ? integrated
+    : production && productionSetup && signedIn && !allowanceUsed
+      ? privacy === "acknowledged"
+        ? { client: productionSetup }
+        : null
+      : null;
+  // A stored session is restored before any redirect, so a reload stays put.
+  const guard = (): ReactNode =>
+    snapshot.phase === "checking" ? (
+      <section className="content-page">
+        <PageHeading>A moment to prepare.</PageHeading>
+        <p role="status">Checking your sign-in…</p>
+      </section>
+    ) : !signedIn ? (
+      <Navigate to={destination("/sign-in")} replace />
+    ) : allowanceUsed ? (
+      <Navigate to={destination("/coming-soon")} replace />
+    ) : privacy === "loading" ? (
+      <section className="content-page">
+        <PageHeading>A moment to prepare.</PageHeading>
+        <p role="status">Checking your privacy acknowledgement…</p>
+      </section>
+    ) : (
+      <Navigate to={destination("/privacy")} replace />
+    );
+  // The funnel's setup step: once per sign-in, when the real setup opens.
+  const setupCounted = useRef<string | null>(null);
+  const settingUp = production && journey !== null && pathname === "/setup";
+  useEffect(() => {
+    if (!settingUp || setupCounted.current === session) return;
+    setupCounted.current = session;
+    void analytics.emit("setup_started");
+  }, [analytics, session, settingUp]);
+  const comingSoon = useCallback(
+    (specialty: ComingSoonSpecialty) =>
+      void analytics.emit("coming_soon_specialty_tapped", { specialty }),
+    [analytics],
+  );
   const reauthenticate = useCallback(() => {
     void pilot.restore();
   }, [pilot]);
@@ -312,7 +419,7 @@ function ApplicationShell({
         </dialog>
       )}
       <main id="main-content" className="main-content" tabIndex={-1}>
-        {!integrated && practicing && pathname !== "/setup/documents" && (
+        {!journey && practicing && pathname !== "/setup/documents" && (
           <SetupProgress
             step={
               pathname === "/interview"
@@ -325,15 +432,24 @@ function ApplicationShell({
             }
           />
         )}
-        {integrated &&
+        {journey &&
         (pathname.startsWith("/setup") || pathname === "/interview") ? (
           <SetupJourney
             config={config}
-            client={integrated.client}
-            interviewFactory={integrated.interviewFactory}
-            sampleStatement={integrated.sampleStatement}
+            client={journey.client}
+            interviewFactory={
+              integrated ? integrated.interviewFactory : undefined
+            }
+            sampleStatement={
+              integrated ? integrated.sampleStatement : undefined
+            }
             onUnauthorized={reauthenticate}
+            onComingSoon={comingSoon}
+            showSurvey={production}
           />
+        ) : production &&
+          (pathname.startsWith("/setup") || pathname === "/interview") ? (
+          guard()
         ) : (
           <Routes>
             <Route
@@ -361,10 +477,23 @@ function ApplicationShell({
             <Route
               path="/privacy"
               element={
-                <PrivacyHoldView
-                  snapshot={snapshot}
-                  onRetryAllowance={() => void pilot.refreshAllowance()}
-                  destination={destination}
+                <PrivacyNoticeView
+                  state={privacy}
+                  onAcknowledge={acknowledge}
+                  onContinue={() => navigate(destination("/setup"))}
+                  signIn={
+                    <Link className="button" to={destination("/sign-in")}>
+                      Sign in to continue <span aria-hidden="true">→</span>
+                    </Link>
+                  }
+                  account={
+                    snapshot.session && (
+                      <AllowancePanel
+                        snapshot={snapshot}
+                        onRetryAllowance={() => void pilot.refreshAllowance()}
+                      />
+                    )
+                  }
                 />
               }
             />
@@ -376,13 +505,7 @@ function ApplicationShell({
             />
             <Route
               path="/setup/documents"
-              element={
-                <PrivacyHoldView
-                  snapshot={snapshot}
-                  onRetryAllowance={() => void pilot.refreshAllowance()}
-                  destination={destination}
-                />
-              }
+              element={<Navigate to={destination("/privacy")} replace />}
             />
             <Route
               path="/setup/cv-review"
@@ -519,13 +642,16 @@ function Application({
   pilotClient,
   developmentJourney,
   analyticsClient,
+  privacyClient,
 }: {
   configClient?: ConfigClient;
   interviewController?: InterviewController;
   pilotClient?: PilotClient;
   developmentJourney?: DevelopmentJourney;
   analyticsClient?: AnalyticsClient;
+  privacyClient?: PrivacyClient;
 }) {
+  const [privacy] = useState(() => privacyClient ?? createPrivacyClient());
   const [client] = useState(() => configClient ?? createConfigClient());
   const [analytics] = useState(
     () => analyticsClient ?? createAnalyticsClient(),
@@ -617,6 +743,8 @@ function Application({
         pilot={pilot}
         snapshot={snapshot}
         developmentJourney={developmentJourney}
+        privacyClient={privacy}
+        analytics={analytics}
       />
     </>
   );

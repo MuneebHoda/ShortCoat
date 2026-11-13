@@ -42,6 +42,7 @@ from matchwise_web.db.auth_schema import auth_sessions
 from matchwise_web.db.schema import interviews, metadata
 from matchwise_web.interview.service import InterviewService
 from matchwise_web.main import create_app
+from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
 from setup_gateway_fixtures import SOURCE, SOURCE_CANARY, output_data
 from sqlalchemy import Connection, Engine, RowMapping, event, select, update
@@ -304,6 +305,7 @@ def composed(postgres_engine: Engine, tmp_path: Path) -> Iterator[Harness]:
     )
     allowance = AllowanceService(AllowanceStore(postgres_engine, lambda: clock.wall))
     app = create_app(
+        privacy_store_factory=accepted_privacy,
         environ=ENV,
         instruction_root=tmp_path / "pack",
         auth_service_factory=lambda settings: auth,

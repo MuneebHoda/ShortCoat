@@ -148,6 +148,17 @@ TIMINGS_CHECK = (
     + ")"
 )
 
+# Coming-soon specialties whose taps are counted per specialty (#114, owner decision
+# 2026-11-12). A fixed enum, never free text. Older taps have empty properties.
+COMING_SOON_SPECIALTIES = (
+    "general-surgery",
+    "family-medicine",
+    "pediatrics",
+    "pediatric-neurology",
+    "psychiatry",
+    "pmr",
+)
+
 EVENT_PROPS_CHECK = (
     "CASE WHEN type = 'error' THEN "
     + _exact_keys("props", ("code", "count"))
@@ -158,6 +169,10 @@ EVENT_PROPS_CHECK = (
     + _exact_keys("props", ("count",))
     + " AND "
     + _json_integer("(props->'count')", 1000000)
+    + " WHEN type = 'coming_soon_specialty_tapped' THEN props = '{}'::jsonb OR ("
+    + _exact_keys("props", ("specialty",))
+    + " AND jsonb_typeof(props->'specialty') = 'string' "
+    + f"AND props->>'specialty' IN ({_values(COMING_SOON_SPECIALTIES)}))"
     + " ELSE props = '{}'::jsonb END"
 )
 
@@ -464,3 +479,17 @@ admission_changes = sa.Table(
     sa.CheckConstraint("paused <> previous", name="is_change"),
 )
 sa.Index("ix_admission_changes_changed_at", admission_changes.c.changed_at)
+
+# Privacy notice acknowledgement (#114). Metadata only: which notice version an
+# account accepted and when. Once per version; a new version prompts again.
+privacy_acknowledgements = sa.Table(
+    "privacy_acknowledgements",
+    metadata,
+    sa.Column("user_id", sa.Uuid, sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
+    sa.Column("notice_version", sa.SmallInteger, nullable=False),
+    sa.Column(
+        "acknowledged_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    ),
+    sa.PrimaryKeyConstraint("user_id", "notice_version"),
+    sa.CheckConstraint("notice_version BETWEEN 1 AND 1000", name="version_range"),
+)

@@ -100,8 +100,42 @@ for (const name of files) {
       "A built asset names a third-party model or telemetry host.",
     );
 }
+// Privacy notice (#114): the production bundle shows the approved version 1
+// text from docs/PRIVACY_NOTICE.md, every line of it.
+const noticeDoc = await readFile(
+  new URL("../../docs/PRIVACY_NOTICE.md", import.meta.url),
+  "utf8",
+);
+const noticeStart = noticeDoc.indexOf("<!-- notice:start -->");
+const noticeEnd = noticeDoc.indexOf("<!-- notice:end -->");
+if (noticeStart < 0 || noticeEnd < noticeStart)
+  throw new Error("The approved privacy notice could not be read.");
+const bundled = (
+  await Promise.all(
+    scripts.map((name) => readFile(new URL(name, assets), "utf8")),
+  )
+)
+  .join("\n")
+  .replace(/\\(['"`])/g, "$1");
+const missing = noticeDoc
+  .slice(noticeStart + "<!-- notice:start -->".length, noticeEnd)
+  .split("\n")
+  .map((line) =>
+    line
+      .replace(/^(- |\u2610 )/, "")
+      .replace(/\*\*/g, "")
+      .trim(),
+  )
+  .filter((line) => line && !bundled.includes(line));
+if (missing.length > 0)
+  throw new Error(
+    `The production build is missing ${missing.length} line(s) of the approved privacy notice.`,
+  );
 console.log(
   "Production build excludes development and synthetic media fixtures.",
+);
+console.log(
+  "Production build shows the approved privacy notice word for word.",
 );
 console.log(
   "Camera feedback assets match their reviewed checksums and name no third-party host.",

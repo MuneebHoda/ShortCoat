@@ -34,6 +34,7 @@ function mount(
     remove?: (init: RequestInit) => Promise<Response>;
     start?: (signal: AbortSignal) => Promise<StartResponse>;
     sampleStatement?: string;
+    onComingSoon?: (specialty: string) => void;
   } = {},
 ) {
   const removed: string[] = [];
@@ -75,6 +76,7 @@ function mount(
         interviewFactory={factory}
         onUnauthorized={onUnauthorized}
         sampleStatement={options.sampleStatement}
+        onComingSoon={options.onComingSoon}
       />
     </MemoryRouter>,
   );
@@ -283,14 +285,35 @@ describe("integrated setup journey", () => {
   });
 
   it("uses approved preferences and only enables Internal Medicine", async () => {
-    const { fetcher, factory } = mount();
+    const onComingSoon = vi.fn();
+    const { fetcher, factory } = mount({ onComingSoon });
+    const specialty = screen.getByLabelText<HTMLSelectElement>("Specialty");
     expect(
-      (
-        screen.getByRole("option", {
-          name: "General Surgery — Coming soon",
-        }) as HTMLOptionElement
-      ).disabled,
-    ).toBe(true);
+      Array.from(specialty.options).map((option) => option.textContent),
+    ).toEqual(["Internal Medicine"]);
+    const soon = within(
+      screen.getByRole("group", { name: "Coming soon" }),
+    ).getAllByRole("button");
+    expect(soon.map((button) => button.textContent)).toEqual([
+      "General Surgery",
+      "Family Medicine",
+      "Pediatrics",
+      "Pediatric Neurology (Child Neurology)",
+      "Psychiatry",
+      "PM&R",
+    ]);
+    for (const button of soon)
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+    // A tap is counted by its fixed ID only and never changes the choice.
+    fireEvent.click(soon[2]!);
+    fireEvent.click(soon[5]!);
+    expect(onComingSoon.mock.calls).toEqual([["pediatrics"], ["pmr"]]);
+    expect(
+      screen.getByText(
+        "PM&R is coming soon. Internal Medicine is available now.",
+      ),
+    ).toBeTruthy();
+    expect(specialty.value).toBe("internal-medicine");
     fireEvent.click(screen.getByRole("radio", { name: "IMG" }));
     fireEvent.change(screen.getByLabelText("Program type"), {
       target: { value: "community" },
