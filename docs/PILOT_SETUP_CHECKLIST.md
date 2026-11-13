@@ -84,6 +84,7 @@ default.
 | `LLM_SETUP_PROVIDER`, `LLM_SETUP_MODEL` | setting | `anthropic`, `claude-haiku-5-5` |
 | `LIVEKIT_AGENT_NAME`, `LIVEKIT_AGENT_DEPLOYMENT` | setting | Must match the agent's values |
 | `MAX_CONCURRENT_INTERVIEWS` | setting | `3` (D5) |
+| `SHOW_DOMAIN_SCORES`, `SHOW_WEIGHTED_AVERAGE`, `SHOW_GLOBAL_RATING` | setting | `false`, `true`, `true` (pilot report display, #115) |
 
 Never set on the web: `SONIOX_API_KEY`, `WEB_API_BASE_URL`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `BOSTON_HEALTH_AI_*`, `RESEND_API_KEY`.

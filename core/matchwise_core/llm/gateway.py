@@ -10,6 +10,7 @@ from types import MappingProxyType
 from pydantic import BaseModel
 
 from .contracts import (
+    REPORT_CALL_MAX_SECONDS,
     Completion,
     ErrorCode,
     GatewayError,
@@ -54,7 +55,21 @@ class Gateway:
         data: str,
         schema: type[BaseModel],
         validate: Validator[T],
+        deadline_seconds: float | None = None,
     ) -> GatewayResult[T]:
+        # Only report calls may exceed the gateway default (at most 60 s); setup
+        # requests always keep the instance's own deadline (10 s or less).
+        seconds = self.deadline_seconds if deadline_seconds is None else deadline_seconds
+        if (
+            type(seconds) not in (int, float)
+            or not math.isfinite(seconds)
+            or not 0 < seconds <= REPORT_CALL_MAX_SECONDS
+            or (deadline_seconds is not None and purpose != "report")
+        ):
+            data = ""
+            system = ()
+            del validate
+            fail("configuration")
         if (
             self._closed
             or type(system) is not tuple
@@ -77,7 +92,7 @@ class Gateway:
         spec = self.models.for_purpose(purpose)
         provider = self._providers[spec.provider]
         started = time.monotonic()
-        deadline = started + self.deadline_seconds
+        deadline = started + seconds
         attempts = 0
         usage = TokenUsage()
         candidate = data
@@ -86,9 +101,7 @@ class Gateway:
         validated: GatewayResult[T] | None = None
         cancelled = False
         try:
-            async with asyncio.timeout_at(
-                asyncio.get_running_loop().time() + self.deadline_seconds
-            ):
+            async with asyncio.timeout_at(asyncio.get_running_loop().time() + seconds):
                 for attempt in range(2):
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:

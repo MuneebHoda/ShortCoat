@@ -20,7 +20,7 @@ from matchwise_core.interview_contracts import (
 from matchwise_core.report.delivery import REPORT_ACK_METHOD, REPORT_TOPIC, ReportAckResult
 from matchwise_core.selection import RandomSource
 
-from .controls import ControlError, InterviewRuntime, LifecycleSink
+from .controls import ControlError, InterviewRuntime, LifecycleSink, TimingObserver
 from .interview import InterviewCoordinator, coordinator_from_session
 from .lifecycle import ReportConsumer
 from .prompts import ConversationTurn, ModelPort, StudentContext
@@ -293,6 +293,7 @@ def create_bound_runtime(
     rng: RandomSource,
     lifecycle: LifecycleSink,
     report_consumer: ReportConsumer | None = None,
+    observer: TimingObserver | None = None,
 ) -> InterviewRuntime:
     runtime: InterviewRuntime | None = None
     coordinator: InterviewCoordinator | None = None
@@ -325,6 +326,7 @@ def create_bound_runtime(
             clock=clock,
             report_consumer=report_consumer,
             evaluator_inputs=context.evaluator_inputs,
+            observer=observer,
         )
         transport.bind(runtime)
         return runtime

@@ -130,6 +130,8 @@ class UsageCollector:
         *,
         live_provider: str | None = None,
         live_model: str | None = None,
+        report_delivered: bool = False,
+        report_tokens: TokenUsage | None = None,
     ) -> UsageRequest:
         if not self.valid:
             raise UsageError()
@@ -146,13 +148,14 @@ class UsageCollector:
             schema_version=1,
             job_id=job_id,
             live_tokens=live,
-            # Setup is owned by the web process; report integration is not active here.
+            # Setup is owned by the web process. Report tokens come from the report
+            # step (#115) when one ran; numbers only.
             setup_tokens=None,
-            report_tokens=None,
+            report_tokens=report_tokens,
             stt_seconds=self.numeric.stt_seconds,
             tts_seconds=self.numeric.tts_seconds,
             agent_minutes=_seconds(elapsed_seconds) / 60,
-            report_delivered=False,
+            report_delivered=report_delivered,
             timings=TimingSummary.model_validate(latency.summary()),
             asked_item_ids=tuple(
                 item for item in state.asked_item_ids if item in state.selection.random_item_ids
