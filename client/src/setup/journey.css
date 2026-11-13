@@ -831,6 +831,11 @@
 }
 
 /* Coming-soon specialties (#114): visible, not selectable, taps counted. */
+.preference-extra {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-control-border);
+}
 .coming-soon-specialties .preference-segments {
   gap: 0.375rem;
 }

@@ -274,6 +274,35 @@ export function SetupJourney({
               return true;
             }}
             completionLabel="Continue to documents"
+            // Coming-soon specialties follow the primary action, so how their
+            // buttons wrap never pushes "Continue to format" off screen (#114).
+            backgroundExtra={
+              <fieldset className="coming-soon-specialties">
+                <legend>Coming soon</legend>
+                <div className="preference-segments">
+                  {comingSoonOptions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="button button-small button-outline"
+                      aria-disabled="true"
+                      onClick={() => {
+                        setTappedSoon(item.name);
+                        onComingSoon?.(item.id);
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+                {/* Empty until a tap, so it takes no space; the live region stays mounted. */}
+                <p className="journey-hint coming-soon-status" role="status">
+                  {tappedSoon
+                    ? `${tappedSoon} is coming soon. Internal Medicine is available now.`
+                    : ""}
+                </p>
+              </fieldset>
+            }
             summary={
               <SessionSummary
                 specialty={
@@ -307,31 +336,7 @@ export function SetupJourney({
                       ))}
                   </select>
                 </label>
-                <fieldset className="coming-soon-specialties">
-                  <legend>Coming soon</legend>
-                  <div className="preference-segments">
-                    {comingSoonOptions.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="button button-small button-outline"
-                        aria-disabled="true"
-                        onClick={() => {
-                          setTappedSoon(item.name);
-                          onComingSoon?.(item.id);
-                        }}
-                      >
-                        {item.name}
-                      </button>
-                    ))}
-                  </div>
-                  {/* Empty until a tap, so it takes no space; the live region stays mounted. */}
-                  <p className="journey-hint coming-soon-status" role="status">
-                    {tappedSoon
-                      ? `${tappedSoon} is coming soon. Internal Medicine is available now.`
-                      : ""}
-                  </p>
-                </fieldset>
+
                 <fieldset>
                   <legend>Applicant type</legend>
                   <div className="preference-segments">

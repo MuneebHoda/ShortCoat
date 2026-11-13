@@ -49,6 +49,7 @@ export function PreferenceFlow({
   onSubmit,
   validateFormat,
   completionLabel,
+  backgroundExtra,
 }: {
   background: ReactNode;
   format: ReactNode;
@@ -57,6 +58,8 @@ export function PreferenceFlow({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   validateFormat: () => boolean;
   completionLabel: string;
+  /** Secondary content shown after the Background panel's primary action. */
+  backgroundExtra?: ReactNode;
 }) {
   const [panel, setPanel] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -126,6 +129,9 @@ export function PreferenceFlow({
             <span aria-hidden="true">→</span>
           </button>
         </div>
+        {panel === 0 && backgroundExtra && (
+          <div className="preference-extra">{backgroundExtra}</div>
+        )}
       </form>
       {summary}
     </div>
