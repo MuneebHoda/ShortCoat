@@ -15,6 +15,7 @@ from livekit.agents.voice.events import SessionUsageUpdatedEvent
 from matchwise_agent import bound_runtime
 from matchwise_agent.config import AgentSettings
 from matchwise_agent.controls import InterviewRuntime, LifecycleSink
+from matchwise_agent.report_pipeline import LiveReportStep
 from matchwise_agent.runtime import AudioRuntimeError
 from matchwise_agent.web_client import AgentWebClient
 from matchwise_core.interview_contracts import ContextDispatch
@@ -141,6 +142,8 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
 
         def runtime(*args: Any, **kwargs: Any) -> InterviewRuntime:
             lifecycle = cast(LifecycleSink, kwargs["lifecycle"])
+            # #115: the development and production paths both pass the report step.
+            assert isinstance(kwargs["report_consumer"], LiveReportStep)
 
             class SlowFinalProgress:
                 async def progress(self, event: Any, elapsed: float) -> None:

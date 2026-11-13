@@ -133,9 +133,11 @@ export function buildReportDocument(
       });
     if (options.features.showGlobalRating)
       sections.push({
-        title: "Global practice rating",
+        // Owner decision (#115): the label is fixed and never a prediction.
+        title: "How a faculty rater might rank this interview",
         paragraphs: scoreSheet.global
           ? [
+              "A practice estimate from this interview only. It is not a prediction of match results.",
               scored(scoreSheet.global.score),
               scoreSheet.global.label,
               ...(scoreSheet.global.justification

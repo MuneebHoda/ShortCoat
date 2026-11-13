@@ -60,9 +60,11 @@ def validate_metadata(event: dict[str, Any], files: list[str]) -> list[int]:
         )
         if not match or not match[1].strip():
             raise ValueError(f"Missing or empty PR section: {section}")
-    issues = re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#([1-9]\d*)\b", body, re.I)
+    issues = re.findall(
+        r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs)\s+#([1-9]\d*)\b", body, re.I
+    )
     if not issues or "#ISSUE_NUMBER" in body:
-        raise ValueError("Reference an actual issue using Closes #123")
+        raise ValueError("Reference an actual issue using Closes #123 or Refs #123")
     return sorted({int(number) for number in issues})
 
 

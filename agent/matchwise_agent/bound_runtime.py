@@ -6,15 +6,32 @@ import time
 from contextlib import AsyncExitStack
 
 from livekit.agents import AutoSubscribe, JobContext
-from livekit.agents.voice.events import CloseEvent, ErrorEvent
+from livekit.agents.voice.events import (
+    AgentStateChangedEvent,
+    CloseEvent,
+    ErrorEvent,
+    UserStateChangedEvent,
+)
 from matchwise_core.instructions import InstructionSets
-from matchwise_core.interview_contracts import ContextDispatch, ContextEnvelope, ContextRequest
+from matchwise_core.interview_contracts import (
+    ContextDispatch,
+    ContextEnvelope,
+    ContextRequest,
+    EventRequest,
+)
 
 from .config import AgentSettings
 from .controls import InterviewRuntime
+from .delivery_timing import DeliveryTimingCollector
 from .latency import LatencyCollector, attach_latency
 from .privacy import configure_sdk_privacy, sdk_log_guard
-from .room_controls import create_bound_runtime, start_bound_session
+from .report_pipeline import (
+    REPORT_STEP_CEILING_SECONDS,
+    LiveReportStep,
+    SignalCode,
+    build_report_evaluator,
+)
+from .room_controls import LiveKitControlTransport, create_bound_runtime, start_bound_session
 from .runtime import (
     PARTICIPANT_JOIN_TIMEOUT_SECONDS,
     AudioRuntimeError,
@@ -30,6 +47,30 @@ from .web_client import AgentWebClient, BoundLifecycleClient
 class MonotonicClock:
     def now(self) -> float:
         return time.monotonic()
+
+
+async def _finish_report(runtime: InterviewRuntime, report: LiveReportStep) -> None:
+    """Keep the job and room alive until the report is delivered or abandoned.
+
+    The session closes right after the closing line; the report is generated and
+    handed over afterwards, so cleanup must not cancel it (#115).
+    """
+    if not report.attached:
+        return
+    if runtime.coordinator.state.end_reason is None:
+        # A session that closed without an ending gets one now (as cleanup would),
+        # so completed answers can still receive a partial report.
+        await runtime.provider_failure()
+    if runtime.lease is None:
+        return
+    try:
+        async with asyncio.timeout(REPORT_STEP_CEILING_SECONDS):
+            await report.wait()
+    except TimeoutError:
+        pass
+    if report.result.status is not None:
+        # Numbers and fixed codes only, like the latency report.
+        print(report.result.numeric_line())
 
 
 async def run_bound_session(
@@ -50,6 +91,7 @@ async def run_bound_session(
     context: ContextEnvelope | None = None
     usage: UsageCollector | None = None
     latency: LatencyCollector | None = None
+    report: LiveReportStep | None = None
     started_at = time.monotonic()
     with sdk_environment(settings), sdk_log_guard():
         try:
@@ -74,6 +116,16 @@ async def run_bound_session(
             session = _build_audio_session(settings, resources, provider_recovery=True)
             usage = attach_usage(session)
             latency = attach_latency(session)
+            # #120: speech timing for delivery metrics (numbers only, one clock).
+            timing = DeliveryTimingCollector()
+
+            @session.on("user_state_changed")
+            def on_user_state(event: UserStateChangedEvent) -> None:
+                timing.user_state(event.new_state)
+
+            @session.on("agent_state_changed")
+            def on_agent_state(event: AgentStateChangedEvent) -> None:
+                timing.agent_state(event.old_state, event.new_state)
 
             @session.on("close")
             def on_close(_event: CloseEvent) -> None:
@@ -103,6 +155,27 @@ async def run_bound_session(
                 or ctx.room.local_participant.identity != context.agent_identity
             ):
                 raise AudioRuntimeError("invalid_dispatch")
+            interview_id, job_id = context.interview_id, ctx.job.id
+
+            async def signal(code: SignalCode) -> None:
+                await client.event(
+                    EventRequest(
+                        schema_version=1,
+                        interview_id=interview_id,
+                        job_id=job_id,
+                        code=code,
+                        count=1,
+                    )
+                )
+
+            # The report step (#115) runs at every ending. Its evaluator and provider
+            # client are created only then, never during the interview.
+            report = LiveReportStep(
+                lambda: build_report_evaluator(settings, instructions),
+                interview_id=interview_id,
+                signal=signal,
+                timing=timing.metrics,
+            )
             runtime = create_bound_runtime(
                 context,
                 instructions,
@@ -111,7 +184,11 @@ async def run_bound_session(
                 clock=MonotonicClock(),
                 rng=random.Random(),
                 lifecycle=lifecycle,
+                report_consumer=report,
+                observer=timing,
             )
+            if isinstance(runtime.transport, LiveKitControlTransport):
+                report.attach(runtime.transport)
             # Remove the handoff copy; the coordinator owns its approved live projection.
             context = None
             ctx.add_shutdown_callback(runtime.aclose)
@@ -122,6 +199,7 @@ async def run_bound_session(
             await start_bound_session(session, ctx.room, runtime)
             _bind_adaptive_failure(session, resources, provider_failed)
             await closed.wait()
+            await _finish_report(runtime, report)
         except asyncio.CancelledError:
             cancelled = True
         except Exception:
@@ -170,6 +248,10 @@ async def run_bound_session(
                             latency,
                             live_provider=settings.llm_live_provider,
                             live_model=settings.llm_live_model,
+                            report_delivered=report is not None and report.result.delivered,
+                            report_tokens=report.result.report_tokens
+                            if report is not None
+                            else None,
                         )
                         async with asyncio.timeout(31):
                             await client.usage(runtime.interview_id, value)
