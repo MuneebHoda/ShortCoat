@@ -115,6 +115,8 @@ def test_report_dispatch_uses_separate_model_without_evaluator() -> None:
         body = json.loads(request.content)
         assert body["model"] == "claude-sonnet-5-5"
         assert body["thinking"] == {"type": "between_tools"}
+        assert body["output_config"]["format"]["type"] == "json_schema"
+        assert body["system"][0]["text"] == "Trusted instructions"
         return httpx2.Response(200, json=message())
 
     assert run_sdk(handler, purpose="report").content.value == "ok"

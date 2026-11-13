@@ -17,7 +17,7 @@ from matchwise_core.selection import NaturalItem
 
 from .base import ReportModel, invalid, parse
 from .context import CameraSupport, ReportContext
-from .models import ItemResult, Synthesis
+from .models import ItemResult, ReportJudgments
 from .prompts import EvaluatorPrompts
 from .validation import ReportOutcome, ReportValidator
 
@@ -48,6 +48,28 @@ class EvaluationResult:
 
     def __repr__(self) -> str:
         return f"EvaluationResult(status={self.outcome.status!r})"
+
+
+def validate_synthesis_judgments(
+    validator: ReportValidator, items: tuple[ItemResult, ...], raw: str
+) -> ReportOutcome:
+    judgments: ReportJudgments | None = None
+    feedback: dict[str, object] = {}
+    try:
+        judgments = parse(ReportJudgments, raw)
+        feedback = judgments.feedback.model_dump(mode="json", by_alias=True)
+        feedback["items"] = [item.model_dump(mode="json", by_alias=True) for item in items]
+        return validator.validate_synthesis(
+            {
+                "scoreSheet": judgments.score_sheet.model_dump(mode="json", by_alias=True),
+                "feedback": feedback,
+            },
+            items,
+        )
+    finally:
+        raw, items, judgments = "", (), None
+        feedback.clear()
+        del validator
 
 
 class ReportEvaluator:
@@ -250,8 +272,8 @@ class ReportEvaluator:
                             if delivery is not None
                             else None,
                         ),
-                        Synthesis,
-                        lambda raw: active_validator.validate_synthesis(raw, items),
+                        ReportJudgments,
+                        partial(validate_synthesis_judgments, active_validator, items),
                         calls,
                         deadline,
                     )
