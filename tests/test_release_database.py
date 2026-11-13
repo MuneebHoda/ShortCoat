@@ -11,14 +11,17 @@ from scripts.release.database_schema import schema_signature
 from scripts.release.preflight import check_database
 
 
-def test_disposable_upgrade_preflight_and_rollback(empty_postgres_engine: Engine) -> None:
+@pytest.mark.parametrize("stale_revision", ["0005_admission_pause", "not_the_release_revision"])
+def test_disposable_upgrade_preflight_and_rollback(
+    empty_postgres_engine: Engine, stale_revision: str
+) -> None:
     engine = empty_postgres_engine
     with engine.begin() as connection:
         migrate(connection)
     with engine.connect() as connection:
         check_database(connection, "0006_privacy_and_specialty_taps")
         with pytest.raises(ReleaseError, match="revision_mismatch"):
-            check_database(connection, "not_the_release_revision")
+            check_database(connection, stale_revision)
         assert connection.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
     with engine.begin() as connection:
         downgrade(connection)
