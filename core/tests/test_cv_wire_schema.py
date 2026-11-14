@@ -1,4 +1,4 @@
-"""Provider-only compilation simplification; original validation stays authoritative."""
+"""Planner JSON-text requests; historical strict-schema evidence stays intact."""
 
 import asyncio
 import copy
@@ -42,15 +42,38 @@ def test_planner_wire_eliminates_optional_branches_without_changing_values() -> 
     assert baseline == untouched
 
 
-def test_real_sdk_sends_compact_planner_schema_and_keeps_defaults() -> None:
+def test_real_sdk_sends_planner_json_text_guide_and_keeps_original_defaults() -> None:
     expected = PlannerOutput(cv_profile=None)
+    original_schema = PlannerOutput.model_json_schema(by_alias=True)
     calls = 0
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         nonlocal calls
         calls += 1
         body = json.loads(request.content)
-        assert body["output_config"]["format"]["schema"] == planner_wire_schema()
+        assert request.headers["anthropic-version"] == "2023-06-01"
+        assert body["model"] == "claude-haiku-5-5"
+        assert body["thinking"] == {"type": "disabled"}
+        assert body["max_tokens"] == 4096
+        assert body["output_config"] == {"effort": "low"}
+        assert "output_format" not in body and "tools" not in body
+        assert body["system"][0] == {
+            "type": "text",
+            "text": "Synthetic instructions",
+            "cache_control": {"type": "ephemeral", "ttl": "1h"},
+        }
+        assert len(body["system"]) == 2
+        guide = body["system"][-1]
+        assert guide["type"] == "text"
+        assert guide["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+        instruction, raw_schema = guide["text"].split("\n", 1)
+        assert instruction == (
+            "Return only one JSON object matching this response schema. "
+            "Do not include Markdown fences or commentary."
+        )
+        assert json.loads(raw_schema) == original_schema
+        assert "Synthetic data" not in json.dumps(body["system"])
+        assert body["messages"] == [{"role": "user", "content": "Synthetic data"}]
         return httpx2.Response(
             200,
             json={
@@ -83,3 +106,4 @@ def test_real_sdk_sends_compact_planner_schema_and_keeps_defaults() -> None:
 
     asyncio.run(run())
     assert calls == 1
+    assert PlannerOutput.model_json_schema(by_alias=True) == original_schema

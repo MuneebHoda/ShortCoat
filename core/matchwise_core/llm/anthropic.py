@@ -1,4 +1,4 @@
-"""Pinned Anthropic adapter; ReportJudgments uses JSON text validated by its caller."""
+"""Pinned Anthropic adapter; JSON text replies still require original validation."""
 
 import asyncio
 import json
@@ -25,7 +25,6 @@ from .contracts import (
     TokenUsage,
     fail,
 )
-from .cv_wire_schema import planner_wire_schema
 
 REQUEST_LIMIT = 16 * 1024 * 1024
 RESPONSE_LIMIT = 2 * 1024 * 1024
@@ -213,7 +212,7 @@ class AnthropicProvider:
                 {"type": "text", "text": text, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
                 for text in system
             ]
-            if schema is ReportJudgments:
+            if schema is ReportJudgments or schema is PlannerOutput:
                 system_blocks.append(
                     {
                         "type": "text",
@@ -224,11 +223,7 @@ class AnthropicProvider:
                     }
                 )
             else:
-                output_schema = (
-                    planner_wire_schema()
-                    if schema is PlannerOutput
-                    else anthropic.transform_schema(schema)
-                )
+                output_schema = anthropic.transform_schema(schema)
                 output_config["format"] = {"type": "json_schema", "schema": output_schema}
             # Bound before SDK serialization as well as at the transport boundary.
             if (

@@ -70,9 +70,8 @@ UNSUPPORTED_REGEX = (
     re.compile(r"\{\d+,\d{3,}\}"),  # large {n,m} ranges
 )
 
-# Strict schemas actually sent to the provider. ReportJudgments uses JSON text.
+# Strict schemas actually sent to the provider. PlannerOutput/ReportJudgments use JSON text.
 GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
-    "setup PlannerOutput (wire)": planner_wire_schema(),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
 }
@@ -225,11 +224,11 @@ def _schema_names(path: Path) -> set[str]:
     return names
 
 
-def test_budget_covers_strict_calls_and_accounts_for_the_only_json_text_type() -> None:
+def test_budget_covers_strict_calls_and_accounts_for_both_json_text_types() -> None:
     root = Path(__file__).parents[1] / "matchwise_core"
     sent = _schema_names(root / "llm" / "setup.py") | _schema_names(
         root / "report" / "evaluation.py"
     )
-    strict: set[type[BaseModel]] = {PlannerOutput, _Warmup, ItemResult}
+    strict: set[type[BaseModel]] = {_Warmup, ItemResult}
     assert len(GATEWAY_SCHEMAS) == len(strict)
-    assert sent == {model.__name__ for model in strict | {ReportJudgments}}
+    assert sent == {model.__name__ for model in strict | {PlannerOutput, ReportJudgments}}

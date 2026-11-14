@@ -2,18 +2,49 @@
 
 ## Status
 
-The owner's five-case diagnostic is now consumed (2026-11-13): planner cases
-(a)/(b) returned 400 `other_400`, trivial schema (c) and ItemResult (d) succeeded,
-and Synthesis (e) returned 400 `other_400`. Do not repeat it. #107 adapts only
-Synthesis's provider schema; see [the current report conformance candidate](SYNTHESIS_PROVIDER_COMPATIBILITY.md).
-It removes the report budget exception but has no live acceptance yet. The
-planner behavior and its unexplained rejection remain unchanged. The schema
-counts and diagnostic procedure below document the historical #102 baseline,
-not an authorization to run that procedure again.
+The owner approved the planner-only ordinary-JSON candidate on 2026-11-13.
+Only the exact `PlannerOutput` type now omits `output_config.format`; the existing
+adapter adds the unchanged aliased Pydantic schema as a static text guide.
+`output_config.effort=low`, Haiku, API version, thinking and cache settings remain
+unchanged. Original setup instructions stay verbatim and documents stay in the
+untrusted user-data envelope. The owner reports successful live report acceptance
+of merged PR #127; its report behavior is frozen and unchanged here.
 
-**Planner unresolved.** Its exact rejection reason remains unknown. The merged
-#103 candidate did not establish live planner compatibility, and #107 makes no
-further planner behavior change. No new provider request is authorized here.
+**Planner live acceptance remains unresolved.** The prior HTTP 400 cause is still
+unproven. The consumed five-case diagnostic returned planner (a)/(b) 400
+`other_400`, trivial (c) and ItemResult (d) success, and Synthesis (e) 400
+`other_400`. Do not repeat it. The counts and diagnostic below are historical
+evidence, not authorization for another provider request.
+
+## Current candidate and verification boundary
+
+SDK 1.17.0 permits `output_config.format` to be omitted independently of effort.
+Anthropic documents [strict schema compilation](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#schema-complexity-limits)
+for requests using that format or strict tools. This candidate uses neither for
+the planner; the schema is only a text guide, not a provider-side JSON guarantee.
+No schemas, faculty instructions, validators or model configuration are changed.
+
+`SetupPlanner` still calls `validate_planner`, including original `PlannerOutput`
+and profile validation, identifier redaction/contact rejection, source grounding,
+provenance and runtime question metadata. Malformed/fenced JSON, duplicate keys,
+missing provenance, unsupported claims and invalid references remain invalid.
+The existing gateway permits at most one validation repair within the same
+ten-second deadline; SDK retries remain zero. Refusal, truncation, cancellation,
+resource bounds, private error handling and memory cleanup remain unchanged.
+
+Mock SDK/HTTP tests exercise fictional PDF/DOCX/statement intake, valid profile
+review, invalid responses and bounded repair with the new request shape. Strict
+warm-up/ITEM requests and the report JSON request retain their existing checks.
+These are offline evidence, not successful Haiku acceptance or a staging interview.
+
+After independent review, separately authorize a fictional-CV transaction through
+`POST /api/cv/parse` at the exact reviewed SHA, with an explicit budget for its
+maximum two provider calls. Require a non-null validated profile, configuration
+and provenance checks, and successful review/removal. The interview-start handoff
+and complete staging interview require separate authorization. Keep documents/results
+in memory and record only approved safe status, timing and count metadata. HTTP
+200 alone is insufficient. No live request, deployment, shared migration or
+interview is authorized by this document.
 
 ## Evidence so far
 
@@ -43,7 +74,7 @@ header. Exceeding the limits returns 400 "Schema is too complex for compilation.
 Counts from the pinned SDK 1.17.0 `transform_schema`, with `$ref` expanded per use
 (`core/tests/test_structured_schema_budget.py`):
 
-| Schema sent through the gateway | Optional | Unions | Unsupported features |
+| Historical strict schema | Optional | Unions | Unsupported features |
 | --- | --- | --- | --- |
 | Setup `PlannerOutput`, SDK transform (`main`) | 16 | 10 | none |
 | Setup `PlannerOutput`, this branch's wire schema | 0 | 10 | none |
@@ -71,10 +102,9 @@ Conclusions:
 ## Historical #103 changes
 
 - `core/matchwise_core/llm/cv_wire_schema.py` (from the 2026-11-11 candidate) makes
-  every planner property explicitly required on the wire. It is kept because the
-  documentation recommends fewer optional parameters to reduce compilation cost,
-  and the original `PlannerOutput` validation and provenance checks still decide
-  every response. It is **not** the fix: the live acceptance request still failed.
+  every planner property explicitly required on the wire. It remains for the
+  consumed diagnostic and historical tests, but the runtime adapter no longer
+  uses it. It did not fix the failed live acceptance request.
 - `core/tests/test_structured_schema_budget.py` runs the pinned SDK transformation
   on every schema the gateway sends, fails if any exceeds the documented limits or
   uses a documented unsupported feature. #103 originally pinned the one known
@@ -92,7 +122,7 @@ record of its procedure, not permission to execute it again.
 
 | Case | Schema | Settings | What it tells us |
 | --- | --- | --- | --- |
-| a | Planner wire schema, exactly as the adapter sends it | Today's setup settings: `claude-haiku-5-5`, `thinking` disabled, `effort` low, one-hour cache TTL, API version 2023-06-01, `max_tokens` 4096 | Reproduces the failing request |
+| a | Historical #103 planner wire schema | Historical setup settings: `claude-haiku-5-5`, `thinking` disabled, `effort` low, one-hour cache TTL, API version 2023-06-01, `max_tokens` 4096 | Reproduces the historical failing request |
 | b | Same planner schema | `thinking` explicitly disabled, `effort` unset, default cache TTL | Whether effort or the cache TTL is involved (thinking is already disabled for Haiku in (a)) |
 | c | Trivial one-field schema | Exactly (a)'s settings | Whether anything structured fails with these settings, independent of the planner schema |
 | d | Report `ItemResult` | Report settings: `claude-sonnet-5-5`, `thinking` `between_tools`, `effort` low, one-hour TTL | Whether the report path compiles |

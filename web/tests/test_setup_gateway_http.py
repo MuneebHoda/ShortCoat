@@ -70,7 +70,10 @@ class Wire:
 
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         assert str(request.url) == "https://api.anthropic.com/v1/messages"
-        self.calls.append(json.loads(request.content))
+        body = json.loads(request.content)
+        assert body["output_config"] == {"effort": "low"}
+        assert "output_format" not in body and "tools" not in body
+        self.calls.append(body)
         try:
             if self.on_call is not None:
                 await self.on_call(len(self.calls))
@@ -250,12 +253,22 @@ def test_real_optional_document_intake_reaches_sdk_and_preserves_review_contract
     assert SOURCE_CANARY not in caplog.text
 
 
+@pytest.mark.parametrize(
+    "bad_response",
+    [
+        "{not valid JSON " + SOURCE_CANARY,
+        "```json\n" + output_json() + "\n```",
+        output_json().replace('"cvProfile":', '"cvProfile": null, "cvProfile":', 1),
+    ],
+    ids=["malformed", "fenced", "duplicate_keys"],
+)
 def test_http_schema_repair_is_bounded_and_returns_only_validated_profile(
     integrated_gateway: Harness,
+    bad_response: str,
 ) -> None:
     h = integrated_gateway
     h.login()
-    h.wire.replies = ["{not valid JSON " + SOURCE_CANARY, output_json()]
+    h.wire.replies = [bad_response, output_json()]
     response = h.upload()
     assert response.status_code == 200
     assert len(h.wire.calls) == 2
@@ -268,7 +281,15 @@ def test_http_schema_repair_is_bounded_and_returns_only_validated_profile(
 
 
 @pytest.mark.parametrize(
-    "failure", ["missing_provenance", "unknown_reference", "unsupported_claim"]
+    "failure",
+    [
+        "missing_provenance",
+        "unknown_reference",
+        "unsupported_claim",
+        "missing_identifier_inventory",
+        "cyclic_provenance",
+        "contact_identifier",
+    ],
 )
 def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
     integrated_gateway: Harness, failure: str, caplog: pytest.LogCaptureFixture
@@ -280,6 +301,12 @@ def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
         output["profileDependencies"] = []
     elif failure == "unknown_reference":
         output["cvQuestions"][0]["sourceFactIds"] = ["not_a_source_fact"]
+    elif failure == "missing_identifier_inventory":
+        del output["excludedIdentifiers"]
+    elif failure == "cyclic_provenance":
+        output["profileDependencies"][0]["sourceFactIds"] = ["hook_2"]
+    elif failure == "contact_identifier":
+        output["cvProfile"]["experiences"][0]["title"] = _EMAIL
     else:
         output["cvProfile"]["experiences"][0]["title"] = "Invented transplant surgery achievement"
     h.wire.replies = [json.dumps(output)] * 2
