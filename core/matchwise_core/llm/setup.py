@@ -28,6 +28,18 @@ identifiers from every profile and derived content field. Preserve source wordin
 for atomic facts. Do not invent counts or expand a claim beyond the source.
 Every talking point needs profileDependencies referencing its supporting facts.
 Every inferredContext, cvQuestions and redFlag fragment needs sourceFactIds.
+Every sourceFactIds entry must reference a fact that exists in cvProfile returned
+in the same JSON. For education, experiences, awards, gapsOrTransitions and
+talkingPoints, use the corresponding explicit profile id.
+For research.topics use research_topic_0, research_topic_1, etc.; for
+skillsAndLanguages use skill_0, skill_1, etc.; for interests use interest_0,
+interest_1, etc. These numbered IDs use zero-based positions in the returned arrays.
+Research count IDs are exactly research_publications_count and
+research_presentations_count; use each only when the corresponding
+research.publicationsCount or research.presentationsCount is not null.
+Question IDs, template IDs and invented IDs are not substitutes for profile fact IDs.
+Before returning JSON, build the complete profile fact-ID set using these rules
+and verify that every sourceFactIds reference exists in that set.
 Use complete phrases from those referenced facts, preserving order and qualifiers.
 For neutral questions use 'Tell me about', 'Describe', 'Discuss', 'Reflect on',
 'Share your perspective on', 'What did you learn from', or 'How would you approach'

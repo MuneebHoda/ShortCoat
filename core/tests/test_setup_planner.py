@@ -139,6 +139,24 @@ def test_available_setup_configuration_is_user_data_not_system_control(
 
     asyncio.run(run())
     assert provider.system[0] == instructions.core.setup_planner
+    boundary = " ".join(provider.system[2].split())
+    for rule in (
+        "Every sourceFactIds entry must reference a fact that exists in cvProfile returned "
+        "in the same JSON.",
+        "For education, experiences, awards, gapsOrTransitions and talkingPoints, "
+        "use the corresponding explicit profile id.",
+        "For research.topics use research_topic_0, research_topic_1, etc.;",
+        "for skillsAndLanguages use skill_0, skill_1, etc.;",
+        "for interests use interest_0, interest_1, etc.",
+        "These numbered IDs use zero-based positions in the returned arrays.",
+        "Research count IDs are exactly research_publications_count and "
+        "research_presentations_count; use each only when the corresponding "
+        "research.publicationsCount or research.presentationsCount is not null.",
+        "Question IDs, template IDs and invented IDs are not substitutes for profile fact IDs.",
+        "Before returning JSON, build the complete profile fact-ID set using these rules "
+        "and verify that every sourceFactIds reference exists in that set.",
+    ):
+        assert rule in boundary
     assert all(hostile not in block for block in provider.system)
     assert provider.model == "test-setup"
     assert json.loads(provider.data) == {
