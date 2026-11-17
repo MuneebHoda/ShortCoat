@@ -24,7 +24,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.35",
     "@react-pdf/renderer": "4.9.0",
-    "livekit-client": "2.23.0",
+    "livekit-client": "2.24.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.1",
