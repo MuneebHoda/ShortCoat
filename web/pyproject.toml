@@ -12,7 +12,7 @@ dependencies = [
     "matchwise-core",
     "psycopg[binary]==3.3.8",
     "pydantic==2.14.3",
-    "pypdf==7.0.0",
+    "pypdf==7.1.0",
     "python-docx==1.2.0",
     "python-multipart==0.0.33",
     "slowapi==0.1.10",
