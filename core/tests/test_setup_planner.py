@@ -141,6 +141,13 @@ def test_available_setup_configuration_is_user_data_not_system_control(
     assert provider.system[0] == instructions.core.setup_planner
     boundary = " ".join(provider.system[2].split())
     for rule in (
+        "Every element of cvProfile.talkingPoints MUST have exactly one corresponding entry "
+        "in profileDependencies.",
+        "Each such dependency's derivedFactId MUST match that talking point's exact id.",
+        "Its sourceFactIds MUST be nonempty and reference existing supporting profile facts.",
+        "No missing dependencies, duplicate dependency targets, self-references or cycles.",
+        "Before returning JSON, compare the complete talking-point ID set with dependency "
+        "targets and ensure every talking-point ID is covered.",
         "Every sourceFactIds entry must reference a fact that exists in cvProfile returned "
         "in the same JSON.",
         "For education, experiences, awards, gapsOrTransitions and talkingPoints, "
