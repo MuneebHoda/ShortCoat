@@ -2,18 +2,22 @@
 
 ## Status
 
-The owner approved implementing the compact planner contract on 2026-11-20.
-`SetupPlanner` now requests `CompactPlannerOutput` using the existing SDK's
-provider-enforced JSON schema path. Every key is required and there are zero
-optional properties and zero unions, including after per-use reference expansion.
-Objects remain closed. The SDK strips unsupported provider constraints; Python
-still enforces the original bounds locally. This is a smaller grammar than both
-historical full-profile candidates, not proof of provider acceptance.
+The owner approved retaining the compact planner/compiler and switching only its
+provider transport to ordinary JSON text on 2026-11-20. The adapter sends
+`CompactPlannerOutput` through the established `PlannerOutput`/`ReportJudgments`
+text path: no `output_config.format`, with the original aliased Pydantic JSON
+schema in a static cached system block requiring exactly one JSON object without
+Markdown or commentary. All local schema constraints remain authoritative.
 
-**Live acceptance remains unresolved.** No Anthropic request was made for this
-implementation. Prior schema rejections and the owner-reported HTTP 200 responses
-that failed JSON/provenance validation remain evidence of unresolved reliability;
-HTTP 200 alone is insufficient. Do not repeat the consumed diagnostic below.
+The owner reports that the final strict-schema diagnostic on
+`bf435eaeb05f0a135adc1ea76bd74f8c66ed0493` returned HTTP 400, category `other_400`,
+in 0.609 seconds, with one request, validation not reached and cleanup passed.
+The precise cause remains unknown. Strict-schema experimentation for this issue
+has ended; no new diagnostic or live request was made for this transport change.
+
+**Live acceptance remains unresolved.** Earlier HTTP 200 responses used JSON text,
+but their JSON/provenance failures do not establish acceptance of the compact
+contract. HTTP 200 alone is insufficient. Do not repeat the consumed diagnostics.
 
 ## Current contract and verification boundary
 
@@ -52,22 +56,37 @@ and the 4,096-token cap, Haiku model, API version, effort, thinking and cache se
 are unchanged. Other gateway callers retain their existing repair behavior. Report
 requests and historical direct `PlannerOutput` diagnostics retain their old paths.
 
-Offline tests cover strict request shape, schema complexity, deterministic expansion,
+Offline tests cover exact JSON-text request/schema-guide contents, deterministic expansion,
 invalid selections, grounding/qualifiers, identifier redaction, deadlines, privacy,
 removal cascades and HTTP ownership/cancellation. Serialized byte reduction depends
 on content: short phrases save little because path selectors have fixed overhead;
 realistic multi-clause fixtures require at least 30% reduction against the equivalent
 expanded JSON. This is neither an output-token measurement nor a latency result.
 
-After review, live acceptance needs separate authorization at the exact reviewed SHA.
-Use synthetic CV-only, statement-only and combined/configured cases, including absent
-and explicit-zero counts and removal of shared evidence. Require exactly one call,
-complete locally validated output within ten seconds and 4,096 tokens, preserved
-question/probe metadata and correct review/removal. Test both cold and warm schema
-compilation. Any schema rejection, truncation, timeout, unsupported content, missing
-metadata, privacy failure or removal mismatch stops rollout; do not add fallback,
-a repair request or relaxed validation. No live call, deployment, shared migration
-or interview is authorized by this document.
+After review, propose one separately authorized live acceptance transaction at the
+exact reviewed SHA in an isolated nonproduction process:
+
+1. Use one authenticated `POST /api/cv/parse` with fictional combined CV/statement
+   content and valid setup configuration. Include enough distinct supported facts
+   for three hooks and two questions with probes, an explicit zero publications
+   count, an absent presentations count, and shared evidence for a removal check.
+2. Permit exactly one Haiku request, zero SDK retries and no validation repair,
+   under the existing ten-second absolute deadline and 4,096-token cap. Verify the
+   ordinary text request and static compact schema guide in memory; record only
+   approved status, safe timing/token/count metadata and the reviewed SHA.
+3. Require a non-null profile that passes strict JSON parsing (including duplicate
+   keys), compact compilation and all original grounding/provenance/privacy/metadata
+   validation. Verify canonical IDs and absent-versus-zero count handling in memory.
+4. Review and remove the shared supporting fact without another provider request.
+   Verify stable snapshot IDs, dependent hook/question/probe/context suppression,
+   evaluator originals and cleanup using the existing private review/service flow.
+   Do not start an interview or retain documents, model output or raw diagnostics.
+
+Stop on any provider error, invalid JSON, timeout, truncation, unsupported evidence,
+missing metadata, privacy failure or removal mismatch. Do not retry, switch to a
+strict schema/full-profile request, invent support or weaken validation. Report the
+safe failure metadata for review. This procedure is proposed only: no live call,
+new diagnostic script, deployment, migration or merge is authorized by this document.
 
 ## Evidence so far
 

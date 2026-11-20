@@ -70,9 +70,8 @@ UNSUPPORTED_REGEX = (
     re.compile(r"\{\d+,\d{3,}\}"),  # large {n,m} ranges
 )
 
-# Strict schemas actually sent to the provider. PlannerOutput/ReportJudgments use JSON text.
+# Strict provider schemas only; both planner types and ReportJudgments use JSON text.
 GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
-    "setup compact": anthropic.transform_schema(CompactPlannerOutput),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
 }
@@ -225,15 +224,18 @@ def _schema_names(path: Path) -> set[str]:
     return names
 
 
-def test_budget_covers_strict_calls_and_accounts_for_both_json_text_types() -> None:
+def test_budget_covers_strict_calls_and_accounts_for_json_text_types() -> None:
     root = Path(__file__).parents[1] / "matchwise_core"
     sent = _schema_names(root / "llm" / "setup.py") | _schema_names(
         root / "report" / "evaluation.py"
     )
-    strict: set[type[BaseModel]] = {CompactPlannerOutput, _Warmup, ItemResult}
+    strict: set[type[BaseModel]] = {_Warmup, ItemResult}
     assert len(GATEWAY_SCHEMAS) == len(strict)
-    assert sent == {model.__name__ for model in strict | {ReportJudgments}}
+    assert sent == {model.__name__ for model in strict | {CompactPlannerOutput, ReportJudgments}}
 
 
-def test_compact_schema_has_zero_optional_keys_and_zero_unions() -> None:
-    assert budget(GATEWAY_SCHEMAS["setup compact"]) == {"optional": 0, "unions": 0}
+def test_compact_local_schema_has_zero_optional_keys_and_zero_unions() -> None:
+    assert budget(CompactPlannerOutput.model_json_schema(by_alias=True)) == {
+        "optional": 0,
+        "unions": 0,
+    }

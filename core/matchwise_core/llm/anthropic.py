@@ -25,6 +25,7 @@ from .contracts import (
     TokenUsage,
     fail,
 )
+from .cv_wire_schema import CompactPlannerOutput
 
 REQUEST_LIMIT = 16 * 1024 * 1024
 RESPONSE_LIMIT = 2 * 1024 * 1024
@@ -212,7 +213,7 @@ class AnthropicProvider:
                 {"type": "text", "text": text, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
                 for text in system
             ]
-            if schema is ReportJudgments or schema is PlannerOutput:
+            if schema in (ReportJudgments, PlannerOutput, CompactPlannerOutput):
                 system_blocks.append(
                     {
                         "type": "text",

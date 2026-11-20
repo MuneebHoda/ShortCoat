@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import anthropic
 import httpx2
 import pytest
 import python_multipart.multipart as multipart_library
@@ -41,7 +40,14 @@ from matchwise_web.db.schema import metadata
 from matchwise_web.main import create_app
 from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
-from setup_gateway_fixtures import HOSTILE_TEXT, SOURCE, SOURCE_CANARY, wire_data, wire_json
+from setup_gateway_fixtures import (
+    HOSTILE_TEXT,
+    SOURCE,
+    SOURCE_CANARY,
+    output_json,
+    wire_data,
+    wire_json,
+)
 from sqlalchemy import Connection, Engine, event, select, update
 from starlette.datastructures import UploadFile
 from starlette.types import Message, Scope
@@ -73,12 +79,13 @@ class Wire:
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         assert str(request.url) == "https://api.anthropic.com/v1/messages"
         body = json.loads(request.content)
-        assert body["output_config"] == {
-            "effort": "low",
-            "format": {
-                "type": "json_schema",
-                "schema": anthropic.transform_schema(CompactPlannerOutput),
-            },
+        assert body["output_config"] == {"effort": "low"}
+        assert body["system"][-1] == {
+            "type": "text",
+            "text": "Return only one JSON object matching this response schema. "
+            "Do not include Markdown fences or commentary.\n"
+            + json.dumps(CompactPlannerOutput.model_json_schema(by_alias=True), ensure_ascii=False),
+            "cache_control": {"type": "ephemeral", "ttl": "1h"},
         }
         assert "output_format" not in body and "tools" not in body
         self.calls.append(body)
@@ -267,8 +274,11 @@ def test_real_optional_document_intake_reaches_sdk_and_preserves_review_contract
         "{not valid JSON " + SOURCE_CANARY,
         "```json\n" + wire_json() + "\n```",
         wire_json().replace('"cvProfile":', '"cvProfile": null, "cvProfile":', 1),
+        wire_json() + wire_json(),
+        json.dumps([wire_data()]),
+        output_json(),
     ],
-    ids=["malformed", "fenced", "duplicate_keys"],
+    ids=["malformed", "fenced", "duplicate_keys", "multiple_objects", "array", "historical_full"],
 )
 def test_http_invalid_first_response_fails_without_repair(
     integrated_gateway: Harness,

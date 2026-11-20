@@ -13,9 +13,10 @@ import httpx2
 import pytest
 from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instruction_sets
 from matchwise_core.llm import AnthropicProvider
-from matchwise_core.llm.cv_wire_schema import planner_wire_schema
+from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput, planner_wire_schema
 from matchwise_core.llm.validation import PlannerValidationError, validate_planner
 from matchwise_core.schemas.cv import PlannerInput, PlannerOutput, ProfileFacts
+from pydantic import BaseModel
 from setup_gateway_fixtures import SOURCE, wire_data, wire_json
 
 
@@ -49,9 +50,16 @@ def test_planner_wire_eliminates_optional_branches_without_changing_values() -> 
     assert baseline == untouched
 
 
-def test_real_sdk_sends_planner_json_text_guide_and_keeps_original_defaults() -> None:
-    expected = PlannerOutput(cv_profile=None)
-    original_schema = PlannerOutput.model_json_schema(by_alias=True)
+@pytest.mark.parametrize("schema", [PlannerOutput, CompactPlannerOutput])
+def test_real_sdk_sends_planner_json_text_guide_and_keeps_original_defaults(
+    schema: type[BaseModel],
+) -> None:
+    expected = (
+        CompactPlannerOutput.parse(wire_data())
+        if schema is CompactPlannerOutput
+        else PlannerOutput(cv_profile=None)
+    )
+    original_schema = schema.model_json_schema(by_alias=True)
     calls = 0
 
     def handle(request: httpx2.Request) -> httpx2.Response:
@@ -79,6 +87,7 @@ def test_real_sdk_sends_planner_json_text_guide_and_keeps_original_defaults() ->
             "Do not include Markdown fences or commentary."
         )
         assert json.loads(raw_schema) == original_schema
+        assert guide["text"] == instruction + "\n" + json.dumps(original_schema, ensure_ascii=False)
         assert "Synthetic data" not in json.dumps(body["system"])
         assert body["messages"] == [{"role": "user", "content": "Synthetic data"}]
         return httpx2.Response(
@@ -104,16 +113,16 @@ def test_real_sdk_sends_planner_json_text_guide_and_keeps_original_defaults() ->
                 model="claude-haiku-5-5",
                 system=("Synthetic instructions",),
                 data="Synthetic data",
-                schema=PlannerOutput,
+                schema=schema,
                 timeout=1,
             )
-            assert PlannerOutput.model_validate_json(result.raw_json) == expected
+            assert schema.model_validate_json(result.raw_json) == expected
         finally:
             await provider.aclose()
 
     asyncio.run(run())
     assert calls == 1
-    assert PlannerOutput.model_json_schema(by_alias=True) == original_schema
+    assert schema.model_json_schema(by_alias=True) == original_schema
 
 
 def compact_validate(
