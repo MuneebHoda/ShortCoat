@@ -178,7 +178,7 @@ The first release is a proof of concept on Boston Health AI's avatar. It will be
   - Short backchannels such as "mm-hm" do not count as interruptions.
   - The transcript reflects only what Dr. Morgan actually said.
 - **FR-18. Acknowledgments.** Now and then (not after every answer, never twice in a row), Dr. Morgan gives a brief, natural acknowledgment such as "Thank you, that's helpful" while the next question is prepared. The phrases vary.
-- **FR-19. Structure** (from the IM playbook; time budgets in `PROMPT_ARCHITECTURE.md`):
+- **FR-19. Structure — v1 (default)** (from the IM playbook; time budgets in `PROMPT_ARCHITECTURE.md`):
   1. Introduction and "Tell me about yourself."
   2. Competency block: a random draw of 9 bank questions, asked in priority order as time allows (PROF, TEAM, SELF, REAS and LEAD first).
   3. Application block: 2 or 3 questions from the CV and personal statement, plus at most one red-flag question.
@@ -187,6 +187,10 @@ The first release is a proof of concept on Boston Health AI's avatar. It will be
   6. Closing.
 
   The opener, the two fit questions and the student's questions are asked in every interview, phrased naturally.
+
+  **Opt-in Conversation Engine v2:** opener, two fit items, competency, application, student's questions, close. Keep the existing block budgets, target lengths and hard stops. Within the permitted competency block, the Director may propose only a code-authorized shortlisted item; code commits it. For 30 minutes, seek one main from each of PROF, TEAM, SELF, REAS and LEAD before repeat-domain or optional work. For 15 minutes, use PROF, TEAM and SELF, targeting three distinct mains with a minimum of two where time permits. Cut optional follow-ups and application extras before mandatory work, but never extend a hard stop or override student end to meet coverage. Observed evidence does not by itself formally assess a domain or permit skipping its main item. The 15-minute subset and minimum were ratified under #138; see `DECISIONS.md` for the recorded approval source.
+
+  v1 remains the default. v2 requires the approved architecture, faculty prompt and safety contracts, an explicit feature gate, synthetic acceptance and independent human pilot sign-off; this specification does not authorize deployment.
 - **FR-20. Probing.** At most two follow-ups per question, in line with AAMC guidance that heavy probing lowers reliability and can hint at the "right" answer.
 - **FR-21. Pacing.** At the target length, the interviewer winds down naturally with a few short closing questions. A hard stop at 30 or 60 minutes ends the interview politely.
 - **FR-22. Student's questions.** When the student asks about the program, Dr. Morgan says it is a great question to ask on interview day and briefly coaches on how strong the question was. The report covers this in more detail.
@@ -195,14 +199,17 @@ The first release is a proof of concept on Boston Health AI's avatar. It will be
 - **FR-25. Typed fallback.** If the microphone is unavailable, the student can type answers. Dr. Morgan still speaks. Delivery measures are skipped for typed answers.
 - **FR-26. Voice ending.** If the student says they want to stop, Dr. Morgan confirms and ends the interview.
 
-- **FR-67. Random draw.** Code (not the AI) draws the 9 items. Rules:
+- **FR-67. Random draw — v1.** Code (not the AI) draws the 9 items. Rules:
   - One each from PROF, TEAM, SELF, REAS and LEAD first, random within each domain.
   - The rest are weighted by domain, matching the student's chosen styles where possible.
   - At most one optional item (rapport, hidden information, perspective or healthcare system).
   - Item IDs are logged.
+
+  **v2 authorization:** code produces deterministic per-domain shortlists, preserving style filters, blocked-ID exclusions, prior-interview repeat avoidance and the at-most-one optional-item limit. The Director may recommend only a currently authorized item; code validates eligibility and current state before commitment. Shortlisting is not evidence that a question was asked. Preserve source ID provenance without persisting prompt, transcript or question text; changes to existing metadata storage require their own approved scope.
+  For v2 shortlist shortages only, prior-interview repeats may be restored to reach two eligible candidates, never to pad two fresh candidates to three. Blocked IDs and current-session repeats remain excluded.
 - **FR-68. Repeats.** A returning student does not get the same random-draw items as their previous interview. Only item IDs are stored to do this. Fixed questions always repeat.
 - **FR-69. Red flags.** If the CV shows a red flag (gap, failed exam, repeated rotation and similar), Dr. Morgan asks about it once, in neutral wording. Dr. Morgan never probes health reasons for a leave.
-- **FR-70. Hybrid delivery.** The 9 drawn bank questions and their neutral probes are asked word for word from pre-voiced audio, so they play instantly and stay standardized. Everything else is phrased naturally.
+- **FR-70. Delivery.** v1 retains word-for-word pre-voiced bank questions and neutral probes; everything else is phrased naturally. Approved opt-in v2 uses live TTS for the exact canonical or owner-approved bank-main wording, optionally preceded by a short natural bridge. Code resolves the question and guards the complete utterance before audio. Dynamic follow-ups require current-parent, cap and content authorization; a lexical guard cannot establish semantic equivalence of a rewritten bank main.
 - **FR-71. Output guard.** Every reply is checked against a blocked-phrase list (ranking, family, protected characteristics) before it is spoken.
 
 ### 7.4 Interviewer behavior and guardrails

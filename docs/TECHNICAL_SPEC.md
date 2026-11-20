@@ -258,6 +258,8 @@ session = AgentSession(
 
 ### 4.6 Interview brain inside the agent
 
+The default v1 contract below is unchanged. Approved opt-in Conversation Engine v2 reuses this coordinator, immutable state, clock and speech path; its authoritative selection and turn contract is `PROMPT_ARCHITECTURE.md` §§3.1/4.4. Referee, Director and Voice are responsibilities, not a second state machine or agent framework. v2 block order is `open → fit → competency → application → applicant_questions → close → ended`; all caps, hard stops, safety and authorization remain code-owned. Enabling a v2 pilot requires exact #138/#140/#146 approvals and synthetic acceptance; these architecture notes do not authorize deployment.
+
 **State** (`state.py`, unit tested):
 
 - The plan and the current item.
@@ -280,7 +282,7 @@ session = AgentSession(
 - The live model starts each reply with `<<action=...; item=...>>` (or `<<action=probe; item=...; probe=N>>`).
   - Actions: `greet`, `next_question`, `probe`, `follow_up`, `nudge`, `repeat`, `answer_applicant_question`, `wind_down`, `close`, `other`. Full rules are in `instruction-sets/core/interviewer.md`.
   - **Hybrid delivery:** for scripted items, `next_question`, `probe` and `repeat` make the agent play the pre-voiced stem or probe (`PROMPT_ARCHITECTURE.md` Section 4). For natural items, the model's text is spoken.
-- The agent overrides `llm_node` to buffer the first line, parse it, update state, and pass only the spoken text downstream. That keeps it out of TTS, captions and the avatar.
+- The existing coordinator buffers the complete output, parses the control, authorizes the action and guards the complete speech before playback. Control syntax cannot enter TTS, captions or the avatar. In v2, speculative planning cannot commit state; the code-resolved question and optional Voice bridge pass the same complete-utterance guard before the authorized speech lifecycle event commits the question.
 - A unit test asserts that no `<<` or `>>` text ever reaches the TTS node.
 - **Output guard:** after stripping the control line, the spoken text is checked against `core/blocked_phrases.yaml`. On a match, regenerate once with a reminder. On a second match, play `default_transition` and move on. Matches are counted only.
 - **Why not a tool call every turn:** a tool call forces an extra model round trip before speaking, which adds latency on every turn. The hidden line is parsed in the same stream.
@@ -309,6 +311,8 @@ A timer task in the agent:
 - **Hard stop minus 2 minutes:** instruct to close warmly.
 - **Hard stop (30 or 60 min):** interrupt if needed, say the fixed closing line from `closing_lines.yaml`, and end with reason `hard_stop`.
 
+For v2, optional follow-ups and application extras yield to required coverage, but neither coverage nor a final Director wait may extend hard stops, bypass user ending or weaken pause/disconnect handling. Observed domain evidence is not formal assessment. See `PROMPT_ARCHITECTURE.md` §3.1 for the ratified 15/30-minute eligibility rules.
+
 ### 4.8 Controls and typed answers (FR-23 to FR-26)
 
 | Control | Browser | Agent |
@@ -336,7 +340,7 @@ The browser uses the Screen Wake Lock API, where supported, to stop phones sleep
 
 ### 4.10 Latency targets
 
-From the moment the student's answer is detected as finished:
+Measure end of student speech to first published guarded audio for the overall gate. Record turn-finalization delay separately; a timestamp after detection cannot hide that delay. TTFT or first generated TTS bytes alone are not first published audio, and browser audible latency needs its own measurement. The step targets below are component targets, not proof of whole-path performance:
 
 | Step | Target |
 |---|---|
@@ -346,6 +350,8 @@ From the moment the student's answer is detected as finished:
 | **Total, for a clearly finished answer** | **median 1.5 s or less, 90th percentile 3 s or less** |
 
 Record per-turn timings (numbers only) from LiveKit's metrics events and the avatar's metrics in the usage record. Share them with Boston Health AI for tuning.
+
+v2 reports p50/p90/p95, usable prepared notes, final-answer relevance and replan/cancellation/failure counts separately. Retain median ≤1.5 s/p90 ≤3 s; proposed p95 <2.5 s is not a replacement or achieved gate. A cancellation is not an outage, and an irrelevant fast note is not a successful turn. No new telemetry, storage, disclosure or provider change is authorized by measurement requirements.
 
 ## 5. Avatar (Boston Health AI)
 
@@ -434,6 +440,8 @@ As in the PRD (Section 6): Landing, Sign in, Privacy notice, Setup, CV review, D
 
 ### 7.2 Calls
 
+The table describes v1. Approved v2 reuses the current approved provider stack and existing live-model implementation for the bounded Director and Voice responsibilities in `PROMPT_ARCHITECTURE.md` §4.4; no parallel provider client or new framework is implied. Setup and report calls and provider-facing report schemas remain unchanged.
+
 | Call | Where | Default model | Output |
 |---|---|---|---|
 | Setup planner | Web API, after uploads | Claude Haiku 5.5 | `cvProfile`, `inferredContext`, `cvQuestions`, `redFlag` |
@@ -444,7 +452,7 @@ As in the PRD (Section 6): Landing, Sign in, Privacy notice, Setup, CV review, D
 
 ### 7.3 Prompt order and caching
 
-For the live conversation, from static to dynamic:
+For default v1 live conversation, from static to dynamic:
 
 1. Core interviewer instructions plus guardrails, and the specialty interviewer notes. The question bank is **not** included.
 2. Session plan: styles, length and block budgets, persona name, applicant type, program type, `<program_notes>`, `<applicant_cv>` (short profile), `<personal_statement>` highlights, inferred context, and only the planned items (rubric markers removed).
@@ -452,6 +460,8 @@ For the live conversation, from static to dynamic:
 4. The per-turn hidden instruction (4.6).
 
 The report prompt uses the core evaluator, then the specialty evaluator and rubric, then the session context, then the transcript with metrics. Data tags are information only, never instructions (FR-30).
+
+For v2, use the five-field Director output, bounded inputs, code-owned provenance/stamps and final-answer reconciliation in `PROMPT_ARCHITECTURE.md` §4.4. Exact runtime prompt text/location and instruction-version effects require #140 content approval. Cache-read and cache-write statistics must distinguish unsupported/missing values from zero; claimed gains require authorized evidence, not assumptions.
 
 ### 7.4 Schemas
 
@@ -473,7 +483,7 @@ talkingPoints:    [{ id, text, why }]          # 3 to 6 strongest hooks
 
 The CV prompt must leave out names, emails, phone numbers, addresses, dates of birth, photos, ID numbers and links to personal profiles. Item IDs (for example `exp_3`) let the report point to specific CV items.
 
-> **Superseded (kept for reference only):** the `InterviewPlan` shape and the "Plan size" notes below predate the IM playbook. Code now draws 9 bank items and the model never chooses them; follow `PROMPT_ARCHITECTURE.md` Sections 3 and 7 for the plan and its item fields.
+> **Superseded (kept for reference only):** the `InterviewPlan` shape and the "Plan size" notes below predate the IM playbook and do not authorize either current engine. v1 draws 9 bank items in code; approved v2 permits recommendations only from code-authorized shortlists. Follow `PROMPT_ARCHITECTURE.md` §§3/3.1/4.4/7, not the obsolete model-chosen-plan fields below.
 
 **`InterviewPlan`**
 
@@ -799,6 +809,8 @@ Computed in `matchwise_core.metrics.delivery` from data the agent collects for e
 Answer windows come from the agent state (`listening` while the student speaks) and the student's own speaking indicator. At the end, the agent requests the aggregates with RPC `mw.getCameraMetrics`. Frames never leave the browser, and the camera is never published to the room.
 
 ## 15. Report and PDF (FR-33 to FR-42)
+
+**v2 evidence compatibility:** keep one ephemeral evidence trail in the existing report boundary. Preserve original bank identity/rubric, current main/follow-up parent, actual playback-confirmed words (or explicit partial/interrupted/unknown status) and associated answer spans. Never treat an unplayed/unknown question remainder as heard or score an unasked shortlisted item. Group follow-ups only under the current main. Earlier-answer callbacks retain source turn/span provenance for grounding without double-scoring the old answer or granting implicit domain credit. Preserve score math, validators and provider-facing schemas. #145 must coordinate with completed #115 report composition and #107 compatibility; if existing boundaries cannot carry the evidence safely, request a separate approved change. No content retention is added.
 
 - **Generation:** the agent generates the report right after the interview (PRD decision). Inputs:
   - Plan, transcript with plan IDs and timing.
