@@ -110,11 +110,16 @@ async def prepared(
     delivered: bool = True,
     clock: FakeClock | None = None,
     nested_dependencies: bool = False,
+    unscored: bool = False,
 ) -> tuple[InterviewService, CvService, Planner, Request, StartRequest, Identity]:
     service, _, _, _, _ = make_service(tmp_path)
     identity = Identity()
     service.identity = identity
     planner = Planner()
+    if unscored:
+        data = planner.value.model_dump(mode="json", by_alias=True)
+        data["cvQuestions"][0].update(templateRef="CVT-HOBBY", domains=[])
+        planner.value = PlannerOutput.parse(data)
     if nested_dependencies:
         data = planner.value.model_dump(mode="json", by_alias=True)
         data["profileDependencies"][1]["sourceFactIds"] = ["hook_1", "exp_2"]
@@ -479,5 +484,23 @@ def test_configuration_rejects_invalid_or_submitted_authority(configuration: obj
     async def scenario() -> None:
         with pytest.raises(CvError):
             await read_documents(request({"configuration": configuration}))
+
+    asyncio.run(scenario())
+
+
+def test_approved_unscored_question_survives_review_and_handoff(
+    tmp_path: Path,
+    owner: Principal,
+) -> None:
+    async def scenario() -> None:
+        service, cv, planner, incoming, start, _ = await prepared(tmp_path, owner, unscored=True)
+        assert start.setup_id is not None and isinstance(service.setup, ReviewedSetupAdapter)
+        async with service.setup.claim(incoming, start.setup_id, owner, start) as reviewed:
+            assert reviewed.application_items[0].domains == ()
+            assert reviewed.application_items[1].domains == ("APP",)
+            assert reviewed.application_items[0].probes
+        assert planner.calls == 1
+        await service.aclose()
+        await cv.aclose()
 
     asyncio.run(scenario())

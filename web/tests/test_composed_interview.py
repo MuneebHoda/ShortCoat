@@ -127,21 +127,6 @@ class PlannerWire:
             value["cvProfile"]["talkingPoints"][1]["whyAt"] = (
                 "/cvProfile/experiences/1/highlights/0"
             )
-        for question in value["cvQuestions"]:
-            question.update(
-                {
-                    "domains": ["APP"],
-                    "probes": [
-                        {
-                            "text": question["text"],
-                            "evidence": question["evidence"],
-                        }
-                    ],
-                }
-            )
-        value["redFlag"][0]["typeId"] = (
-            self.instructions.core.cv_question_templates.red_flag_protocol.types[0].id
-        )
         return httpx2.Response(
             200,
             json={

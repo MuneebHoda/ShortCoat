@@ -13,6 +13,7 @@ SOURCE = (
     "Synthetic service. Collaboration. Synthetic teaching. Communication. "
     "Education. Spanish. Statistics. Hiking. Synthetic role transition. "
     "Synthetic service experience. Synthetic teaching experience. Research experience. "
+    "Synthetic gap during 2024. "
 ) * 3 + SOURCE_CANARY
 
 
@@ -84,33 +85,43 @@ def wire_data() -> dict[str, Any]:
         },
         {"textAt": "/cvProfile/research/topics/0", "whyAt": "/cvProfile/research/topics/0"},
     ]
+    profile["gapsOrTransitions"][0]["description"] = "Synthetic gap during 2024"
     return {
+        "outcome": "ready",
         "cvProfile": profile,
-        "inferredContext": ["/cvProfile/talkingPoints/0/text"],
+        "inferredContext": [{"kind": "mission", "evidence": ["/cvProfile/experiences/0/title"]}],
         "cvQuestions": [
             {
-                "text": "Tell me about Synthetic service?",
-                "evidence": ["/cvProfile/talkingPoints/0/text"],
-                "domains": [],
-                "probes": [],
-            },
-            {
-                "text": "Describe Synthetic teaching?",
-                "evidence": ["/cvProfile/talkingPoints/1/text"],
-                "domains": [],
-                "probes": [],
-            },
-        ],
-        "redFlag": [
-            {
-                "typeId": "RF-GAP",
-                "text": "Synthetic role transition",
-                "evidence": [
-                    "/cvProfile/gapsOrTransitions/0/description",
-                    "/cvProfile/experiences/0/title",
+                "templateRef": "CVT-RESEARCH",
+                "bindings": {"project": "/cvProfile/talkingPoints/2/text"},
+                "evidence": ["/cvProfile/talkingPoints/2/text"],
+                "probes": [
+                    {
+                        "probeRef": "/templates/1/probes/0",
+                        "evidence": ["/cvProfile/talkingPoints/0/text"],
+                    }
                 ],
-            }
+            },
+            {
+                "templateRef": "CVT-TEACHING",
+                "bindings": {"role": "/cvProfile/talkingPoints/1/text"},
+                "evidence": ["/cvProfile/talkingPoints/1/text"],
+                "probes": [
+                    {
+                        "probeRef": "/templates/2/probes/0",
+                        "evidence": ["/cvProfile/talkingPoints/1/text"],
+                    }
+                ],
+            },
         ],
+        "redFlag": {
+            "typeId": "RF-GAP",
+            "bindings": {},
+            "evidence": [
+                "/cvProfile/gapsOrTransitions/0/description",
+                "/cvProfile/experiences/0/title",
+            ],
+        },
         "excludedIdentifiers": [],
     }
 

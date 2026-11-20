@@ -39,7 +39,7 @@ def test_planner_wire_eliminates_optional_branches_without_changing_values() -> 
     wire = planner_wire_schema()
     before, after = objects(baseline), objects(wire)
     assert len(before) == len(after)
-    assert sum(len(set(v["properties"]) - set(v["required"])) for v in before) == 16
+    assert sum(len(set(v["properties"]) - set(v["required"])) for v in before) == 17
     for original, compiled in zip(before, after, strict=True):
         assert compiled["required"] == list(compiled["properties"])
         assert compiled["additionalProperties"] is False
@@ -140,7 +140,7 @@ def test_compact_compiles_canonical_ids_dependencies_and_own_evidence(synthetic_
     value = wire_data()
     question = value["cvQuestions"][0]
     question["probes"] = [
-        {"text": "Describe Statistics", "evidence": ["/cvProfile/skillsAndLanguages/1"]}
+        {"probeRef": "/templates/1/probes/0", "evidence": ["/cvProfile/skillsAndLanguages/1"]}
     ]
     output = compact_validate(value, synthetic_pack)
     assert output.cv_profile is not None
@@ -162,7 +162,7 @@ def test_compact_compiles_canonical_ids_dependencies_and_own_evidence(synthetic_
         {"derivedFactId": "hook_2", "sourceFactIds": ["research_topic_0"]},
     ]
     assert output.cv_questions[0].id == "cvq_0"
-    assert output.cv_questions[0].source_fact_ids == ("hook_0", "skill_1")
+    assert output.cv_questions[0].source_fact_ids == ("hook_2", "skill_1")
     assert output.cv_questions[0].probes[0].source_fact_ids == ("skill_1",)
     assert output.cv_profile.experiences[0].organization is None
     # Full provenance validation is still mandatory on the compiled result.
@@ -235,7 +235,10 @@ def test_compact_failures_are_rejected_without_inference(
         question["evidence"] = ["/cvProfile/experiences/0/highlights/0"]
         if failure == "probe_mask":
             question["probes"] = [
-                {"text": "Synthetic service", "evidence": ["/cvProfile/experiences/0/title"]}
+                {
+                    "probeRef": "/templates/1/probes/0",
+                    "evidence": ["/cvProfile/experiences/0/title"],
+                }
             ]
     elif failure == "unsupported":
         question["text"] = "Performed transplant surgery"
@@ -266,7 +269,6 @@ def test_compact_preserves_explicit_zero_and_identifier_redaction(synthetic_pack
     value["cvProfile"]["research"]["publicationsCount"] = [0]
     value["excludedIdentifiers"] = ["Jordan Vale"]
     value["cvProfile"]["experiences"][0]["title"] = "Jordan Vale Synthetic service"
-    value["cvQuestions"][0]["text"] = "Tell me about Jordan Vale Synthetic service"
     source = "Applicant: Jordan Vale\n0 publications. " + SOURCE.replace(
         "Synthetic service", "Jordan Vale Synthetic service"
     )
@@ -378,16 +380,12 @@ def test_compact_realistic_content_reduces_serialized_response(
         "textAt": "/cvProfile/experiences/0/highlights/0",
         "whyAt": "/cvProfile/experiences/1/title",
     }
-    value["inferredContext"] = [f"/cvProfile/talkingPoints/{i}/text" for i in range(3)]
-    for index, question in enumerate(value["cvQuestions"]):
-        question["text"] = "Tell me about " + phrases[index]
-        question["domains"] = ["TEAM"]
-        question["probes"] = [
-            {
-                "text": "Describe " + phrases[2],
-                "evidence": ["/cvProfile/experiences/0/highlights/0"],
-            }
-        ]
+    value["cvQuestions"][0]["bindings"] = {"project": "/cvProfile/research/topics/0"}
+    value["cvQuestions"][0]["evidence"] = ["/cvProfile/research/topics/0"]
+    value["inferredContext"] = [
+        {"kind": "mission", "evidence": ["/cvProfile/experiences/0/title"]},
+        {"kind": "career", "evidence": ["/cvProfile/research/topics/0"]},
+    ]
     text = SOURCE + ". " + ". ".join(phrases)
     source = PlannerInput(
         cv_text=text if documents != "statement" else None,
@@ -400,3 +398,399 @@ def test_compact_realistic_content_reduces_serialized_response(
     compact_bytes = len(json.dumps(value, separators=(",", ":")).encode())
     expanded_bytes = len(output.model_dump_json(by_alias=True).encode())
     assert compact_bytes <= expanded_bytes * 0.70, (compact_bytes, expanded_bytes)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "unknown_template",
+        "binding_outside",
+        "missing_binding",
+        "wrong_slot",
+        "wrong_field",
+        "cross_template_probe",
+        "unknown_probe",
+        "duplicate_probe",
+        "duplicate_question",
+        "duplicate_hook",
+        "unsupported_context",
+        "derived_context",
+        "array_red_flag",
+        "invented_text",
+        "invented_domains",
+        "too_few_hooks",
+        "unsupported_red_flag",
+        "negated_teaching",
+    ],
+)
+def test_compact_contract_rejects_invalid_selections_and_assertions(
+    synthetic_pack: Path,
+    failure: str,
+) -> None:
+    value = wire_data()
+    question = value["cvQuestions"][0]
+    source = SOURCE
+    if failure == "unknown_template":
+        question["templateRef"] = "CVT-UNKNOWN"
+    elif failure == "binding_outside":
+        question["bindings"]["project"] = "/cvProfile/experiences/0/title"
+    elif failure == "missing_binding":
+        question["bindings"] = {}
+    elif failure == "wrong_slot":
+        question["bindings"] = {"role": question["evidence"][0]}
+    elif failure == "wrong_field":
+        question["bindings"] = {"project": "/cvProfile/experiences/0/title"}
+        question["evidence"] = ["/cvProfile/experiences/0/title"]
+    elif failure in {"cross_template_probe", "unknown_probe"}:
+        question["probes"][0]["probeRef"] = (
+            "/templates/2/probes/0"
+            if failure == "cross_template_probe"
+            else "/templates/99/probes/0"
+        )
+    elif failure == "duplicate_probe":
+        question["probes"] *= 2
+    elif failure == "duplicate_question":
+        value["cvQuestions"][1] = copy.deepcopy(question)
+    elif failure == "duplicate_hook":
+        value["cvProfile"]["talkingPoints"][1] = copy.deepcopy(
+            value["cvProfile"]["talkingPoints"][0]
+        )
+    elif failure == "unsupported_context":
+        value["inferredContext"][0]["kind"] = "career"
+    elif failure == "derived_context":
+        value["inferredContext"][0]["evidence"] = ["/cvProfile/talkingPoints/0/text"]
+    elif failure == "array_red_flag":
+        value["redFlag"] = []
+    elif failure == "invented_text":
+        question["text"] = "Invented achievement"
+    elif failure == "invented_domains":
+        question["domains"] = ["APP"]
+    elif failure == "too_few_hooks":
+        value["cvProfile"]["talkingPoints"] = value["cvProfile"]["talkingPoints"][:2]
+    elif failure == "unsupported_red_flag":
+        value["redFlag"]["evidence"] = ["/cvProfile/experiences/0/title"]
+    else:
+        value["cvProfile"]["experiences"][1]["title"] = "Observed Synthetic teaching"
+        source = SOURCE.replace("Synthetic teaching", "Observed Synthetic teaching")
+    with pytest.raises(PlannerValidationError):
+        compact_validate(value, synthetic_pack, source)
+
+
+@pytest.mark.parametrize("count", [0, 1])
+def test_thin_documents_have_explicit_nonready_outcome_without_filling_quotas(
+    synthetic_pack: Path,
+    count: int,
+) -> None:
+    from matchwise_core.llm import (
+        Completion,
+        Gateway,
+        GatewayError,
+        MockProvider,
+        ModelConfig,
+        ModelSpec,
+    )
+    from matchwise_core.llm.setup import SetupPlanner
+
+    value = wire_data()
+    value.update(outcome="insufficientEvidence", cvQuestions=value["cvQuestions"][:count])
+    value["cvProfile"]["talkingPoints"] = []
+    # The transport can honestly report thin input; it cannot become a ready plan.
+    assert len(CompactPlannerOutput.parse(value).cv_questions) == count
+    provider = MockProvider([Completion(json.dumps(value)), Completion(wire_json())])
+    planner = SetupPlanner(
+        Gateway(
+            providers={"test": provider},
+            models=ModelConfig(ModelSpec("test", "setup"), ModelSpec("test", "report")),
+        ),
+        load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES),
+    )
+
+    async def run() -> None:
+        try:
+            with pytest.raises(GatewayError, match="invalid_output") as caught:
+                await planner.plan(PlannerInput(cv_text="Thin synthetic document"))
+            assert caught.value.attempts == 1
+        finally:
+            await planner.aclose()
+
+    asyncio.run(run())
+    assert provider.calls == 1
+
+
+def test_actual_faculty_templates_context_red_flags_and_unscored_metadata() -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    catalog = instructions.core.cv_question_templates
+    value = wire_data()
+    for question in value["cvQuestions"]:
+        index = next(i for i, t in enumerate(catalog.templates) if t.id == question["templateRef"])
+        question["probes"][0]["probeRef"] = f"/templates/{index}/probes/0"
+    value["redFlag"]["bindings"] = {"period": "/cvProfile/gapsOrTransitions/0/description"}
+    source = PlannerInput(cv_text=SOURCE)
+    output = validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+    wording_matches = output.cv_questions[0].text == catalog.templates[0].question.format(
+        project="Education"
+    )
+    assert wording_matches
+    probe_matches = output.cv_questions[0].probes[0].text == catalog.templates[0].probes[0]
+    assert probe_matches
+    assert output.cv_questions[0].domains == catalog.templates[0].scored_as
+    assert output.red_flag is not None
+    flag_matches = output.red_flag.text == catalog.red_flag_protocol.types[0].question.format(
+        period="Synthetic gap during 2024"
+    )
+    assert flag_matches
+    context = output.inferred_context[0]
+    assert "(inference)" in context.text and "Synthetic service" in context.text
+    assert "Confirm" in context.text and context.source_fact_ids == ("exp_0",)
+    # Exact-phrase protection still rejects these strings on the historical free-prose path.
+    with pytest.raises(PlannerValidationError):
+        validate_planner(output.model_dump_json(by_alias=True), source, instructions=instructions)
+    value["redFlag"] = None
+    value["cvQuestions"][0] = {
+        "templateRef": "CVT-HOBBY",
+        "bindings": {"interest": "/cvProfile/interests/0"},
+        "evidence": ["/cvProfile/interests/0"],
+        "probes": [
+            {
+                "probeRef": "/defaultProbes/internal-medicine/G/0",
+                "evidence": ["/cvProfile/interests/0"],
+            }
+        ],
+    }
+    output = validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+    assert output.red_flag is None and output.cv_questions[0].domains == ()
+    assert output.cv_questions[0].template_ref == "CVT-HOBBY"
+    facts = ProfileFacts.build(output.cv_profile, UUID(int=0))
+    retained = facts.project((), output)
+    assert retained.cv_questions[0].template_ref == "CVT-HOBBY"
+    filtered = facts.project(("interest_0", "exp_0"), output)
+    assert not filtered.cv_questions and not filtered.inferred_context
+
+
+@pytest.mark.parametrize("omit_verification", [False, True])
+def test_actual_img_verification_uses_same_site_evidence_and_counts_as_cv_question(
+    omit_verification: bool,
+) -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    value["redFlag"] = None
+    value["cvProfile"]["experiences"].append(
+        {
+            "category": "clinical",
+            "title": "United States clinical rotation",
+            "organization": "Synthetic Hospital",
+            "timeframe": "",
+            "highlights": [],
+        }
+    )
+    question = value["cvQuestions"][0]
+    if not omit_verification:
+        question.update(
+            templateRef="/img_usce_verification/0",
+            bindings={"site": "/cvProfile/experiences/2/organization"},
+            evidence=["/cvProfile/experiences/2/organization", "/cvProfile/experiences/2/title"],
+            probes=[
+                {
+                    "probeRef": "/defaultProbes/internal-medicine/G/0",
+                    "evidence": ["/cvProfile/experiences/2/title"],
+                }
+            ],
+        )
+    else:
+        question["probes"][0]["probeRef"] = "/templates/0/probes/0"
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    from matchwise_core.schemas.cv import SetupConfiguration
+
+    configuration = SetupConfiguration.parse(
+        {
+            "applicantType": "img",
+            "programType": "community",
+            "styles": ["traditional"],
+            "targetMinutes": 15,
+        }
+    )
+    source = PlannerInput(
+        cv_text=SOURCE + "\n\nUnited States clinical rotation; Synthetic Hospital.",
+        configuration=configuration,
+    )
+    if omit_verification:
+        with pytest.raises(PlannerValidationError):
+            validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+    else:
+        output = validate_planner(
+            json.dumps(value), source, instructions=instructions, compact=True
+        )
+        assert len(output.cv_questions) == 2
+        assert output.cv_questions[0].domains == ("APP",)
+        assert "Synthetic Hospital" in output.cv_questions[0].text
+        assert output.cv_questions[0].source_fact_ids == ("exp_2",)
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["No gap during 2024", "Gap for medical leave during 2024", "Surgery in Singapore"],
+)
+def test_compact_red_flags_cannot_promote_negated_or_health_evidence(
+    synthetic_pack: Path,
+    description: str,
+) -> None:
+    value = wire_data()
+    value["cvProfile"]["gapsOrTransitions"][0]["description"] = description
+    with pytest.raises(PlannerValidationError):
+        compact_validate(value, synthetic_pack, SOURCE + "\n\n" + description)
+
+
+@pytest.mark.parametrize("first", [False, True])
+def test_actual_multi_research_template_requires_a_nonfirst_item(first: bool) -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    value["redFlag"] = None
+    topics = ["Education", "Project one", "Project two", "Project three", "Project four"]
+    value["cvProfile"]["research"]["topics"] = topics
+    ref = f"/cvProfile/research/topics/{0 if first else 1}"
+    value["cvQuestions"][0].update(
+        templateRef="CVT-RESEARCH-MULTI",
+        bindings={"project": ref},
+        evidence=[ref],
+        probes=[{"probeRef": "/templates/1/probes/0", "evidence": [ref]}],
+    )
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    source = PlannerInput(cv_text=SOURCE + ". ".join(topics))
+    if first:
+        with pytest.raises(PlannerValidationError):
+            validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+    else:
+        result = validate_planner(
+            json.dumps(value), source, instructions=instructions, compact=True
+        )
+        assert result.cv_questions[0].source_fact_ids == ("research_topic_1",)
+
+
+@pytest.mark.parametrize(
+    ("type_id", "description"),
+    [
+        ("RF-THIN-SCHOLARSHIP", "No research"),
+        ("RF-UNMATCHED", "Did not match last cycle"),
+    ],
+)
+def test_actual_red_flag_negatives_that_establish_the_type_remain_supported(
+    type_id: str,
+    description: str,
+) -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    value["cvProfile"]["gapsOrTransitions"][0]["description"] = description
+    value["redFlag"].update(typeId=type_id, evidence=["/cvProfile/gapsOrTransitions/0/description"])
+    value["cvQuestions"][0]["probes"][0]["probeRef"] = "/templates/0/probes/0"
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    result = validate_planner(
+        json.dumps(value),
+        PlannerInput(cv_text=SOURCE + "\n\n" + description),
+        instructions=instructions,
+        compact=True,
+    )
+    assert result.red_flag is not None and result.red_flag.type_id == type_id
+
+
+def test_actual_red_flag_cannot_bind_an_unrelated_supported_fact() -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    value["redFlag"]["bindings"] = {"period": "/cvProfile/interests/0"}
+    value["redFlag"]["evidence"].append("/cvProfile/interests/0")
+    value["cvQuestions"][0]["probes"][0]["probeRef"] = "/templates/0/probes/0"
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    with pytest.raises(PlannerValidationError):
+        validate_planner(
+            json.dumps(value), PlannerInput(cv_text=SOURCE), instructions=instructions, compact=True
+        )
+
+
+@pytest.mark.parametrize("statement", [False, True])
+def test_actual_patient_story_requires_evidence_in_the_statement(statement: bool) -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    phrase = "Supported a patient during a service visit"
+    value["cvProfile"]["experiences"][0]["highlights"].append(phrase)
+    value["redFlag"] = None
+    ref = "/cvProfile/experiences/0/highlights/1"
+    value["cvQuestions"][0].update(
+        templateRef="CVT-PATIENT-STORY",
+        bindings={"patient_ref": ref},
+        evidence=[ref],
+        probes=[{"probeRef": "/templates/5/probes/0", "evidence": [ref]}],
+    )
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    source = PlannerInput(
+        cv_text=SOURCE + " " + phrase, personal_statement_text=phrase if statement else None
+    )
+    if statement:
+        result = validate_planner(
+            json.dumps(value), source, instructions=instructions, compact=True
+        )
+        assert result.cv_questions[0].template_ref == "CVT-PATIENT-STORY"
+    else:
+        with pytest.raises(PlannerValidationError):
+            validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+
+
+@pytest.mark.parametrize("usce", ["absent", "unselected", "selected"])
+def test_actual_path_template_requires_its_own_us_rotation_evidence(usce: str) -> None:
+    instructions = load_instruction_sets(
+        Path(__file__).resolve().parents[2] / "instruction-sets",
+        enabled_specialties=DEVELOPMENT_SPECIALTIES,
+    )
+    value = wire_data()
+    text = SOURCE
+    if usce != "absent":
+        value["cvProfile"]["experiences"].append(
+            {
+                "category": "clinical",
+                "title": "United States clinical rotation",
+                "organization": "",
+                "timeframe": "",
+                "highlights": [],
+            }
+        )
+        text += " United States clinical rotation."
+    value["redFlag"] = None
+    value["cvQuestions"][0].update(
+        templateRef="CVT-PATH",
+        bindings={},
+        evidence=[f"/cvProfile/experiences/{2 if usce == 'selected' else 0}/title"],
+        probes=[
+            {
+                "probeRef": "/defaultProbes/internal-medicine/G/0",
+                "evidence": ["/cvProfile/experiences/0/title"],
+            }
+        ],
+    )
+    value["cvQuestions"][1]["probes"][0]["probeRef"] = "/templates/4/probes/0"
+    source = PlannerInput(cv_text=text)
+    if usce == "selected":
+        result = validate_planner(
+            json.dumps(value), source, instructions=instructions, compact=True
+        )
+        assert result.cv_questions[0].template_ref == "CVT-PATH"
+        facts = ProfileFacts.build(result.cv_profile, UUID(int=0))
+        assert [q.id for q in facts.project(("exp_2",), result).cv_questions] == ["cvq_1"]
+    else:
+        with pytest.raises(PlannerValidationError):
+            validate_planner(json.dumps(value), source, instructions=instructions, compact=True)

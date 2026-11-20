@@ -33,6 +33,7 @@ from matchwise_core.schemas.cv import (
     SetupConfiguration,
 )
 from pydantic import ValidationError
+from setup_gateway_fixtures import SOURCE as WIRE_SOURCE
 from setup_gateway_fixtures import wire_data
 from test_setup_validation import SOURCE, candidate
 
@@ -149,6 +150,8 @@ def test_approved_control_metadata_is_not_redacted_as_an_applicant_name(
         ("id", "_bad"),
         ("id", "-bad"),
         ("id", "CVT-EDU"),
+        ("templateRef", "CVT-UNKNOWN"),
+        ("templateRef", "CVT-HOBBY"),
         ("domains", []),
         ("domains", ["APP", "APP"]),
         ("domains", ["unknown"]),
@@ -209,6 +212,10 @@ def test_configured_results_fail_closed_without_the_loaded_instruction_contract(
         )
     with pytest.raises(PlannerValidationError):
         validate_planner(json.dumps(metadata_output()), PlannerInput(cv_text=SOURCE))
+    legacy = candidate()
+    legacy["cvQuestions"][0]["templateRef"] = "CVT-HOBBY"
+    with pytest.raises(PlannerValidationError):
+        validate_planner(json.dumps(legacy), PlannerInput(cv_text=SOURCE))
 
 
 def test_metadata_and_probes_survive_only_the_existing_filtered_projection(
@@ -282,10 +289,9 @@ def test_configured_gateway_requires_compact_metadata_on_first_response(
     valid: bool,
 ) -> None:
     value = wire_data()
-    value["redFlag"] = []
-    for question in value["cvQuestions"]:
-        question["domains"] = ["APP"] if valid else []
-        question["probes"] = [{"text": question["text"], "evidence": question["evidence"]}]
+    value["redFlag"] = None
+    if not valid:
+        value["cvQuestions"][0]["templateRef"] = "CVT-UNKNOWN"
     provider = MockProvider([Completion(json.dumps(value)), Completion(json.dumps(value))])
     planner = SetupPlanner(
         Gateway(
@@ -297,7 +303,9 @@ def test_configured_gateway_requires_compact_metadata_on_first_response(
 
     async def run() -> None:
         try:
-            source = PlannerInput(personal_statement_text=SOURCE, configuration=configuration())
+            source = PlannerInput(
+                personal_statement_text=WIRE_SOURCE, configuration=configuration()
+            )
             if valid:
                 result = await planner.plan_with_metadata(source)
                 assert result.attempts == 1 and result.content.cv_questions[0].id == "cvq_0"

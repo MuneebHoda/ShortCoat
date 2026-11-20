@@ -197,8 +197,8 @@ def test_gateway_schema_within_documented_limits(name: str) -> None:
 def test_planner_schema_is_within_limits_before_and_after_the_wire_change() -> None:
     # The #102 rejection is not explained by the documented explicit limits:
     # the original transform and the all-required wire schema are both within them.
-    assert budget(anthropic.transform_schema(PlannerOutput)) == {"optional": 16, "unions": 10}
-    assert budget(planner_wire_schema()) == {"optional": 0, "unions": 10}
+    assert budget(anthropic.transform_schema(PlannerOutput)) == {"optional": 17, "unions": 11}
+    assert budget(planner_wire_schema()) == {"optional": 0, "unions": 11}
 
 
 def _schema_names(path: Path) -> set[str]:
@@ -234,8 +234,8 @@ def test_budget_covers_strict_calls_and_accounts_for_json_text_types() -> None:
     assert sent == {model.__name__ for model in strict | {CompactPlannerOutput, ReportJudgments}}
 
 
-def test_compact_local_schema_has_zero_optional_keys_and_zero_unions() -> None:
+def test_compact_json_text_schema_requires_keys_and_nullable_red_flag() -> None:
     assert budget(CompactPlannerOutput.model_json_schema(by_alias=True)) == {
         "optional": 0,
-        "unions": 0,
+        "unions": 1,
     }

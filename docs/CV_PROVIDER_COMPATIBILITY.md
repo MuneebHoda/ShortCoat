@@ -21,34 +21,74 @@ contract. HTTP 200 alone is insufficient. Do not repeat the consumed diagnostics
 
 ## Current contract and verification boundary
 
-The response contains extracted `cvProfile` records without IDs, three to six
-`talkingPoints` with `textAt`/`whyAt` selectors, context selectors, two or three
-questions with proposed text and explicit evidence selections, zero or one
-red-flag entry, and `excludedIdentifiers`. Keys are explicit: absent optional text
-uses exactly `""`, counts use `[]` or `[number]` (including `[0]`), and an absent
-red flag uses `[]`. No null profile is accepted for nonempty documents.
+The owner approved contract reconciliation after reporting HTTP 200 in 4.578 seconds
+at `21ebbb43dfb898f440130c3cc175a36cbaf93564` followed by JSON parsing failure.
+That failure does not prove that instruction contradictions caused it. The approved
+change aligns the faculty setup block, application instructions, schema and validators;
+it is not another schema/provider experiment. Only `core/setup_planner.md` in the
+protected instruction pack is clarified. Template YAML, specialty packs, clinical
+wording, scoring rubrics and all other faculty files remain unchanged. The loader's
+existing content hash reflects this clarification; no release bump is made.
+
+The private JSON response contains:
+
+- `outcome`: `ready` or `insufficientEvidence`;
+- extracted `cvProfile` records without IDs and hook `textAt`/`whyAt` selections;
+- `inferredContext`: qualified inference kinds with explicit base-fact evidence;
+- `cvQuestions`: template selectors, exact placeholder bindings, evidence and
+  one or two approved probe selectors, with each probe's own evidence;
+- `redFlag`: exactly `null` when absent, otherwise one type/bindings/evidence object;
+- `excludedIdentifiers`: the existing identifier inventory.
+
+All keys are required. Optional text still uses `""`; counts use `[]` or `[number]`,
+including `[0]` for an explicit zero. A ready plan requires 2–3 distinct supported
+questions and 3–6 supported hooks. Thin documents can honestly return fewer under
+`insufficientEvidence`, which fails through the existing invalid-profile path and
+cannot become a ready configured interview. There is no quota filling or second
+request. No-document bypass and post-review removal behavior are unchanged.
+
+The trusted blocks are the approved faculty setup instructions, the unchanged CV
+catalog plus existing specialty general-probe defaults, and the application transport
+contract. The adapter appends the original aliased compact schema as its fourth
+cached block. Applicant documents/configuration remain exclusively JSON user data.
+Faculty requirements govern semantics; application instructions/schema encode them.
+They do not rely on block order to override contradictory requirements.
 
 Selectors are exact zero-based paths such as
 `/cvProfile/experiences/0/highlights/0`. Only existing nonempty text leaves can be
-selected, excluding IDs/category and counts. Talking points select base leaves
-only; context/questions/probes/red flags may also select materialized talking-point
-text/why. Missing, duplicate evidence paths, derived talking-point selections,
-non-leaf paths and unsupported content fail closed. There is no evidence inference,
-ID remapping, dependency repair or fallback to the old response format.
+selected, excluding identifiers, category, counts, whole objects and configuration.
+Hooks select base leaves only; questions/probes/red flags may explicitly select
+materialized hook text/why. Every binding must belong to that passage's own evidence.
+Unknown templates/probes, duplicate selections/questions/probes and invalid bindings
+fail closed. No model-proposed wording, scoring domains, IDs or dependency edges are
+accepted. Python renders supplied template/probe wording and derives catalog scoring,
+preserving unscored templates. Templates without probes and IMG verification use an
+explicit selection from existing general neutral defaults. IMG verification requires
+an explicit U.S. clinical role and site evidence from that same role. Patient-story
+evidence must occur in the personal statement; path wording requires selected U.S.
+rotation evidence so removal also suppresses that question. Multiple research items retain the faculty's non-first-item selection rule.
 
-Python copies selected hook/context phrases, assigns `edu_0`, `exp_0`, `award_0`,
-`gap_0`, `hook_0` and `cvq_0` IDs by original array position, and constructs exactly
-one dependency per hook from its selected owners. Research, skill and interest IDs
-retain the existing Python conventions. Distinct selected leaves with the same
-owner compile to one dependency reference. Each question/probe/red-flag passage is
-checked against its own selected leaves after the existing identifier sanitization;
-question provenance then includes its probes' owners for removal safety.
+Python assigns `edu_0`, `exp_0`, `award_0`, `gap_0`, `hook_0` and `cvq_0` IDs by original
+array position and constructs exactly one dependency per hook from selected owners.
+Research/skill/interest IDs retain their existing conventions. Context is a readable,
+qualified interpretation quoting its complete evidence basis and inviting confirmation
+only in fit follow-ups; it is not a new scored fact. Unknown or unsupported context
+selections fail rather than becoming arbitrary prose. Fixed context forms never invent
+a city, specialty, commitment or motivation. Conservative template/type eligibility
+checks reject ambiguous or negated assertions; they are not a semantic truth classifier.
 
-The expanded result passes the unchanged `PlannerOutput` and profile validators,
-source grounding, privacy/identifier and runtime metadata checks. The public review
-and interview contracts are unchanged. Removal uses the original validated snapshot,
-never reassigning IDs to filtered arrays. Original uploads remain separate evaluator
-inputs; faculty instructions remain byte-for-byte intact in their own trusted block.
+The expanded result passes the original profile/provenance/privacy validators and
+source grounding (including complete phrases, qualifiers, same-record support and
+explicit counts). Only wording constructed by the compiler from approved static
+language and validated selections uses the deterministic rendering path; historical
+free-prose PlannerOutput still uses the exact-phrase guard. Valid references alone do
+not authorize arbitrary text. Server-only template-origin metadata lets validation
+and handoff preserve catalog scoring, including explicitly unscored questions.
+
+Public review responses remain profile/fact-inventory only. Removal uses the original
+validated snapshot, never renumbering filtered arrays; dependencies and fragments are
+suppressed transitively. Original uploads remain separate evaluator inputs. No new
+persistence, logging, frontend exposure or evaluator/scoring policy is introduced.
 
 Setup uses **one provider call total**, with SDK retries zero and validation repair
 disabled for this caller. Its ten-second deadline includes compilation/validation,
@@ -69,10 +109,12 @@ exact reviewed SHA in an isolated nonproduction process:
 1. Use one authenticated `POST /api/cv/parse` with fictional combined CV/statement
    content and valid setup configuration. Include enough distinct supported facts
    for three hooks and two questions with probes, an explicit zero publications
-   count, an absent presentations count, and shared evidence for a removal check.
+   count, an absent presentations count, no red flag (`null`), a meaningful qualified
+   service/career inference and shared evidence for a removal check.
 2. Permit exactly one Haiku request, zero SDK retries and no validation repair,
    under the existing ten-second absolute deadline and 4,096-token cap. Verify the
-   ordinary text request and static compact schema guide in memory; record only
+   ordinary text request and static compact schema guide in memory. Require `ready`,
+   valid JSON, successful compilation and full local validation; record only
    approved status, safe timing/token/count metadata and the reviewed SHA.
 3. Require a non-null profile that passes strict JSON parsing (including duplicate
    keys), compact compilation and all original grounding/provenance/privacy/metadata

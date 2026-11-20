@@ -78,9 +78,9 @@ def test_untrusted_documents_are_only_json_user_data(
     asyncio.run(run())
     assert provider.calls == 1 and provider.closed
     assert provider.system[0] == instructions.core.setup_planner
-    assert json.loads(provider.system[1]) == instructions.core.cv_question_templates.model_dump(
-        mode="json", by_alias=True
-    )
+    catalog = json.loads(provider.system[1])
+    assert catalog.pop("defaultProbes")["internal-medicine"]["G"]
+    assert catalog == instructions.core.cv_question_templates.model_dump(mode="json", by_alias=True)
     assert all(hostile not in block for block in provider.system)
     assert json.loads(provider.data) == {
         "cvText": source.cv_text,
@@ -145,7 +145,7 @@ def test_available_setup_configuration_is_user_data_not_system_control(
     assert provider.system[0] == instructions.core.setup_planner
     boundary = " ".join(provider.system[2].split())
     for rule in (
-        "Do not emit IDs, sourceFactIds or profileDependencies:",
+        "Do not emit canonical fact/question IDs, sourceFactIds or profileDependencies:",
         "Python assigns canonical fact/question IDs",
         "Each passage must be grounded in its OWN selections;",
         "Talking points cannot select themselves or other talking points.",
@@ -161,3 +161,48 @@ def test_available_setup_configuration_is_user_data_not_system_control(
         "personalStatementText": None,
         "configuration": configuration.model_dump(mode="json", by_alias=True),
     }
+
+
+def test_actual_approved_faculty_contract_is_delivered_without_legacy_conflicts() -> None:
+    root = Path(__file__).resolve().parents[2] / "instruction-sets"
+    instructions = load_instruction_sets(root, enabled_specialties=DEVELOPMENT_SPECIALTIES)
+    provider = CaptureProvider()
+    planner = SetupPlanner(Gateway(providers={"test": provider}, models=_MODELS), instructions)
+
+    async def run() -> None:
+        try:
+            with pytest.raises(GatewayError):
+                await planner.plan(PlannerInput(cv_text="SYNTHETIC_APPLICANT_DATA_ONLY"))
+        finally:
+            await planner.aclose()
+
+    asyncio.run(run())
+    assert len(provider.system) == 3
+    faculty_matches = provider.system[0] == (root / "core/setup_planner.md").read_text()
+    assert faculty_matches
+    assert provider.schema is CompactPlannerOutput
+    contract_present = (
+        "application-owned transport instructions and schema govern encoding" in provider.system[0]
+    )
+    assert contract_present
+    for block in (provider.system[0], provider.system[2]):
+        rules_match = all(rule in block for rule in ("insufficientEvidence", "Python", "null"))
+        old_contract_absent = (
+            "redFlag is []" not in block
+            and "inferredContext is an array of existing leaf paths" not in block
+        )
+        assert rules_match and old_contract_absent
+    catalog = json.loads(provider.system[1])
+    defaults_match = catalog.pop("defaultProbes")["internal-medicine"]["G"] == list(
+        instructions.specialties["internal-medicine"].pack.default_probes["G"]
+    )
+    assert defaults_match
+    catalog_matches = catalog == instructions.core.cv_question_templates.model_dump(
+        mode="json", by_alias=True
+    )
+    assert catalog_matches
+    assert all("SYNTHETIC_APPLICANT_DATA_ONLY" not in block for block in provider.system)
+    schema = CompactPlannerOutput.model_json_schema(by_alias=True)
+    assert set(schema["required"]) == set(schema["properties"])
+    assert schema["properties"]["redFlag"]["anyOf"][1] == {"type": "null"}
+    assert "minItems" not in schema["properties"]["cvQuestions"]

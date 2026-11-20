@@ -277,6 +277,9 @@ class PlannedCvQuestion(DerivedFragment):
     """The supplied planner's question metadata, absent only in legacy snapshots."""
 
     id: FactId | None = None
+    # Private planner/handoff metadata; public review responses expose only the
+    # profile and fact inventory, never questions or their template catalog.
+    template_ref: ShortText | None = None
     domains: Annotated[tuple[DomainId, ...], Field(max_length=8)] = ()
     probes: Annotated[tuple[DerivedFragment, ...], Field(max_length=2)] = ()
 

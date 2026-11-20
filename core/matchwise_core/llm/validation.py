@@ -13,7 +13,7 @@ import unicodedata
 from collections.abc import Mapping
 from contextvars import ContextVar
 from time import monotonic
-from typing import Any, NoReturn
+from typing import NoReturn
 from uuid import UUID
 
 from matchwise_core.instructions import InstructionSets
@@ -222,7 +222,15 @@ def _redact(value: str, aliases: tuple[tuple[str, ...], ...]) -> str:
 
 def _redact_output(value: object, aliases: tuple[tuple[str, ...], ...], key: str = "") -> object:
     _check_deadline()
-    if key in {"excludedIdentifiers", "excluded_identifiers", "domains", "typeId", "type_id"}:
+    if key in {
+        "excludedIdentifiers",
+        "excluded_identifiers",
+        "domains",
+        "typeId",
+        "type_id",
+        "templateRef",
+        "template_ref",
+    }:
         # Enum/protocol metadata is validated separately and cannot be a name
         # occurrence just because an applicant's surname matches an approved ID.
         return value
@@ -334,7 +342,9 @@ def _record_supported(contents: tuple[str, ...], records: tuple[str, ...]) -> bo
     return False
 
 
-def _validate_facts(output: PlannerOutput, source: PlannerInput) -> None:
+def _validate_facts(
+    output: PlannerOutput, source: PlannerInput, rendered: frozenset[str] = frozenset()
+) -> None:
     profile = output.cv_profile
     texts = tuple(text for text in (source.cv_text, source.personal_statement_text) if text)
     documents = tuple(_normalized(text) for text in texts)
@@ -423,7 +433,12 @@ def _validate_facts(output: PlannerOutput, source: PlannerInput) -> None:
         allowed = tuple(
             phrase for reference in fragment.source_fact_ids for phrase in support(reference)
         )
-        _grounded(fragment.text, allowed)
+        # The compact compiler renders only approved fixed language around exact
+        # selected facts. Those facts still pass the source/qualifier/record
+        # checks above and all original provenance validators. Legacy free prose
+        # retains the conservative phrase guard; a valid reference is no waiver.
+        if fragment.text not in rendered:
+            _grounded(fragment.text, allowed)
 
 
 def _runtime_metadata(
@@ -431,7 +446,10 @@ def _runtime_metadata(
 ) -> None:
     configuration = source.configuration
     has_metadata = any(
-        question.id is not None or question.domains or question.probes
+        question.id is not None
+        or question.template_ref is not None
+        or question.domains
+        or question.probes
         for question in output.cv_questions
     ) or (output.red_flag is not None and output.red_flag.type_id is not None)
     if instructions is None:
@@ -462,9 +480,25 @@ def _runtime_metadata(
         | red_flags
     )
     reserved_ids.update(item.id for item in instructions.core.cv_question_templates.templates)
+    template_domains = {
+        item.id: item.scored_as for item in instructions.core.cv_question_templates.templates
+    }
+    template_domains.update(
+        {
+            f"/img_usce_verification/{index}": ("APP",)
+            for index, _ in enumerate(instructions.core.cv_question_templates.img_usce_verification)
+        }
+    )
     for question in output.cv_questions:
         if (
             question.id in reserved_ids
+            or (
+                question.template_ref is not None
+                and (
+                    question.template_ref not in template_domains
+                    or question.domains != template_domains[question.template_ref]
+                )
+            )
             or (
                 question.id is not None
                 and (
@@ -477,7 +511,13 @@ def _runtime_metadata(
                 configuration is not None
                 and (
                     question.id is None
-                    or not question.domains
+                    or (
+                        not question.domains
+                        and not any(
+                            template.id == question.template_ref and not template.scored_as
+                            for template in instructions.core.cv_question_templates.templates
+                        )
+                    )
                     or not 1 <= len(question.probes) <= 2
                 )
             )
@@ -492,7 +532,11 @@ def _runtime_metadata(
 
 
 def _validate(
-    raw: str, source: PlannerInput, instructions: InstructionSets | None
+    raw: str,
+    source: PlannerInput,
+    instructions: InstructionSets | None,
+    *,
+    rendered: frozenset[str] = frozenset(),
 ) -> PlannerOutput:
     if type(raw) is not str or len(raw.encode("utf-8")) > PROFILE_MAX_BYTES:
         raise ValueError("invalid_size")
@@ -528,7 +572,9 @@ def _validate(
         else None,
         configuration=source.configuration,
     )
-    _validate_facts(output, sanitized_source)
+    _validate_facts(
+        output, sanitized_source, frozenset(_redact(text, aliases) for text in rendered)
+    )
     _runtime_metadata(output, source, instructions)
     return output
 
@@ -550,27 +596,18 @@ def _canonical_contacts(value: object) -> object:
 def _validate_compact(
     raw: str, source: PlannerInput, instructions: InstructionSets | None
 ) -> PlannerOutput:
-    candidate, selections = compile_planner_wire(
-        CompactPlannerOutput.parse(raw), check=_check_deadline
+    if instructions is None:
+        raise ValueError("missing_setup_contract")
+    candidate, rendered = compile_planner_wire(
+        CompactPlannerOutput.parse(raw),
+        instructions=instructions,
+        configuration=source.configuration,
+        personal_statement=source.personal_statement_text,
+        check=_check_deadline,
     )
-    output = _validate(json.dumps(candidate, ensure_ascii=False), source, instructions)
-    sanitized = output.model_dump(mode="json", by_alias=True)
-
-    def selected(path: str) -> str:
-        # Paths were accepted by the compiler's exact leaf registry, or generated
-        # internally for passage text. No user-supplied expression is evaluated.
-        current: Any = sanitized
-        for part in path.split("/")[1:]:
-            _check_deadline()
-            current = current[int(part)] if isinstance(current, list) else current[part]
-        if not isinstance(current, str):
-            raise ValueError("invalid_selection")
-        return current
-
-    for path, references in selections.items():
-        _check_deadline()
-        _grounded(selected(path), tuple(selected(reference) for reference in references))
-    return output
+    return _validate(
+        json.dumps(candidate, ensure_ascii=False), source, instructions, rendered=rendered
+    )
 
 
 def validate_planner(
