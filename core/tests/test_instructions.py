@@ -3,6 +3,7 @@
 import json
 import shutil
 import traceback
+from dataclasses import fields
 from pathlib import Path
 from typing import Any, cast
 
@@ -37,6 +38,8 @@ MARKDOWN_FILES = (
     "core/interviewer.md",
     "core/evaluator.md",
     "core/setup_planner.md",
+    "core/director_v2.md",
+    "core/voice_v2.md",
     "specialties/internal-medicine/interviewer.md",
     "specialties/internal-medicine/evaluator.md",
 )
@@ -427,7 +430,28 @@ def test_serialization_copy_cannot_mutate_loaded_content(synthetic_pack: Path) -
 
 def test_instruction_version_matches_the_documented_golden_contract(synthetic_pack: Path) -> None:
     loaded = load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES)
-    assert loaded.instruction_version == "synthetic-release+e96a06c2"
+    assert loaded.instruction_version == "synthetic-release+51d653ff"
+
+
+@pytest.mark.parametrize("role", ["director_v2", "voice_v2"])
+def test_v2_role_content_is_private_versioned_and_does_not_change_v1_content(
+    synthetic_pack: Path, role: str
+) -> None:
+    before = load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES)
+    text = f"Synthetic {role} role. {PRIVATE}\n"
+    (synthetic_pack / f"core/{role}.md").write_text(text, encoding="utf-8")
+    after = load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES)
+
+    assert getattr(after.core, role) == text
+    assert after.instruction_version != before.instruction_version
+    assert after.release == before.release
+    assert after.specialties == before.specialties
+    for field in fields(after.core):
+        if field.name != role:
+            assert getattr(after.core, field.name) == getattr(before.core, field.name)
+    assert text not in repr(after.core)
+    assert text not in repr(after)
+    assert text not in json.dumps([item.model_dump() for item in after.public_specialties])
 
 
 def test_version_is_independent_of_root_creation_order_and_line_endings(
