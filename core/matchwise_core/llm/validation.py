@@ -13,7 +13,7 @@ import unicodedata
 from collections.abc import Mapping
 from contextvars import ContextVar
 from time import monotonic
-from typing import NoReturn
+from typing import Any, NoReturn
 from uuid import UUID
 
 from matchwise_core.instructions import InstructionSets
@@ -23,6 +23,8 @@ from matchwise_core.schemas.cv import (
     PlannerOutput,
     ProfileFacts,
 )
+
+from .cv_wire_schema import CompactPlannerOutput, compile_planner_wire
 
 
 class PlannerValidationError(ValueError):
@@ -545,18 +547,46 @@ def _canonical_contacts(value: object) -> object:
     return value
 
 
+def _validate_compact(
+    raw: str, source: PlannerInput, instructions: InstructionSets | None
+) -> PlannerOutput:
+    candidate, selections = compile_planner_wire(
+        CompactPlannerOutput.parse(raw), check=_check_deadline
+    )
+    output = _validate(json.dumps(candidate, ensure_ascii=False), source, instructions)
+    sanitized = output.model_dump(mode="json", by_alias=True)
+
+    def selected(path: str) -> str:
+        # Paths were accepted by the compiler's exact leaf registry, or generated
+        # internally for passage text. No user-supplied expression is evaluated.
+        current: Any = sanitized
+        for part in path.split("/")[1:]:
+            _check_deadline()
+            current = current[int(part)] if isinstance(current, list) else current[part]
+        if not isinstance(current, str):
+            raise ValueError("invalid_selection")
+        return current
+
+    for path, references in selections.items():
+        _check_deadline()
+        _grounded(selected(path), tuple(selected(reference) for reference in references))
+    return output
+
+
 def validate_planner(
     raw: str,
     source: PlannerInput,
     *,
     deadline: float | None = None,
     instructions: InstructionSets | None = None,
+    compact: bool = False,
 ) -> PlannerOutput:
     """Redact recognized names, then validate schema, provenance and source support.
 
     Original documents are never modified and remain separate evaluator inputs.
     """
     failed = timed_out = False
+    result: PlannerOutput | None = None
     token = _DEADLINE.set(deadline)
     try:
         if deadline is not None and (type(deadline) is not float or not math.isfinite(deadline)):
@@ -564,7 +594,9 @@ def validate_planner(
         _check_deadline()
         if type(source) is not PlannerInput:
             raise ValueError("invalid_input")
-        result = _validate(raw, source, instructions)
+        if type(compact) is not bool:
+            raise ValueError("invalid_contract")
+        result = (_validate_compact if compact else _validate)(raw, source, instructions)
         _check_deadline()
     except TimeoutError:
         failed = timed_out = True
@@ -575,7 +607,9 @@ def validate_planner(
     if failed:
         # A retained error's frames must not retain provider or applicant content.
         raw, source = "", PlannerInput()
+        result = None
         if timed_out:
             _expired()
         _invalid()
+    assert result is not None
     return result

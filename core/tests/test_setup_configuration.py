@@ -12,7 +12,14 @@ from matchwise_core.instructions import (
     InstructionSets,
     load_instruction_sets,
 )
-from matchwise_core.llm import Completion, Gateway, MockProvider, ModelConfig, ModelSpec
+from matchwise_core.llm import (
+    Completion,
+    Gateway,
+    GatewayError,
+    MockProvider,
+    ModelConfig,
+    ModelSpec,
+)
 from matchwise_core.llm.setup import SetupPlanner
 from matchwise_core.llm.validation import PlannerValidationError, validate_planner
 from matchwise_core.schemas.cv import (
@@ -26,6 +33,7 @@ from matchwise_core.schemas.cv import (
     SetupConfiguration,
 )
 from pydantic import ValidationError
+from setup_gateway_fixtures import wire_data
 from test_setup_validation import SOURCE, candidate
 
 
@@ -268,12 +276,17 @@ def test_program_notes_do_not_authorize_invented_applicant_facts(
         )
 
 
-def test_configured_gateway_repairs_legacy_output_within_existing_attempt_budget(
+@pytest.mark.parametrize("valid", [False, True])
+def test_configured_gateway_requires_compact_metadata_on_first_response(
     instructions: InstructionSets,
+    valid: bool,
 ) -> None:
-    provider = MockProvider(
-        [Completion(json.dumps(candidate())), Completion(json.dumps(metadata_output()))]
-    )
+    value = wire_data()
+    value["redFlag"] = []
+    for question in value["cvQuestions"]:
+        question["domains"] = ["APP"] if valid else []
+        question["probes"] = [{"text": question["text"], "evidence": question["evidence"]}]
+    provider = MockProvider([Completion(json.dumps(value)), Completion(json.dumps(value))])
     planner = SetupPlanner(
         Gateway(
             providers={"test": provider},
@@ -284,12 +297,17 @@ def test_configured_gateway_repairs_legacy_output_within_existing_attempt_budget
 
     async def run() -> None:
         try:
-            result = await planner.plan_with_metadata(
-                PlannerInput(personal_statement_text=SOURCE, configuration=configuration())
-            )
-            assert result.attempts == 2 and result.content.cv_questions[0].id == "CV-1"
+            source = PlannerInput(personal_statement_text=SOURCE, configuration=configuration())
+            if valid:
+                result = await planner.plan_with_metadata(source)
+                assert result.attempts == 1 and result.content.cv_questions[0].id == "cvq_0"
+                assert result.content.cv_questions[0].domains == ("APP",)
+            else:
+                with pytest.raises(GatewayError, match="invalid_output") as caught:
+                    await planner.plan_with_metadata(source)
+                assert caught.value.attempts == 1
         finally:
             await planner.aclose()
 
     asyncio.run(run())
-    assert provider.calls == 2 and provider.closed
+    assert provider.calls == 1 and provider.closed

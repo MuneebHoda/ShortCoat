@@ -62,3 +62,58 @@ def output_data() -> dict[str, Any]:
 
 def output_json() -> str:
     return json.dumps(output_data())
+
+
+def wire_data() -> dict[str, Any]:
+    """Equivalent source-grounded content in the private compact transport."""
+    profile = output_data()["cvProfile"]
+    for section in ("experiences", "gapsOrTransitions"):
+        for record in profile[section]:
+            del record["id"]
+    for record in profile["experiences"]:
+        record.update(organization="", timeframe="")
+    profile["research"].update(publicationsCount=[], presentationsCount=[])
+    profile["talkingPoints"] = [
+        {
+            "textAt": "/cvProfile/experiences/0/title",
+            "whyAt": "/cvProfile/experiences/0/highlights/0",
+        },
+        {
+            "textAt": "/cvProfile/experiences/1/title",
+            "whyAt": "/cvProfile/experiences/0/highlights/0",
+        },
+        {"textAt": "/cvProfile/research/topics/0", "whyAt": "/cvProfile/research/topics/0"},
+    ]
+    return {
+        "cvProfile": profile,
+        "inferredContext": ["/cvProfile/talkingPoints/0/text"],
+        "cvQuestions": [
+            {
+                "text": "Tell me about Synthetic service?",
+                "evidence": ["/cvProfile/talkingPoints/0/text"],
+                "domains": [],
+                "probes": [],
+            },
+            {
+                "text": "Describe Synthetic teaching?",
+                "evidence": ["/cvProfile/talkingPoints/1/text"],
+                "domains": [],
+                "probes": [],
+            },
+        ],
+        "redFlag": [
+            {
+                "typeId": "RF-GAP",
+                "text": "Synthetic role transition",
+                "evidence": [
+                    "/cvProfile/gapsOrTransitions/0/description",
+                    "/cvProfile/experiences/0/title",
+                ],
+            }
+        ],
+        "excludedIdentifiers": [],
+    }
+
+
+def wire_json() -> str:
+    return json.dumps(wire_data())

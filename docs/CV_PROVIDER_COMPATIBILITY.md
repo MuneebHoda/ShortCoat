@@ -2,49 +2,72 @@
 
 ## Status
 
-The owner approved the planner-only ordinary-JSON candidate on 2026-11-13.
-Only the exact `PlannerOutput` type now omits `output_config.format`; the existing
-adapter adds the unchanged aliased Pydantic schema as a static text guide.
-`output_config.effort=low`, Haiku, API version, thinking and cache settings remain
-unchanged. Original setup instructions stay verbatim and documents stay in the
-untrusted user-data envelope. The owner reports successful live report acceptance
-of merged PR #127; its report behavior is frozen and unchanged here.
+The owner approved implementing the compact planner contract on 2026-11-20.
+`SetupPlanner` now requests `CompactPlannerOutput` using the existing SDK's
+provider-enforced JSON schema path. Every key is required and there are zero
+optional properties and zero unions, including after per-use reference expansion.
+Objects remain closed. The SDK strips unsupported provider constraints; Python
+still enforces the original bounds locally. This is a smaller grammar than both
+historical full-profile candidates, not proof of provider acceptance.
 
-**Planner live acceptance remains unresolved.** The prior HTTP 400 cause is still
-unproven. The consumed five-case diagnostic returned planner (a)/(b) 400
-`other_400`, trivial (c) and ItemResult (d) success, and Synthesis (e) 400
-`other_400`. Do not repeat it. The counts and diagnostic below are historical
-evidence, not authorization for another provider request.
+**Live acceptance remains unresolved.** No Anthropic request was made for this
+implementation. Prior schema rejections and the owner-reported HTTP 200 responses
+that failed JSON/provenance validation remain evidence of unresolved reliability;
+HTTP 200 alone is insufficient. Do not repeat the consumed diagnostic below.
 
-## Current candidate and verification boundary
+## Current contract and verification boundary
 
-SDK 1.17.0 permits `output_config.format` to be omitted independently of effort.
-Anthropic documents [strict schema compilation](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#schema-complexity-limits)
-for requests using that format or strict tools. This candidate uses neither for
-the planner; the schema is only a text guide, not a provider-side JSON guarantee.
-No schemas, faculty instructions, validators or model configuration are changed.
+The response contains extracted `cvProfile` records without IDs, three to six
+`talkingPoints` with `textAt`/`whyAt` selectors, context selectors, two or three
+questions with proposed text and explicit evidence selections, zero or one
+red-flag entry, and `excludedIdentifiers`. Keys are explicit: absent optional text
+uses exactly `""`, counts use `[]` or `[number]` (including `[0]`), and an absent
+red flag uses `[]`. No null profile is accepted for nonempty documents.
 
-`SetupPlanner` still calls `validate_planner`, including original `PlannerOutput`
-and profile validation, identifier redaction/contact rejection, source grounding,
-provenance and runtime question metadata. Malformed/fenced JSON, duplicate keys,
-missing provenance, unsupported claims and invalid references remain invalid.
-The existing gateway permits at most one validation repair within the same
-ten-second deadline; SDK retries remain zero. Refusal, truncation, cancellation,
-resource bounds, private error handling and memory cleanup remain unchanged.
+Selectors are exact zero-based paths such as
+`/cvProfile/experiences/0/highlights/0`. Only existing nonempty text leaves can be
+selected, excluding IDs/category and counts. Talking points select base leaves
+only; context/questions/probes/red flags may also select materialized talking-point
+text/why. Missing, duplicate evidence paths, derived talking-point selections,
+non-leaf paths and unsupported content fail closed. There is no evidence inference,
+ID remapping, dependency repair or fallback to the old response format.
 
-Mock SDK/HTTP tests exercise fictional PDF/DOCX/statement intake, valid profile
-review, invalid responses and bounded repair with the new request shape. Strict
-warm-up/ITEM requests and the report JSON request retain their existing checks.
-These are offline evidence, not successful Haiku acceptance or a staging interview.
+Python copies selected hook/context phrases, assigns `edu_0`, `exp_0`, `award_0`,
+`gap_0`, `hook_0` and `cvq_0` IDs by original array position, and constructs exactly
+one dependency per hook from its selected owners. Research, skill and interest IDs
+retain the existing Python conventions. Distinct selected leaves with the same
+owner compile to one dependency reference. Each question/probe/red-flag passage is
+checked against its own selected leaves after the existing identifier sanitization;
+question provenance then includes its probes' owners for removal safety.
 
-After independent review, separately authorize a fictional-CV transaction through
-`POST /api/cv/parse` at the exact reviewed SHA, with an explicit budget for its
-maximum two provider calls. Require a non-null validated profile, configuration
-and provenance checks, and successful review/removal. The interview-start handoff
-and complete staging interview require separate authorization. Keep documents/results
-in memory and record only approved safe status, timing and count metadata. HTTP
-200 alone is insufficient. No live request, deployment, shared migration or
-interview is authorized by this document.
+The expanded result passes the unchanged `PlannerOutput` and profile validators,
+source grounding, privacy/identifier and runtime metadata checks. The public review
+and interview contracts are unchanged. Removal uses the original validated snapshot,
+never reassigning IDs to filtered arrays. Original uploads remain separate evaluator
+inputs; faculty instructions remain byte-for-byte intact in their own trusted block.
+
+Setup uses **one provider call total**, with SDK retries zero and validation repair
+disabled for this caller. Its ten-second deadline includes compilation/validation,
+and the 4,096-token cap, Haiku model, API version, effort, thinking and cache settings
+are unchanged. Other gateway callers retain their existing repair behavior. Report
+requests and historical direct `PlannerOutput` diagnostics retain their old paths.
+
+Offline tests cover strict request shape, schema complexity, deterministic expansion,
+invalid selections, grounding/qualifiers, identifier redaction, deadlines, privacy,
+removal cascades and HTTP ownership/cancellation. Serialized byte reduction depends
+on content: short phrases save little because path selectors have fixed overhead;
+realistic multi-clause fixtures require at least 30% reduction against the equivalent
+expanded JSON. This is neither an output-token measurement nor a latency result.
+
+After review, live acceptance needs separate authorization at the exact reviewed SHA.
+Use synthetic CV-only, statement-only and combined/configured cases, including absent
+and explicit-zero counts and removal of shared evidence. Require exactly one call,
+complete locally validated output within ten seconds and 4,096 tokens, preserved
+question/probe metadata and correct review/removal. Test both cold and warm schema
+compilation. Any schema rejection, truncation, timeout, unsupported content, missing
+metadata, privacy failure or removal mismatch stops rollout; do not add fallback,
+a repair request or relaxed validation. No live call, deployment, shared migration
+or interview is authorized by this document.
 
 ## Evidence so far
 
@@ -174,5 +197,5 @@ record it; that is a credential or access problem, not a schema result.
 
 No model or provider substitution, extra retries, extended deadline, SDK upgrade,
 API-version change, authentication or admission change, logging change,
-persistence, migration, deployment or runtime cutover. PR #101's fixed failure
+persistence, migration or deployment. PR #101's fixed failure
 classifications remain separate work.

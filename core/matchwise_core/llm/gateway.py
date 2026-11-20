@@ -56,6 +56,7 @@ class Gateway:
         schema: type[BaseModel],
         validate: Validator[T],
         deadline_seconds: float | None = None,
+        allow_repair: bool = True,
     ) -> GatewayResult[T]:
         # Only report calls may exceed the gateway default (at most 60 s); setup
         # requests always keep the instance's own deadline (10 s or less).
@@ -79,6 +80,7 @@ class Gateway:
             or not isinstance(schema, type)
             or not issubclass(schema, BaseModel)
             or not callable(validate)
+            or type(allow_repair) is not bool
             or purpose not in ("setup", "report")
             or self.models.for_purpose(purpose).provider not in self._providers
         ):
@@ -102,7 +104,7 @@ class Gateway:
         cancelled = False
         try:
             async with asyncio.timeout_at(asyncio.get_running_loop().time() + seconds):
-                for attempt in range(2):
+                for attempt in range(2 if allow_repair else 1):
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         fail("timeout")
@@ -126,7 +128,7 @@ class Gateway:
                         return GatewayResult(
                             validated.content, usage, time.monotonic() - started, attempts
                         )
-                    if attempt == 0:
+                    if attempt == 0 and allow_repair:
                         candidate = json.dumps(
                             {
                                 "operation": "repair_structured_output",

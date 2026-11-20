@@ -22,7 +22,7 @@ from typing import Any
 
 import anthropic
 import pytest
-from matchwise_core.llm.cv_wire_schema import planner_wire_schema
+from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput, planner_wire_schema
 from matchwise_core.report.evaluation import _Warmup
 from matchwise_core.report.models import ItemResult, ReportJudgments
 from matchwise_core.schemas.cv import PlannerOutput
@@ -72,6 +72,7 @@ UNSUPPORTED_REGEX = (
 
 # Strict schemas actually sent to the provider. PlannerOutput/ReportJudgments use JSON text.
 GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
+    "setup compact": anthropic.transform_schema(CompactPlannerOutput),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
 }
@@ -229,6 +230,10 @@ def test_budget_covers_strict_calls_and_accounts_for_both_json_text_types() -> N
     sent = _schema_names(root / "llm" / "setup.py") | _schema_names(
         root / "report" / "evaluation.py"
     )
-    strict: set[type[BaseModel]] = {_Warmup, ItemResult}
+    strict: set[type[BaseModel]] = {CompactPlannerOutput, _Warmup, ItemResult}
     assert len(GATEWAY_SCHEMAS) == len(strict)
-    assert sent == {model.__name__ for model in strict | {PlannerOutput, ReportJudgments}}
+    assert sent == {model.__name__ for model in strict | {ReportJudgments}}
+
+
+def test_compact_schema_has_zero_optional_keys_and_zero_unions() -> None:
+    assert budget(GATEWAY_SCHEMAS["setup compact"]) == {"optional": 0, "unions": 0}

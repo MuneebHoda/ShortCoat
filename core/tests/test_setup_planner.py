@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instruction_sets
 from matchwise_core.llm import Completion, Gateway, GatewayError, ModelConfig, ModelSpec, TokenUsage
+from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput
 from matchwise_core.llm.setup import SetupPlanner
 from matchwise_core.schemas.cv import PlannerInput, SetupConfiguration
 from pydantic import BaseModel
@@ -21,6 +22,7 @@ class CaptureProvider:
         self.model = ""
         self.calls = 0
         self.closed = False
+        self.schema: type[BaseModel] | None = None
 
     async def complete(
         self,
@@ -34,6 +36,7 @@ class CaptureProvider:
     ) -> Completion:
         self.system, self.data, self.model = system, data, model
         self.calls += 1
+        self.schema = schema
         raise GatewayError("unavailable")
 
     async def aclose(self) -> None:
@@ -84,6 +87,7 @@ def test_untrusted_documents_are_only_json_user_data(
         "personalStatementText": source.personal_statement_text,
     }
     assert provider.model == "test-setup"
+    assert provider.schema is CompactPlannerOutput
     assert "bank" not in json.loads(provider.data)
 
 
@@ -141,31 +145,17 @@ def test_available_setup_configuration_is_user_data_not_system_control(
     assert provider.system[0] == instructions.core.setup_planner
     boundary = " ".join(provider.system[2].split())
     for rule in (
-        "Every element of cvProfile.talkingPoints MUST have exactly one corresponding entry "
-        "in profileDependencies.",
-        "Each such dependency's derivedFactId MUST match that talking point's exact id.",
-        "Its sourceFactIds MUST be nonempty and reference existing supporting profile facts.",
-        "No missing dependencies, duplicate dependency targets, self-references or cycles.",
-        "Before returning JSON, compare the complete talking-point ID set with dependency "
-        "targets and ensure every talking-point ID is covered.",
-        "Every sourceFactIds entry must reference a fact that exists in cvProfile returned "
-        "in the same JSON.",
-        "For education, experiences, awards, gapsOrTransitions and talkingPoints, "
-        "use the corresponding explicit profile id.",
-        "For research.topics use research_topic_0, research_topic_1, etc.;",
-        "for skillsAndLanguages use skill_0, skill_1, etc.;",
-        "for interests use interest_0, interest_1, etc.",
-        "These numbered IDs use zero-based positions in the returned arrays.",
-        "Research count IDs are exactly research_publications_count and "
-        "research_presentations_count; use each only when the corresponding "
-        "research.publicationsCount or research.presentationsCount is not null.",
-        "Question IDs, template IDs and invented IDs are not substitutes for profile fact IDs.",
-        "Before returning JSON, build the complete profile fact-ID set using these rules "
-        "and verify that every sourceFactIds reference exists in that set.",
+        "Do not emit IDs, sourceFactIds or profileDependencies:",
+        "Python assigns canonical fact/question IDs",
+        "Each passage must be grounded in its OWN selections;",
+        "Talking points cannot select themselves or other talking points.",
+        "exact zero-based leaf paths in this response",
+        "Python does not guess or repair evidence.",
     ):
         assert rule in boundary
     assert all(hostile not in block for block in provider.system)
     assert provider.model == "test-setup"
+    assert provider.schema is CompactPlannerOutput
     assert json.loads(provider.data) == {
         "cvText": "Synthetic document",
         "personalStatementText": None,

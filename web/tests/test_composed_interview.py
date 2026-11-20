@@ -44,7 +44,7 @@ from matchwise_web.interview.service import InterviewService
 from matchwise_web.main import create_app
 from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
-from setup_gateway_fixtures import SOURCE, SOURCE_CANARY, output_data
+from setup_gateway_fixtures import SOURCE, SOURCE_CANARY, wire_data
 from sqlalchemy import Connection, Engine, RowMapping, event, select, update
 from starlette.types import Message
 from start_fakes import start_request
@@ -122,23 +122,24 @@ class PlannerWire:
         self.calls += 1
         body = json.loads(request.content)
         assert body["model"] == "claude-haiku-5-5"
-        value = output_data()
+        value = wire_data()
         if self.independent_questions:
-            value["profileDependencies"][1]["sourceFactIds"] = ["exp_2"]
-        for index, question in enumerate(value["cvQuestions"], 1):
+            value["cvProfile"]["talkingPoints"][1]["whyAt"] = (
+                "/cvProfile/experiences/1/highlights/0"
+            )
+        for question in value["cvQuestions"]:
             question.update(
                 {
-                    "id": f"CV-{index}",
                     "domains": ["APP"],
                     "probes": [
                         {
                             "text": question["text"],
-                            "sourceFactIds": question["sourceFactIds"],
+                            "evidence": question["evidence"],
                         }
                     ],
                 }
             )
-        value["redFlag"]["typeId"] = (
+        value["redFlag"][0]["typeId"] = (
             self.instructions.core.cv_question_templates.red_flag_protocol.types[0].id
         )
         return httpx2.Response(
@@ -463,9 +464,9 @@ def test_removal_uses_final_live_projection_but_keeps_evaluator_originals(
     request = h.request(cookie)
 
     async def remove() -> None:
-        result = await h.cv.remove(request, setup_id, ("exp_1",))
+        result = await h.cv.remove(request, setup_id, ("exp_0",))
         removed = result["removedFactIds"]
-        assert isinstance(removed, list) and "exp_1" in removed
+        assert isinstance(removed, list) and "exp_0" in removed
 
     assert h.client.portal is not None
     h.client.portal.call(remove)
@@ -803,7 +804,7 @@ def test_one_remaining_question_starts_without_regeneration_or_reintroducing_fac
     setup_id = h.upload()
 
     async def removed() -> None:
-        await h.cv.remove(h.request(cookie), setup_id, ("exp_1",))
+        await h.cv.remove(h.request(cookie), setup_id, ("exp_0",))
 
     assert h.client.portal is not None
     h.client.portal.call(removed)
@@ -816,7 +817,7 @@ def test_one_remaining_question_starts_without_regeneration_or_reintroducing_fac
         client = h.agent_client()
         try:
             context = await client.consume(h.context_request(started))
-            assert tuple(item.id for item in context.application_items) == ("CV-2",)
+            assert tuple(item.id for item in context.application_items) == ("cvq_1",)
             assert context.application_items[0].probes
             assert "Synthetic service" not in context.context.model_dump_json()
             assert context.red_flag_id is None
