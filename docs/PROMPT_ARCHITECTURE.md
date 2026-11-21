@@ -21,6 +21,8 @@ No model ever reads the whole playbook. The playbook is split by who needs what:
 
 ## 2. Who reads what
 
+The table below describes v1, which remains the default. Conversation Engine v2 keeps the same setup and evaluator boundaries; its Director, Voice and code responsibilities are specified in §4.4. These are responsibilities inside the existing agent, not separate services or a new agent framework.
+
 | Step | Model | Reads | Approx. size | Runs |
 |---|---|---|---|---|
 | Setup planner | Claude Haiku 5.5 (`LLM_SETUP_MODEL`) | `core/setup_planner.md`, `core/cv_question_templates.yaml`, CV text, personal statement, applicant type, program type, program notes | about 2,500 tokens of instructions plus the documents | Once, during setup |
@@ -35,7 +37,7 @@ The live interviewer never sees the strong and weak answer markers, the anchors 
 
 ## 3. Building the interview plan (code)
 
-Built on "Start interview," while the device check finishes.
+v1 is built on "Start interview," while the device check finishes. Its selection and delivery behavior below remains unchanged by v2.
 
 1. **Fixed items** (always asked, phrased naturally):
    - Opener `COMM-1` ("Tell me about yourself").
@@ -70,9 +72,19 @@ Built on "Start interview," while the device check finishes.
 
 A reference implementation of the draw (tested on the IM bank) is in the appendix.
 
+### 3.1 Opt-in v2 selection and progression
+
+- Preserve the existing state machine, clock, target lengths and block budgets. v2 block order is `open → fit → competency → application → applicant_questions → close → ended`; Voice cannot select or reorder blocks.
+- Code authorizes three candidates per eligible domain when available, or two; fewer than two produces an explicit exhaustion outcome, never an invented ID. Preserve style fallback, blocked-ID exclusions and the at-most-one optional-item cap. Prior-interview repeats may be restored only to reach two candidates, never to pad two fresh candidates to three; current-session repeats remain excluded. No duplicate IDs or rubric markers, anchors or weights enter a live shortlist. v1 selection remains unchanged.
+- Thirty minutes seeks one main in PROF, TEAM, SELF, REAS and LEAD before repeat-domain or optional work. The 15-minute subset is PROF, TEAM and SELF: target three distinct mains, minimum two where time permits, as ratified under #138. Cut optional follow-ups and application extras before mandatory work; hard stops and student ending always win.
+- At most two probes/follow-ups per current main, with no domain-completion exemption. Repeats, nudges, red-flag-once and pause/disconnect behavior keep their existing rules. Observed cross-domain evidence is not assessed coverage.
+- A bank main resolves to the canonical stem or an exact owner-approved alternate; no unrestricted semantic rewrite. Shortlisted but unasked items remain unasked, not scored. Existing v1 selection is unchanged.
+
 ## 4. Live turns: hybrid delivery
 
 ### 4.1 What's scripted and what's natural
+
+Sections 4.1–4.3 describe default v1. Section 4.4 specifies the separately gated v2 contract.
 
 | Content | Delivery | How |
 |---|---|---|
@@ -111,6 +123,40 @@ A reference implementation of the draw (tested on the IM bank) is in the appendi
 | 3 | Conversation so far | Automatic or last breakpoint |
 | 4 | Per-turn note | Not cached |
 
+### 4.4 Opt-in v2 Referee, Director and Voice
+
+Architecture and exact prompt/content approval for #138/#140 were relayed by Muneeb Hoda on 2026-11-20; see `DECISIONS.md`. Each runtime issue still requires its own scope/dependency approval, and #146 safety approval is required before pilot. This architecture section alone does not authorize instruction-pack edits, provider/model changes, new storage or a production default switch.
+
+| Responsibility | Input | Output and authority |
+|---|---|---|
+| Existing STT and turn detection | Existing microphone/typed-input path | Cumulative answer revisions and finalization; code owns answer/turn identity. No second speech/event pipeline. |
+| Referee (code) | State/clock, live-safe bank projection, approved facts, current answer and Director candidate | Eligible moves/IDs, caps, coverage, timing, exact question, validation, stamps and commitment. |
+| Background Director | Bounded cumulative current answer, two recent exchanges, one selected older source excerpt, approved facts, shortlist, code coverage/time | Five-field recommendation only; partial-transcript planning is provisional. |
+| Voice | Latest authorized note, short recent answer context, code-resolved allowlisted fact snippets | Optional brief bridge/politeness only; no move/item/question changes, extra question, evaluative praise or invented facts. |
+| Existing guard and Soniox speech | Complete code-assembled bridge plus exact authorized question | Guard before audio; preserve caption/interruption behavior and known playback evidence. |
+| Existing evaluator | Ephemeral question/answer evidence with original bank identity and rubric | Existing asked-item grouping, validation and score math; no implicit-domain auto-credit. |
+
+**Five-field recommendation.** Director returns exactly `move,item,cv,hook,ask`, with duplicate or unknown keys rejected. The initial contract uses `move` in the code-offered subset of `next_question`/`follow_up`; required `item` string (follow-up targets current main); distinct `cv` array of zero to two allowlisted fact IDs; `hook` empty or at most 10 words/160 characters; `ask` at most two sentences/600 characters. The Referee resolves a scored main to approved wording and rejects semantic rewrites. Canonical wording must be validated against these bounds before use, never rewritten to pass an ambiguous sentence counter. #141 must make empty-value and sentence-boundary validation explicit without weakening the approved #140 bounds. Existing repeat, nudge, pause, end, applicant-question and closing controls remain code-authorized; they are not disguised as ordinary next-question recommendations.
+
+**Code envelope and source grounding.** Code, never the model, supplies note ID, session epoch, main/parent item, question turn, answer ID, captured transcript revision, last revision considered, finality and eligible-set identity. Retain the captured answer text only in existing ephemeral memory for exact reconciliation. Earlier-answer evidence carries its actual source turn/span/item in that envelope, not a sixth model field or invented summary. A callback does not reassign an earlier answer to the current scored response.
+
+CV callbacks may use only existing approved explicit-ID facts with a retained source mapping. Do not regenerate array-position IDs after profile removals, reparse a CV, or invent personal-statement IDs. Where the existing handoff cannot resolve an ID to an approved fact, omit that callback and report the missing contract. Broader setup/handoff changes need separate protected scope approval. Voice receives the resolved snippets, not IDs alone, and neither live role receives full CV text or rubric content.
+
+**Ratified initial bounded inputs, requiring synthetic validation:** full cumulative current answer up to 16,000 Unicode characters; two recent complete exchanges up to 4,000 total; at most one earlier verbatim source-linked excerpt up to 500; at most eight approved fact highlights up to 1,500 total; complete rendered Director input up to 32,000 including instructions, shortlist and delimiters. These are application character limits, not measured token counts. Do not resend the full interview transcript. Drop optional older context/history/unused facts first if necessary. If the complete current answer still cannot fit, mark it incomplete, disable answer-dependent hooks/follow-ups and take a non-assumptive code-authorized next question. Never silently discard later corrections or present a head/tail excerpt as a complete answer. Keep the full original answer in the existing ephemeral evaluator history; no new memory service/store.
+
+**Final-turn reconciliation and commitment:**
+
+1. During the existing `answering` stage, bounded background work captures the whole cumulative answer and code envelope. One interview owns at most one active Director task; planning cannot change current/asked/assessed state.
+2. Finalize the answer. A prepared candidate is usable only when its epoch, parent, turn and eligibility still match and its captured complete answer equals the finalized text. Identical text with a new final marker may be reconciled by code; additions, deletions or corrections invalidate the candidate. IDs, word count or a similarity threshold do not establish semantic freshness.
+3. If invalidated, request at most one bounded final decision with the full completed answer. Initial final-decision deadline: 1.0 second total, ratified under #138 and subject to synthetic validation; changes to the bound require review. On expiry/invalidity, choose an authorized non-assumptive next canonical question without an answer-dependent hook. Hard stops, pauses, user end and safety interruptions take priority. Intentional cancellation/obsolescence is not provider outage; sustained failure of eligible work uses the existing technical-failure/refund path.
+4. Recheck epoch/current parent/state before Voice delivery. Voice produces only the optional bridge; code appends the exact authorized question and guards the complete result before any audio. No speculative or unguarded partial speech.
+5. Reserve authorized current-item/output identity through the existing speech lifecycle, never during planning. First audio may be only the bridge: a bridge-only interruption cannot establish that the locked question was asked or scored. Preserve playback-confirmed words and partial/interrupted/unknown status; requested text or a matching prefix alone is not proof of what played. #142/#144/#145 must freeze the question-boundary and partial-answer eligibility contract before integration. Unknown remainder must never be represented as heard. Answer spans bind to the current main and turn only.
+6. Pause, interruption, next question, disconnect or end invalidates outstanding candidates and cancels owned work. Reuse existing terminal/report disposal; no sensitive logs, persistent notes or separate transcript store.
+
+For a 45-second answer corrected in its final five seconds, a candidate prepared at second 30 is stale if any answer text changed. The bounded final request sees the correction and original context. If it cannot complete, ask an authorized non-assumptive next main; do not speak a bridge based on the overturned early account. Record replan/final-answer-relevance results separately from warm-note availability.
+
+**Safety prerequisite:** FR-31 still requires a distress pause and offer to end. The existing pause/end controls do not establish that a distress detector is wired into live input. #146 must approve the concern-to-control seam and exact response policy/text before pilot. The five-field ordinary Director and a blocked-phrase regex are not a complete crisis classifier. No delayed-resources-only substitution, unapproved alert channel or health-status scoring is permitted.
+
 ## 5. End-of-interview evaluation (all at the end)
 
 1. **Warm the cache.** During wind-down, send one tiny request containing only the evaluator static block, so the cache is already written when scoring starts.
@@ -147,7 +193,7 @@ A reference implementation of the draw (tested on the IM bank) is in the appendi
 | 4 | Haiku 5.5 with reasoning off, replies capped at 1 to 3 sentences (about 120 output tokens) | Fast first token, short TTS |
 | 5 | Hybrid delivery: pre-voiced bank questions and probes | Moving to the next bank question plays instantly, with no LLM speech and no TTS wait |
 | 6 | All preparation done before the greeting: CV and personal-statement reading, CV questions, red flag, draw, pre-voicing | Nothing heavy happens mid-interview |
-| 7 | LiveKit preemptive generation (`max_speech_duration` raised for long answers) and sentence-by-sentence TTS streaming | The reply starts while the student is finishing |
+| 7 | Approved v2 may prepare a provisional Director decision while the student speaks; the complete final utterance remains buffered and guarded before TTS | Preparation can reduce delay only when the candidate is reconciled against the complete final answer; no unguarded speech streaming |
 | 8 | The output guard is a local regex, not an LLM call | Safety at no added latency |
 | 9 | Agent pre-warm: load instruction sets, VAD and turn detector at worker start. Agent region US East | No cold work per interview |
 | 10 | Measure per turn: end of speech to first audio, LLM first token, TTS first audio, cache hit rate | Find and fix the slowest step |
@@ -157,6 +203,10 @@ A reference implementation of the draw (tested on the IM bank) is in the appendi
 - Scripted next question: under 1 second after the turn ends.
 - Natural reply: median 1.5 seconds or less.
 - Report: 20 to 40 seconds.
+
+### 6.1 V2 measurement and acceptance
+
+Retain the pilot gate of median end-of-student-speech to first published guarded audio ≤1.5 seconds and p90 ≤3 seconds. Proposed v2 p95 <2.5 seconds is an additional candidate target, not an achieved result or replacement gate. Report turn-finalization delay, Director readiness/final-answer relevance/replans, Voice TTFT and full validated text completion, Soniox first audio, first published audio, cancellations/failures and cache-read/write availability separately. Claim browser audible latency only if measured at that boundary. A stale warm note or fast malformed output is not a latency success. No model/provider, caching, budget, privacy-notice or deployment change follows automatically from benchmark results.
 
 ## 7. Schemas (summary)
 
