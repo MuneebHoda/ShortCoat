@@ -9,6 +9,7 @@ from typing import Literal, NoReturn, get_args
 
 import pytest
 from matchwise_agent.state import (
+    Action,
     ActionKind,
     InterviewState,
     StateError,
@@ -25,6 +26,100 @@ from state_fixtures import (
 )
 
 PRIVATE = "SYNTHETIC_APPLICANT_OR_FACULTY_CONTENT"
+
+
+@pytest.mark.parametrize("target_minutes", [15, 30])
+def test_v2_early_fit_and_coverage_only_from_completed_questions(
+    target_minutes: Literal[15, 30],
+) -> None:
+    clock = FakeClock()
+    state = make_state(clock, target_minutes, conversation_version="v2", optional=True)
+    seen: list[str] = []
+    for _ in range(20):
+        result = apply(state, clock, "next_question")
+        assert result.accepted
+        state = result.state
+        if state.block == "close":
+            break
+        assert state.current_item_id is not None
+        seen.append(state.current_item_id)
+        before = state.covered_domains
+        state = begin_question(state, clock)
+        assert state.current_item_id in state.reserved_item_ids
+        assert state.current_item_id not in state.asked_item_ids
+        assert state.covered_domains == before
+        state = answer_question(state, clock)
+    assert seen[:3] == ["COMM-1", "FIT-1", "FIT-2"]
+    assert "FIT-3" not in seen
+    assert state.covered_domains == (
+        ("PROF", "TEAM", "SELF")
+        if target_minutes == 15
+        else ("PROF", "TEAM", "SELF", "REAS", "LEAD")
+    )
+    assert seen.index("OPT-RAP-1") > seen.index("SELF-1")
+    assert not any(i.endswith("-2") for i in seen if i.split("-")[0] in state.covered_domains)
+
+
+def test_v2_pressure_keeps_minimum_two_and_cuts_optional_and_followups() -> None:
+    clock = FakeClock()
+    state = _pending_item(
+        make_state(clock, conversation_version="v2", optional=True), clock, "PROF-1"
+    )
+    state = answer_question(begin_question(state, clock), clock)
+    clock.advance(state.block_remaining_seconds)
+    state = apply(state, clock, "follow_up").state
+    assert state.current_item_id == "TEAM-1" and state.output_kind == "main"
+    state = answer_question(begin_question(state, clock), clock)
+    state = apply(state, clock, "next_question").state
+    assert state.block == "application" and state.covered_domains == ("PROF", "TEAM")
+    assert "OPT-RAP-1" not in state.reserved_item_ids
+
+
+def test_v2_partial_reserved_answer_is_unassessed_and_alternative_is_authorized() -> None:
+    clock = FakeClock()
+    state = _pending_item(make_state(clock, conversation_version="v2"), clock, "PROF-1")
+    state = begin_question(state, clock)
+    state = apply(state, clock, "interrupted").state
+    state = apply(state, clock, "answer_started", source="student", typed=True).state
+    result = apply(state, clock, "answer_finished", source="student", typed=True)
+    assert result.accepted
+    state = result.state
+    assert "PROF-1" not in state.asked_item_ids and "PROF-1" not in state.completed_item_ids
+    assert state.covered_domains == ()
+    bad = Action(
+        "next_question",
+        state.current_item_id,
+        state.turn_id,
+        source="system",
+        selected_item_id="LEAD-1",
+    )
+    assert not transition(state, bad, clock=clock).accepted
+    assert not transition(
+        state, replace(bad, selected_item_id="PROF-2", source="model"), clock=clock
+    ).accepted
+    state = transition(state, replace(bad, selected_item_id="PROF-2"), clock=clock).state
+    assert state.current_item_id == "PROF-2"
+    clock.advance(30 * 60)
+    assert apply(state, clock, "tick").state.end_reason == "hard_stop"
+
+
+def test_v2_rejected_selection_does_not_advance_block() -> None:
+    clock = FakeClock()
+    state = _pending_item(make_state(clock, conversation_version="v2"), clock, "FIT-2")
+    state = answer_question(begin_question(state, clock), clock)
+    result = transition(
+        state,
+        Action(
+            "next_question",
+            state.current_item_id,
+            state.turn_id,
+            source="system",
+            selected_item_id="LEAD-1",
+        ),
+        clock=clock,
+    )
+    assert not result.accepted and result.reason == "unauthorized"
+    assert result.state == state and not result.effects
 
 
 def _pending_item(state: InterviewState, clock: FakeClock, item_id: str) -> InterviewState:

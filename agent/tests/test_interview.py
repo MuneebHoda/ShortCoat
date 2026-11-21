@@ -11,12 +11,13 @@ from typing import Literal
 import pytest
 from interview_fakes import ConstantRandom, FakeModel, FakeSpeech
 from live_fixtures import EVALUATOR, INTERNAL, make_instructions, make_plan
-from matchwise_agent.interview import InterviewCoordinator
-from matchwise_agent.prompts import StudentContext
+from matchwise_agent.interview import InterviewCoordinator, TerminalSnapshot
+from matchwise_agent.prompts import DirectorCandidate, StudentContext, validate_director_note
+from matchwise_agent.speech import PlaybackResult
 from matchwise_agent.state import Action
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.selection import LiveItem, LivePlan, NaturalItem, SelectionResult
-from state_fixtures import FakeClock
+from state_fixtures import FakeClock, make_shortlists
 
 PRIVATE = "SYNTHETIC_PRIVATE_APPLICANT_OR_PROVIDER_DATA"
 GENERATED = "SYNTHETIC_GENERATED_BODY_MUST_NOT_REPLACE_SCRIPT"
@@ -58,6 +59,7 @@ def harness(
     target_minutes: Literal[15, 30] = 15,
     red_flag_id: str | None = None,
     provider_recovery: bool = False,
+    conversation_version: Literal["v1", "v2"] = "v1",
 ) -> Harness:
     instructions = bundle if bundle is not None else make_instructions(tmp_path)
     selection, plan = make_plan(instructions)
@@ -76,6 +78,8 @@ def harness(
         application_items=application_items(),
         red_flag_id=red_flag_id,
         provider_recovery=provider_recovery,
+        conversation_version=conversation_version,
+        shortlists=make_shortlists(target_minutes) if conversation_version == "v2" else None,
     )
     return Harness(instructions, selection, plan, clock, model, speech, coordinator)
 
@@ -109,6 +113,265 @@ async def reach(value: Harness, item_id: str) -> None:
         completed = await value.coordinator.record_answer("Approved synthetic completed answer.")
         assert completed.accepted
     raise AssertionError("Synthetic plan did not reach its approved item")
+
+
+def director_note(value: Harness, *, follow_up: bool = False) -> DirectorCandidate:
+    coordinator = value.coordinator
+    authority = coordinator.current_director_authority()
+    stamp = coordinator.current_director_stamp
+    assert stamp is not None
+    item = authority.parent_item_id if follow_up else authority.next_items[0].id
+    ask = "What did you learn?" if follow_up else authority.next_items[0].stem
+    return validate_director_note(
+        json.dumps(
+            {
+                "move": "follow_up" if follow_up else "next_question",
+                "item": item,
+                "cv": [],
+                "hook": "",
+                "ask": ask,
+            }
+        ),
+        authority=authority,
+        input_stamp=stamp,
+        current_stamp=stamp,
+        guard=coordinator._guard,
+    )
+
+
+def test_v2_partial_to_final_keeps_answer_identity_across_speech_cancel(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        partial = coordinator.capture_director_answer("Synthetic complete answer.", revision=1)
+        note = director_note(value)
+        epoch = coordinator._epoch
+        assert (await coordinator.record_answer(partial.captured_answer)).accepted
+        final = coordinator.current_director_stamp
+        assert final is not None and final.final
+        assert (
+            final.identity == partial.identity
+            and final.transcript_revision > partial.transcript_revision
+        )
+        assert coordinator._epoch > epoch
+        assert (await coordinator.deliver_director_candidate(note)).delivered
+        assert coordinator.state.current_item_id == "TEAM-1"
+        assert not value.model.requests
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "change", ["text", "slot", "pause", "forged_ask", "forged_question", "time"]
+)
+def test_v2_candidate_is_revalidated_at_final_delivery(tmp_path: Path, change: str) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Synthetic original answer.")).accepted
+        note = director_note(value)
+        before = len(value.speech.calls)
+        if change in ("text", "slot"):
+            coordinator.capture_director_answer(
+                "Changed answer." if change == "text" else "Synthetic original answer.",
+                revision=2,
+                final=True,
+                replace_note=change == "slot",
+            )
+        elif change == "pause":
+            await coordinator.handle(Action("pause", source="student"))
+        elif change == "forged_ask":
+            note = replace(note, ask="A different question?", question="A different question?")
+        elif change == "forged_question":
+            note = replace(note, question="Unvalidated injected content.")
+        else:
+            value.clock.advance(30 * 60)
+        result = await coordinator.deliver_director_candidate(note)
+        if change == "forged_question":
+            assert result.delivered and value.speech.calls[-1].text == note.ask
+        elif change == "time":
+            assert not result.delivered and coordinator.closed
+            assert coordinator.state.end_reason == "hard_stop"
+        else:
+            assert not result.delivered and len(value.speech.calls) == before
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_v2_stale_candidate_cannot_start_after_playback_wait(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic answer.")
+        note = director_note(value)
+
+        async def supersede() -> None:
+            coordinator.capture_director_answer(
+                "Synthetic answer.", revision=2, final=True, replace_note=True
+            )
+
+        value.speech.before_start = supersede
+        result = await coordinator.deliver_director_candidate(note)
+        assert not result.delivered
+        assert (
+            coordinator.state.current_item_id == "PROF-1" and coordinator.state.stage == "answered"
+        )
+        assert "TEAM-1" not in coordinator.state.reserved_item_ids
+        assert coordinator.metrics.provider_failures == 0 and not coordinator.closed
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("during_start", [False, True])
+def test_v2_candidate_deadline_runs_terminal_cleanup_once(
+    tmp_path: Path, during_start: bool
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        snapshots: list[TerminalSnapshot] = []
+        endings: list[bool] = []
+        coordinator.bind_runtime(
+            on_audio_started=lambda: None,
+            on_caption=lambda _: None,
+            on_terminal=snapshots.append,
+            on_ending=lambda: endings.append(True),
+        )
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic answer.")
+        note = director_note(value)
+        if during_start:
+
+            async def expire() -> None:
+                value.clock.value = 1800
+
+            value.speech.before_start = expire
+        else:
+            original_state = coordinator.state
+            value.clock.advance(1800)
+            with pytest.raises(RuntimeError, match="director_not_ready"):
+                coordinator.current_director_authority()
+            assert coordinator.state == original_state
+        assert not (await coordinator.deliver_director_candidate(note)).delivered
+        assert coordinator.closed and value.speech.closed and value.model.closed
+        assert len(snapshots) == len(endings) == 1
+        assert snapshots[0].state.end_reason == "hard_stop"
+        assert "TEAM-1" not in snapshots[0].state.asked_item_ids
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.tick()
+        assert len(snapshots) == len(endings) == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("after_start", [False, True])
+def test_v2_candidate_speech_failure_uses_existing_provider_failure_path(
+    tmp_path: Path, after_start: bool
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        snapshots: list[TerminalSnapshot] = []
+        coordinator.bind_runtime(
+            on_audio_started=lambda: None, on_caption=lambda _: None, on_terminal=snapshots.append
+        )
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic answer.")
+        note = director_note(value)
+        value.speech.play_failure = RuntimeError("Synthetic provider unavailable")
+        value.speech.fail_after_start = after_start
+        result = await coordinator.deliver_director_candidate(note)
+        assert result.code == "provider_failed" and not result.delivered
+        assert coordinator.closed and len(snapshots) == 1
+        assert snapshots[0].state.end_reason == "error"
+        assert snapshots[0].state.error_code == "technical_failure"
+        assert "TEAM-1" not in snapshots[0].state.asked_item_ids
+        assert coordinator.metrics.provider_failures == 1
+
+    asyncio.run(scenario())
+
+
+def test_v2_unknown_partial_answer_and_overlong_answer_remain_in_history(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "FIT-2")
+        await coordinator.record_answer("Synthetic fit answer.")
+        value.speech.outcomes.append(PlaybackResult(True, False, "Synthetic PROF question 1?"))
+        assert not (await coordinator.respond()).delivered
+        assert coordinator.state.current_item_id == "PROF-1"
+        assert not any(t.item_id == "PROF-1" for t in coordinator.history)
+        answer = "Synthetic long answer " * 1000
+        assert (await coordinator.record_answer(answer, typed=True)).accepted
+        assert coordinator.history[-1].text == answer and coordinator.history[-1].item_id is None
+        assert coordinator.current_director_stamp is None
+        assert "PROF-1" not in coordinator.state.asked_item_ids
+        assert "PROF-1" not in coordinator.state.completed_item_ids
+        assert (await coordinator.respond()).item_id == "PROF-2"
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_v2_legacy_completed_without_evidence_remains_unassessed(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "FIT-2")
+        await coordinator.record_answer("Synthetic fit answer.")
+        value.speech.outcomes.append(PlaybackResult(True, True, "Synthetic PROF question 1?"))
+        assert not (await coordinator.respond()).delivered
+        assert coordinator.state.current_item_id == "PROF-1"
+        assert "PROF-1" in coordinator.state.reserved_item_ids
+        assert "PROF-1" not in coordinator.state.asked_item_ids
+        assert not coordinator.state.covered_domains
+        assert not any(t.item_id == "PROF-1" for t in coordinator.history)
+        assert (await coordinator.record_answer("Synthetic typed answer.", typed=True)).accepted
+        assert coordinator.history[-1].item_id is None
+        assert "PROF-1" not in coordinator.state.completed_item_ids
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_v2_followups_stop_at_two_and_pause_resume_typed_control_survives(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.handle(Action("pause", source="student"))
+        assert not (await coordinator.record_answer("Paused answer.", typed=True)).accepted
+        await coordinator.handle(Action("resume", source="student"))
+        await coordinator.handle(Action("mute", source="student"))
+        parent = coordinator.current_director_item
+        assert parent is not None and parent.id == "PROF-1"
+        assert parent.stem == "Synthetic PROF question 1?"
+        for count in (1, 2):
+            assert (await coordinator.record_answer("Typed synthetic answer.", typed=True)).accepted
+            assert (
+                await coordinator.deliver_director_candidate(director_note(value, follow_up=True))
+            ).delivered
+            assert coordinator.state.follow_up_count == count
+        assert (await coordinator.record_answer("Last synthetic answer.", typed=True)).accepted
+        assert coordinator.current_director_authority().follow_ups_remaining == 0
+        assert (await coordinator.respond()).item_id == "TEAM-1"
+        assert (await coordinator.confirmed_end()).accepted and coordinator.closed
+
+    asyncio.run(scenario())
 
 
 def assert_no_private_diagnostics(error: BaseException) -> None:
