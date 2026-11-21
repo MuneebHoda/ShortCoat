@@ -700,6 +700,7 @@ class InterviewCoordinator:
         self._ending_observer = on_ending
 
     def _record_turn(self, turn: ConversationTurn) -> None:
+        turn = replace(turn, history_index=len(self._history))
         self._history.append(turn)
         if self._caption_observer is not None:
             self._caption_observer(turn)

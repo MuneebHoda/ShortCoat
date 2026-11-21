@@ -41,6 +41,7 @@ class DeliveryTimingCollector:
         self._suspended_since: float | None = None
         self._suspensions: list[Suspension] = []
         self._answers: list[AnswerTiming] = []
+        self._duplicates: set[int] = set()
         self._closed = False
 
     # SDK events -----------------------------------------------------------------
@@ -80,14 +81,25 @@ class DeliveryTimingCollector:
 
     def turn(self, turn: ConversationTurn) -> None:
         """A finalized turn. Only a student turn's window, ID, mode and word count stay."""
-        if self._closed or turn.role != "user" or len(self._answers) >= MAX_ANSWERS:
+        if self._closed or turn.role != "user":
             return
         now = self._clock()
+        identity = turn.history_index
+        if identity is None:
+            self._window_start = now
+            return
+        if any(answer.answer_id == identity for answer in self._answers):
+            self._duplicates.add(identity)
+            self._window_start = now
+            return
+        if len(self._answers) >= MAX_ANSWERS:
+            self._window_start = now
+            return
         words = len(_WORD.findall(turn.text))
         start = self._window_start if self._window_start is not None else now
         self._answers.append(
             AnswerTiming(
-                answer_id=len(self._answers),
+                answer_id=identity,
                 input_mode="typed" if turn.typed else "spoken",
                 completed=True,
                 window_start=start,
@@ -103,11 +115,11 @@ class DeliveryTimingCollector:
 
     # Ending -----------------------------------------------------------------------
 
-    def metrics(self, eligible: Mapping[str, bool]) -> DeliveryMetrics | None:
+    def metrics(self, eligible: Mapping[int, tuple[str, bool]]) -> DeliveryMetrics | None:
         """Close the collector and compute for the report's own answers.
 
-        `eligible` maps each item ID with completed answers in the report context to
-        whether any of its answers was typed. Answers for other items, and spoken
+        `eligible` maps the exact history index to its approved item ID and typed
+        flag. Unknown, duplicate or mismatched answers, and spoken
         answers to an item that was answered by typing, are dropped, so the delivery
         numbers always match what the evaluator accepts. `None` when no spoken answer
         remains.
@@ -119,6 +131,7 @@ class DeliveryTimingCollector:
         if self._suspended_since is not None:
             self._suspensions.append(Suspension(self._suspended_since, None))
         self._closed = True
+        typed_items = {item for item, typed in eligible.values() if typed}
         speech = tuple(self._speech)
         answers = tuple(
             answer
@@ -139,14 +152,15 @@ class DeliveryTimingCollector:
                 item_id=answer.item_id,
             )
             for answer in self._answers
-            if answer.item_id is not None
-            and answer.item_id in eligible
-            and not (eligible[answer.item_id] and answer.input_mode == "spoken")
+            if answer.answer_id not in self._duplicates
+            and eligible.get(answer.answer_id) == (answer.item_id, answer.input_mode == "typed")
+            and not (answer.item_id in typed_items and answer.input_mode == "spoken")
             and answer.window_end <= now
         )
         suspensions = tuple(self._suspensions)
         self._speech.clear()
         self._answers.clear()
+        self._duplicates.clear()
         self._suspensions.clear()
         if not any(answer.input_mode == "spoken" for answer in answers):
             return None
