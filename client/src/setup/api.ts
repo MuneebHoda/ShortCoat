@@ -60,6 +60,9 @@ export type ReviewFact = Readonly<{
   path: readonly (string | number)[];
 }>;
 export type ReviewResponse = Readonly<{
+  processingOutcome: "COMPLETE" | "PARTIAL" | null;
+  interviewReady: boolean;
+  notices: readonly string[];
   setupId: string;
   cvProfile: CvProfile | null;
   facts: readonly ReviewFact[];
@@ -299,6 +302,9 @@ function profile(value: unknown): CvProfile {
 /** Validate the public review projection only; private provenance stays on the server. */
 export function parseReviewResponse(value: unknown): ReviewResponse {
   const item = object(value, [
+    "processingOutcome",
+    "interviewReady",
+    "notices",
     "setupId",
     "cvProfile",
     "facts",
@@ -307,6 +313,33 @@ export function parseReviewResponse(value: unknown): ReviewResponse {
   ]);
   if (typeof item.setupId !== "string" || !uuid.test(item.setupId)) invalid();
   const cvProfile = item.cvProfile === null ? null : profile(item.cvProfile);
+  if (
+    typeof item.interviewReady !== "boolean" ||
+    (cvProfile === null
+      ? item.processingOutcome !== null || !item.interviewReady
+      : !["COMPLETE", "PARTIAL"].includes(String(item.processingOutcome)) ||
+        item.interviewReady !== (item.processingOutcome === "COMPLETE"))
+  )
+    invalid();
+  const noticeCodes = new Set([
+    "optional_values_normalized",
+    "facts_excluded",
+    "personalization_excluded",
+    "context_excluded",
+    "red_flag_unresolved",
+    "talking_points_missing",
+    "questions_missing",
+    "img_verification_missing",
+  ]);
+  const notices = array(
+    item.notices,
+    (value) => {
+      if (typeof value !== "string" || !noticeCodes.has(value)) invalid();
+      return value as string;
+    },
+    noticeCodes.size,
+  );
+  if (new Set(notices).size !== notices.length) invalid();
   const expected = new Map<string, string | null>();
   if (cvProfile) {
     for (const section of [
@@ -414,6 +447,10 @@ export function parseReviewResponse(value: unknown): ReviewResponse {
   }
   return Object.freeze({
     setupId: item.setupId,
+    processingOutcome:
+      item.processingOutcome as ReviewResponse["processingOutcome"],
+    interviewReady: item.interviewReady as boolean,
+    notices,
     cvProfile,
     facts,
     removedFactIds,

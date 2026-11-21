@@ -117,6 +117,7 @@ class PlannerWire:
         self.instructions = instructions
         self.calls = 0
         self.independent_questions = False
+        self.thin = False
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.calls += 1
@@ -127,6 +128,10 @@ class PlannerWire:
             value["cvProfile"]["talkingPoints"][1]["whyAt"] = (
                 "/cvProfile/experiences/1/highlights/0"
             )
+        if self.thin:
+            value["outcome"] = "insufficientEvidence"
+            value["cvProfile"]["talkingPoints"] = value["cvProfile"]["talkingPoints"][:2]
+            value["cvQuestions"] = value["cvQuestions"][:1]
         return httpx2.Response(
             200,
             json={
@@ -455,21 +460,23 @@ def test_removal_uses_final_live_projection_but_keeps_evaluator_originals(
 
     assert h.client.portal is not None
     h.client.portal.call(remove)
-    started = h.start(setup_id)
+    response = h.client.post(
+        "/api/cv/review", headers={"Origin": ORIGIN}, json={"setupId": str(setup_id)}
+    )
+    assert response.status_code == 200
+    assert response.json()["processingOutcome"] == "PARTIAL"
+    assert "Synthetic service" not in response.text
+    assert h.client.portal is not None
 
-    async def scenario() -> None:
-        client = h.agent_client()
-        try:
-            context = await client.consume(h.context_request(started))
-            assert not context.application_items and context.red_flag_id is None
-            assert "Synthetic service" not in context.context.model_dump_json()
-            assert context.context.inferred_context == ""
-            assert context.evaluator_inputs is not None
-            assert SOURCE_CANARY in (context.evaluator_inputs.personal_statement_text or "")
-        finally:
-            await client.aclose()
+    async def check_originals() -> None:
+        from matchwise_web.cv.auth import authenticate
 
-    asyncio.run(scenario())
+        owned = h.cv.store.read(await authenticate(request), setup_id)
+        assert not owned.live().cv_questions and not owned.live().inferred_context
+        assert SOURCE_CANARY in (owned.documents.personal_statement_text or "")
+
+    h.client.portal.call(check_originals)
+    assert_start_denied(h, setup_id)
 
 
 def test_failed_server_context_delivery_aborts_and_releases_capacity(composed: Harness) -> None:
@@ -780,35 +787,51 @@ def test_revocation_during_job_binding_prevents_private_delivery(
     assert not h.row(started.interview_id)["counted"]
 
 
-def test_one_remaining_question_starts_without_regeneration_or_reintroducing_facts(
-    composed: Harness,
-) -> None:
+def assert_start_denied(h: Harness, setup_id: UUID) -> None:
+    body = start_request().model_dump(mode="json", by_alias=True)
+    body.update(CONFIGURATION)
+    body["setupId"] = str(setup_id)
+    before = h.client.get("/api/allowance").json()
+    result = h.client.post("/api/interview/start", headers={"Origin": ORIGIN}, json=body)
+    assert result.status_code != 200 and result.json()["code"] == "unavailable"
+    assert not h.rooms.dispatches and not h.rooms.rooms and not h.cv.store._leases
+    assert h.client.get("/api/allowance").json() == before
+    assert h.wire.calls == 1
+
+
+def test_one_remaining_question_denies_start_without_regeneration(composed: Harness) -> None:
     h = composed
     cookie = h.login()
     h.wire.independent_questions = True
     setup_id = h.upload()
 
     async def removed() -> None:
-        await h.cv.remove(h.request(cookie), setup_id, ("exp_0",))
+        result = await h.cv.remove(h.request(cookie), setup_id, ("exp_0",))
+        assert result["processingOutcome"] == "PARTIAL" and not result["interviewReady"]
 
     assert h.client.portal is not None
     h.client.portal.call(removed)
-    started = h.start(setup_id)
-    assert h.wire.calls == 1
-    assert len(h.rooms.dispatches) == len(h.rooms.rooms) == 1
-    assert not h.cv.store._entries and not h.cv.store._leases
+    assert_start_denied(h, setup_id)
 
-    async def scenario() -> None:
-        client = h.agent_client()
-        try:
-            context = await client.consume(h.context_request(started))
-            assert tuple(item.id for item in context.application_items) == ("cvq_1",)
-            assert context.application_items[0].probes
-            assert "Synthetic service" not in context.context.model_dump_json()
-            assert context.red_flag_id is None
-            await BoundLifecycleClient(client, context).end("error", "technical_failure")
-        finally:
-            await client.aclose()
 
-    asyncio.run(scenario())
-    assert h.client.get("/api/allowance").json()["canStart"]
+def test_initial_partial_profile_is_reviewable_but_cannot_start(composed: Harness) -> None:
+    h = composed
+    h.login()
+    h.wire.thin = True
+    setup_id = h.upload()
+    reviewed = h.client.post(
+        "/api/cv/review", headers={"Origin": ORIGIN}, json={"setupId": str(setup_id)}
+    )
+    assert reviewed.status_code == 200
+    value = reviewed.json()
+    assert value["processingOutcome"] == "PARTIAL" and not value["interviewReady"]
+    assert len(value["cvProfile"]["talkingPoints"]) == 2
+    assert value["cvProfile"]["experiences"]
+    assert_start_denied(h, setup_id)
+    removed = h.client.post(
+        "/api/cv/remove",
+        headers={"Origin": ORIGIN},
+        json={"setupId": str(setup_id), "factIds": ["skill_0"]},
+    )
+    assert removed.status_code == 200 and "Spanish" not in removed.text
+    assert_start_denied(h, setup_id)

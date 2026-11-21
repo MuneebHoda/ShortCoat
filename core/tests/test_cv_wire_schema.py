@@ -14,8 +14,14 @@ import pytest
 from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instruction_sets
 from matchwise_core.llm import AnthropicProvider
 from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput, planner_wire_schema
-from matchwise_core.llm.validation import PlannerValidationError, validate_planner
-from matchwise_core.schemas.cv import PlannerInput, PlannerOutput, ProfileFacts
+from matchwise_core.llm.validation import PlannerValidationError, process_planner, validate_planner
+from matchwise_core.schemas.cv import (
+    CvProcessingResult,
+    CvSchemaError,
+    PlannerInput,
+    PlannerOutput,
+    ProfileFacts,
+)
 from pydantic import BaseModel
 from setup_gateway_fixtures import SOURCE, wire_data, wire_json
 
@@ -794,3 +800,201 @@ def test_actual_path_template_requires_its_own_us_rotation_evidence(usce: str) -
     else:
         with pytest.raises(PlannerValidationError):
             validate_planner(json.dumps(value), source, instructions=instructions, compact=True)
+
+
+def processed(value: dict[str, Any], pack: Path, text: str = SOURCE) -> CvProcessingResult:
+    return process_planner(
+        json.dumps(value),
+        PlannerInput(cv_text=text),
+        deadline=monotonic() + 10,
+        instructions=load_instruction_sets(pack, enabled_specialties=DEVELOPMENT_SPECIALTIES),
+    )
+
+
+def test_partial_processing_keeps_complete_validation_and_two_hook_review(
+    synthetic_pack: Path,
+) -> None:
+    value = wire_data()
+    complete = processed(value, synthetic_pack)
+    assert complete.outcome == "COMPLETE" and isinstance(complete.output, PlannerOutput)
+    value["outcome"] = "insufficientEvidence"
+    value["cvProfile"]["talkingPoints"] = value["cvProfile"]["talkingPoints"][:2]
+    partial = processed(value, synthetic_pack)
+    assert partial.outcome == "PARTIAL"
+    assert partial.output.cv_profile is not None
+    assert len(partial.output.cv_profile.experiences) == 2
+    assert len(partial.output.cv_profile.talking_points) == 2
+    assert "talking_points_missing" in partial.notices
+    with pytest.raises(CvSchemaError):
+        PlannerOutput.parse(partial.output)
+    facts = ProfileFacts.build(partial.output.cv_profile, UUID(int=0))
+    assert facts.project((), partial.output).cv_profile == partial.output.cv_profile
+
+
+@pytest.mark.parametrize("absent", [None, "missing"])
+def test_partial_processing_normalizes_only_optional_absence(
+    synthetic_pack: Path, absent: Any
+) -> None:
+    value = wire_data()
+    for container, field in [
+        (value, "inferredContext"),
+        (value["cvProfile"], "awards"),
+        (value["cvProfile"]["research"], "publicationsCount"),
+        (value["cvProfile"]["experiences"][0], "organization"),
+    ]:
+        if absent == "missing":
+            del container[field]
+        else:
+            container[field] = None
+    result = processed(value, synthetic_pack)
+    assert result.outcome == "COMPLETE"
+    assert result.output.cv_profile is not None
+    assert result.output.cv_profile.research.publications_count is None
+    assert not result.output.inferred_context
+    assert "optional_values_normalized" in result.notices
+    value["cvProfile"]["research"]["publicationsCount"] = [0]
+    explicit_zero = processed(value, synthetic_pack, SOURCE + " 0 publications.")
+    assert explicit_zero.output.cv_profile is not None
+    assert explicit_zero.output.cv_profile.research.publications_count == 0
+
+
+@pytest.mark.parametrize("fault", ["question", "clinical", "hook", "probe", "context", "flag"])
+def test_partial_processing_excludes_unsupported_units_without_repair(
+    synthetic_pack: Path, fault: str
+) -> None:
+    value = wire_data()
+    if fault == "question":
+        value["cvQuestions"][0]["evidence"] = ["/cvProfile/interests/999"]
+    elif fault == "clinical":
+        value["cvProfile"]["experiences"][0].update(
+            category="clinical", title="Performed independent cardiac surgery"
+        )
+    elif fault == "hook":
+        del value["cvProfile"]["talkingPoints"][0]["whyAt"]
+    elif fault == "probe":
+        value["cvQuestions"][0]["probes"][0]["probeRef"] = "/unknown/probe"
+    elif fault == "context":
+        value["inferredContext"][0]["evidence"] = ["/cvProfile/unknown"]
+    else:
+        value["redFlag"]["evidence"] = ["/cvProfile/unknown"]
+    result = processed(value, synthetic_pack)
+    assert result.output.cv_profile is not None
+    assert "Statistics" in result.output.cv_profile.skills_and_languages
+    if fault in {"question", "clinical", "hook", "probe", "flag"}:
+        assert result.outcome == "PARTIAL"
+    if fault == "clinical":
+        assert len(result.output.cv_profile.experiences) == 1
+        assert "cardiac surgery" not in result.output.model_dump_json()
+        assert not result.output.cv_profile.talking_points[:1] or all(
+            dep.source_fact_ids == ("research_topic_0",)
+            for dep in result.output.profile_dependencies
+        )
+    if fault == "context":
+        assert result.outcome == "COMPLETE"
+        assert not result.output.inferred_context and "context_excluded" in result.notices
+
+
+def test_partial_processing_does_not_retarget_rejected_positions_and_removal(
+    synthetic_pack: Path,
+) -> None:
+    value = wire_data()
+    value["cvProfile"]["interests"] = ["Invented unsupported interest", "Hiking"]
+    value["cvProfile"]["talkingPoints"][0] = {
+        "textAt": "/cvProfile/interests/0",
+        "whyAt": "/cvProfile/interests/0",
+    }
+    value["cvProfile"]["talkingPoints"][1] = {
+        "textAt": "/cvProfile/interests/1",
+        "whyAt": "/cvProfile/interests/1",
+    }
+    result = processed(value, synthetic_pack)
+    profile = result.output.cv_profile
+    assert profile is not None and profile.interests == ("Hiking",)
+    assert profile.talking_points[0].text == "Hiking"
+    assert result.output.profile_dependencies[0].source_fact_ids == ("interest_0",)
+    assert len(profile.talking_points) == 2  # Original /0 was rejected, never redirected to Hiking.
+    facts = ProfileFacts.build(profile, UUID(int=0))
+    projected = facts.project(("interest_0",), result.output)
+    assert projected.cv_profile is not None
+    assert all(point.text != "Hiking" for point in projected.cv_profile.talking_points)
+    assert not {"hook_0", "interest_0"}.intersection(
+        ref for question in projected.cv_questions for ref in question.source_fact_ids
+    )
+
+
+def test_partial_processing_preserves_category_ownership_after_record_exclusion(
+    synthetic_pack: Path,
+) -> None:
+    value = wire_data()
+    value["cvProfile"]["experiences"][0]["title"] = "Invented clinical achievement"
+    value["cvProfile"]["talkingPoints"][1]["whyAt"] = "/cvProfile/experiences/1/highlights/0"
+    result = processed(value, synthetic_pack)
+    profile = result.output.cv_profile
+    assert result.outcome == "PARTIAL" and profile is not None
+    assert [(item.id, item.category) for item in profile.experiences] == [("exp_0", "teaching")]
+    assert len(result.output.cv_questions) == 1
+    assert result.output.cv_questions[0].template_ref == "CVT-TEACHING"
+    assert result.output.cv_questions[0].source_fact_ids == ("hook_0",)
+    assert result.output.profile_dependencies[0].source_fact_ids == ("exp_0",)
+
+
+@pytest.mark.parametrize("raw", ['{"cvProfile":', '{"cvProfile":{},"cvProfile":{}}', "[]"])
+def test_partial_processing_never_repairs_invalid_json(synthetic_pack: Path, raw: str) -> None:
+    with pytest.raises(PlannerValidationError) as caught:
+        process_planner(
+            raw,
+            PlannerInput(cv_text=SOURCE),
+            deadline=monotonic() + 10,
+            instructions=load_instruction_sets(
+                synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES
+            ),
+        )
+    assert caught.value.__cause__ is caught.value.__context__ is None
+
+
+@pytest.mark.parametrize("fault", ["inventory", "empty", "unknown_key"])
+def test_partial_processing_requires_privacy_and_trustworthy_facts(
+    synthetic_pack: Path, fault: str
+) -> None:
+    value = wire_data()
+    if fault == "inventory":
+        del value["excludedIdentifiers"]
+    elif fault == "unknown_key":
+        value["unapproved"] = "ignored?"
+    with pytest.raises(PlannerValidationError):
+        processed(value, synthetic_pack, "Unrelated synthetic text" if fault == "empty" else SOURCE)
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_partial_processing_rejects_non_json_constants(synthetic_pack: Path, constant: str) -> None:
+    raw = wire_json().replace('"publicationsCount": []', f'"publicationsCount": [{constant}]')
+    with pytest.raises(PlannerValidationError):
+        process_planner(
+            raw,
+            PlannerInput(cv_text=SOURCE),
+            deadline=monotonic() + 10,
+            instructions=load_instruction_sets(
+                synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES
+            ),
+        )
+
+
+def test_partial_processing_redacts_identifiers_before_review_and_keeps_deadline(
+    synthetic_pack: Path,
+) -> None:
+    value = wire_data()
+    value["cvProfile"]["interests"] = ["Avery Example enjoys Hiking"]
+    value["excludedIdentifiers"] = ["Avery Example"]
+    result = processed(value, synthetic_pack, SOURCE + " Avery Example enjoys Hiking.")
+    assert result.output.public_profile is not None
+    assert "Avery Example" not in result.output.public_profile.model_dump_json()
+    instructions = load_instruction_sets(
+        synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES
+    )
+    with pytest.raises(TimeoutError):
+        process_planner(
+            json.dumps(value),
+            PlannerInput(cv_text=SOURCE),
+            deadline=monotonic() - 1,
+            instructions=instructions,
+        )
