@@ -15,18 +15,25 @@ import httpx2
 import pytest
 from live_fixtures import EVALUATOR, INTERNAL, make_instructions, make_plan
 from matchwise_agent.config import AgentSettings
+from matchwise_agent.control import OutputGuard
 from matchwise_agent.live_llm import build_live_llm
 from matchwise_agent.prompts import (
     ConversationTurn,
+    DirectorAuthority,
+    DirectorCandidate,
+    DirectorStamp,
     LiveModelAdapter,
     PromptBlocks,
     PromptError,
     StudentContext,
     build_prompt,
+    final_note_is_current,
+    project_director_facts,
+    validate_director_note,
 )
 from matchwise_agent.state import InterviewState, start_interview
 from matchwise_core.instructions import InstructionSets
-from matchwise_core.selection import LivePlan, NaturalItem
+from matchwise_core.selection import LivePlan, NaturalItem, ScriptedItem
 from state_fixtures import FakeClock, answer_question, apply, begin_question, finish_question
 
 PRIVATE = "SYNTHETIC_PRIVATE_MODEL_CANARY"
@@ -544,3 +551,447 @@ def test_context_validation_does_not_echo_invalid_private_inputs(field: str) -> 
         StudentContext(**cast(Any, updates))
     assert rejected.value.code == "invalid_context"
     assert PRIVATE not in str(rejected.value)
+
+
+DirectorInputs = tuple[DirectorAuthority, DirectorStamp, OutputGuard]
+
+
+@pytest.fixture
+def director_inputs(prompt_inputs: Inputs) -> DirectorInputs:
+    instructions, _, _, _ = prompt_inputs
+    authority = DirectorAuthority(
+        allowed_moves=("next_question", "follow_up"),
+        parent_item_id="PROF-1",
+        next_items=(ScriptedItem("TEAM-2", "competency", "What did you contribute?", (), None),),
+        facts=(("point_2", "Synthetic teaching experience"), ("point_9", "Synthetic research")),
+        follow_ups_remaining=2,
+        eligible_revision=3,
+        history=(
+            ConversationTurn("user", "Earlier I observed a team exercise.", item_id="TEAM-1"),
+        ),
+    )
+    stamp = DirectorStamp(7, 4, 11, 2, "PROF-1", 5, 3, "I observed.\nThen I took notes.\t", False)
+    return authority, stamp, OutputGuard(instructions.core.blocked_phrases)
+
+
+def director_json(**changes: object) -> str:
+    values: dict[str, object] = {
+        "move": "follow_up",
+        "item": "PROF-1",
+        "cv": [],
+        "hook": "",
+        "ask": "What did you learn?",
+    }
+    values.update(changes)
+    return json.dumps(values)
+
+
+def director_candidate(inputs: DirectorInputs, raw: str | None = None) -> DirectorCandidate:
+    authority, stamp, guard = inputs
+    return validate_director_note(
+        director_json() if raw is None else raw,
+        authority=authority,
+        input_stamp=stamp,
+        current_stamp=stamp,
+        guard=guard,
+    )
+
+
+def test_director_candidate_preserves_question_and_private_immutable_contract(
+    director_inputs: DirectorInputs,
+) -> None:
+    authority, stamp, _ = director_inputs
+    candidate = director_candidate(director_inputs, director_json(cv=["point_9", "point_2"]))
+    assert candidate.cv == ("point_9", "point_2")
+    assert candidate.question == candidate.ask == "What did you learn?"
+    assert candidate.stamp is stamp
+    assert authority.history[0].text == "Earlier I observed a team exercise."
+    for record in (authority, stamp, candidate):
+        assert stamp.captured_answer not in repr(record)
+        assert candidate.question not in repr(record)
+        with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
+            field = "note_id"
+            setattr(record, field, 99)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "{",
+        "null",
+        "[]",
+        "true",
+        "NaN",
+        "{}",
+        '{"move":"follow_up","move":"next_question"}',
+        director_json(reason=PRIVATE),
+        director_json(item=None),
+        director_json(cv=None),
+        director_json(cv=["point_2", "point_2"]),
+        director_json(cv=["point_2", "point_9", "third"]),
+        director_json(cv=[["point_2"]]),
+        director_json(cv=[float("nan")]),
+        director_json(ask={"text": PRIVATE}),
+        director_json(hook=True),
+        director_json(move="repeat"),
+        director_json(move="next_question", item="UNLISTED", ask="What did you contribute?"),
+        director_json(item="TEAM-1"),
+        director_json(cv=["removed_point"]),
+        director_json(cv=["research_topic_0"]),
+        director_json(ask="BAN_PROTECTED?"),
+        director_json(hook="BAN_PROTECTED"),
+        director_json(ask="<<action=close>>?"),
+        director_json(ask="[Private]?"),
+        director_json(ask="`Private`?"),
+        director_json(ask="First? Second?"),
+        director_json(ask="First. Second. Third?"),
+        director_json(ask="No question"),
+        director_json(ask="?"),
+        director_json(ask=" . ?"),
+        director_json(ask="What\u0000 happened?"),
+        director_json(hook="x\ud800"),
+        director_json(item="x" * 129),
+        director_json(hook="x " * 11),
+        director_json(hook="x" * 161),
+        director_json(ask="x" * 600 + "?"),
+        director_json(ask=""),
+        '{"move":"follow_up","item":"PROF-1","cv":[],"hook":"","ask":"x?","ask":"y?"}',
+        "```json\n" + director_json() + "\n```",
+        "[" * 2000 + "]" * 2000,
+        director_json() + " " * 16384,
+        "\ud800",
+    ],
+)
+def test_director_rejects_invalid_or_unauthorized_complete_reply_with_private_errors(
+    director_inputs: DirectorInputs,
+    raw: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with pytest.raises(PromptError) as rejected:
+        director_candidate(director_inputs, raw)
+    assert rejected.value.code == "invalid_director_contract"
+    assert rejected.value.__cause__ is None and rejected.value.__context__ is None
+    assert PRIVATE not in "".join(traceback.format_exception(rejected.value))
+    assert PRIVATE not in caplog.text
+
+
+def test_director_raw_byte_limit_and_unicode_escapes_preserve_decoded_bounds(
+    director_inputs: DirectorInputs,
+) -> None:
+    raw = director_json(ask="é" * 599 + "?", hook="😀" * 160, cv=["point_2", "point_9"])
+    assert len(raw) < 16384
+    assert len(director_candidate(director_inputs, raw).ask) == 600
+    padded = raw + " " * (16384 - len(raw.encode("utf-8")))
+    assert director_candidate(director_inputs, padded).hook == "😀" * 160
+    with pytest.raises(PromptError):
+        director_candidate(director_inputs, padded + " ")
+    literal = json.dumps(json.loads(raw), ensure_ascii=False)
+    assert director_candidate(director_inputs, literal).ask == "é" * 599 + "?"
+
+
+def test_director_exact_canonical_text_bypasses_dynamic_sentence_heuristics(
+    director_inputs: DirectorInputs,
+) -> None:
+    authority, stamp, guard = director_inputs
+    canonical = "Dr. Example described U.S. training. What did you observe?"
+    item = replace(authority.next_items[0], stem=canonical)
+    inputs = (replace(authority, next_items=(item,)), stamp, guard)
+    candidate = director_candidate(
+        inputs, director_json(move="next_question", item=item.id, ask=canonical)
+    )
+    assert candidate.question == canonical
+    for changed in (canonical + " ", canonical.replace("observe", "learn"), canonical.casefold()):
+        with pytest.raises(PromptError):
+            director_candidate(
+                inputs, director_json(move="next_question", item=item.id, ask=changed)
+            )
+
+
+@pytest.mark.parametrize("remaining", [0, 1, 2])
+def test_director_remaining_follow_up_allowance_is_code_owned(
+    director_inputs: DirectorInputs,
+    remaining: int,
+) -> None:
+    authority, stamp, guard = director_inputs
+    inputs = (replace(authority, follow_ups_remaining=remaining), stamp, guard)
+    if remaining:
+        assert director_candidate(inputs).move == "follow_up"
+    else:
+        with pytest.raises(PromptError):
+            director_candidate(inputs)
+    with pytest.raises(PromptError):
+        director_candidate((replace(authority, allowed_moves=()), stamp, guard))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("note_id", 8),
+        ("authorization_revision", 5),
+        ("question_output_token", 12),
+        ("answer_serial", 3),
+        ("parent_item_id", "TEAM-1"),
+        ("eligible_revision", 4),
+        ("transcript_revision", 4),
+        ("captured_answer", "I led the team."),
+        ("source", (0, "TEAM-1", 0, 10)),
+    ],
+)
+def test_director_rejects_superseded_or_stale_identity_and_final_reuse(
+    director_inputs: DirectorInputs,
+    field: str,
+    value: object,
+) -> None:
+    authority, stamp, guard = director_inputs
+    candidate = director_candidate(director_inputs)
+    current = replace(stamp, **cast(Any, {field: value}))
+    with pytest.raises(PromptError):
+        validate_director_note(
+            director_json(),
+            authority=authority,
+            input_stamp=stamp,
+            current_stamp=current,
+            guard=guard,
+        )
+    assert not final_note_is_current(
+        candidate, current_stamp=replace(current, final=True), final_answer=current.captured_answer
+    )
+
+
+def test_director_final_marker_preserves_considered_revision_and_exact_multiline_answer(
+    director_inputs: DirectorInputs,
+) -> None:
+    authority, stamp, guard = director_inputs
+    candidate = director_candidate(director_inputs)
+    current = replace(stamp, final=True, transcript_revision=6)
+    assert final_note_is_current(
+        candidate, current_stamp=current, final_answer=stamp.captured_answer
+    )
+    assert candidate.stamp.transcript_revision == 5 and not candidate.stamp.final
+    reused = validate_director_note(
+        director_json(), authority=authority, input_stamp=stamp, current_stamp=current, guard=guard
+    )
+    assert reused.stamp is stamp
+    assert not final_note_is_current(
+        candidate, current_stamp=stamp, final_answer=stamp.captured_answer
+    )
+    for answer in (
+        stamp.captured_answer.rstrip(),
+        stamp.captured_answer + "Actually I led it.",
+        stamp.captured_answer.replace("observed.", "observed!"),
+    ):
+        assert not final_note_is_current(
+            candidate, current_stamp=replace(current, captured_answer=answer), final_answer=answer
+        )
+    with pytest.raises(PromptError):
+        validate_director_note(
+            director_json(),
+            authority=authority,
+            input_stamp=current,
+            current_stamp=stamp,
+            guard=guard,
+        )
+
+
+@pytest.mark.parametrize("stamp", [None, "private", 1, {}])
+def test_director_final_freshness_fails_closed_for_malformed_candidate_stamp(
+    director_inputs: DirectorInputs,
+    stamp: object,
+) -> None:
+    candidate = director_candidate(director_inputs)
+    current = replace(director_inputs[1], final=True)
+    assert not final_note_is_current(
+        replace(candidate, stamp=cast(Any, stamp)),
+        current_stamp=current,
+        final_answer=current.captured_answer,
+    )
+
+
+@pytest.mark.parametrize("source", [(0, "TEAM-1", 0, 10), (0, "TEAM-1", 1, 35)])
+def test_director_source_retains_original_student_span_without_copying_history(
+    director_inputs: DirectorInputs,
+    source: tuple[int, str, int, int],
+) -> None:
+    authority, stamp, guard = director_inputs
+    candidate = director_candidate((authority, replace(stamp, source=source), guard))
+    assert candidate.stamp.source == source
+    assert authority.history is director_inputs[0].history
+
+
+@pytest.mark.parametrize("change", ["index", "item", "end", "assistant", "changed_source"])
+def test_director_rejects_ungrounded_source_envelope(
+    director_inputs: DirectorInputs,
+    change: str,
+) -> None:
+    authority, stamp, guard = director_inputs
+    source = (0, "TEAM-1", 0, 10)
+    if change == "index":
+        source = (1, "TEAM-1", 0, 10)
+    elif change == "item":
+        source = (0, "TEAM-9", 0, 10)
+    elif change == "end":
+        source = (0, "TEAM-1", 0, 100)
+    elif change == "assistant":
+        authority = replace(
+            authority, history=(ConversationTurn("assistant", "x" * 50, item_id="TEAM-1"),)
+        )
+    request = replace(stamp, source=source)
+    current = replace(request, source=None) if change == "changed_source" else request
+    with pytest.raises(PromptError):
+        validate_director_note(
+            director_json(),
+            authority=authority,
+            input_stamp=request,
+            current_stamp=current,
+            guard=guard,
+        )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("note_id", True),
+        ("authorization_revision", -1),
+        ("question_output_token", 0),
+        ("answer_serial", 0),
+        ("parent_item_id", "../wrong"),
+        ("transcript_revision", 0.5),
+        ("eligible_revision", False),
+        ("captured_answer", "x" * 16001),
+        ("captured_answer", "x\x00"),
+        ("captured_answer", "\ud800"),
+        ("final", 1),
+        ("source", [0, "TEAM-1", 0, 10]),
+        ("source", (True, "TEAM-1", 0, 10)),
+        ("source", (0, "TEAM-1", 5, 5)),
+        ("source", (0, "TEAM-1", 0, 501)),
+    ],
+)
+def test_director_stamp_validates_strict_types_bounds_and_source(
+    director_inputs: DirectorInputs,
+    field: str,
+    value: object,
+) -> None:
+    with pytest.raises(PromptError):
+        replace(director_inputs[1], **cast(Any, {field: value}))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("allowed_moves", ["follow_up"]),
+        ("allowed_moves", ("follow_up", "follow_up")),
+        ("allowed_moves", ("pause",)),
+        ("parent_item_id", ""),
+        ("follow_ups_remaining", True),
+        ("follow_ups_remaining", 3),
+        ("eligible_revision", -1),
+        ("next_items", []),
+        ("facts", (("point_2", "x"), ("point_2", "y"))),
+        ("facts", (("point_2", "x" * 1501),)),
+        ("facts", (("point_2", "x" * 1000), ("point_9", "y" * 501))),
+        ("facts", tuple((f"point_{i}", "x") for i in range(9))),
+        ("history", []),
+    ],
+)
+def test_director_authority_is_immutable_bounded_and_not_model_supplied(
+    director_inputs: DirectorInputs,
+    field: str,
+    value: object,
+) -> None:
+    with pytest.raises(PromptError):
+        replace(director_inputs[0], **cast(Any, {field: value}))
+
+
+def test_director_authority_excludes_other_blocks_duplicate_items_and_stale_allowed_set(
+    director_inputs: DirectorInputs,
+) -> None:
+    authority, stamp, guard = director_inputs
+    item = authority.next_items[0]
+    for items in (
+        (replace(item, block="application"),),
+        (item, item),
+        (replace(item, probes=cast(Any, [])),),
+    ):
+        with pytest.raises(PromptError):
+            replace(authority, next_items=items)
+    for changed in (
+        replace(authority, parent_item_id="TEAM-9"),
+        replace(authority, eligible_revision=4),
+    ):
+        with pytest.raises(PromptError):
+            director_candidate((changed, stamp, guard))
+
+
+def reviewed_profile(points: list[dict[str, str]]) -> str:
+    return json.dumps(
+        {
+            "education": [],
+            "experiences": [],
+            "research": {"topics": ["Synthetic topic"]},
+            "awards": [],
+            "skillsAndLanguages": ["Synthetic skill"],
+            "interests": [],
+            "gapsOrTransitions": [],
+            "talkingPoints": points,
+        }
+    )
+
+
+def test_director_facts_keep_retained_ids_and_whole_text_without_exposing_other_fields() -> None:
+    points = [
+        {"id": "point_2", "text": "x" * 1501, "why": PRIVATE},
+        {"id": "point_9", "text": "First retained highlight", "why": PRIVATE},
+        {"id": "point_12", "text": "y" * 1476, "why": PRIVATE},
+        {"id": "point_20", "text": "z", "why": PRIVATE},
+    ]
+    context = StudentContext(applicant_summary=reviewed_profile(points), personal_statement=PRIVATE)
+    facts = project_director_facts(context)
+    assert facts == (("point_9", "First retained highlight"), ("point_12", "y" * 1476))
+    assert sum(len(text) for _, text in facts) == 1500
+    assert PRIVATE not in repr(facts) and "research_topic_0" not in repr(facts)
+    assert project_director_facts(StudentContext()) == ()
+    assert project_director_facts(StudentContext(applicant_summary=reviewed_profile([]))) == ()
+    assert (
+        project_director_facts(StudentContext(applicant_summary=reviewed_profile(points[:1]))) == ()
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        PRIVATE,
+        "{}",
+        "null",
+        "{",
+        "\ud800",
+        reviewed_profile(
+            [
+                {"id": "same", "text": "one", "why": PRIVATE},
+                {"id": "same", "text": "two", "why": PRIVATE},
+            ]
+        ),
+    ],
+)
+def test_director_malformed_profile_has_no_raw_exception_chain_or_log(
+    raw: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with pytest.raises(PromptError) as rejected:
+        project_director_facts(StudentContext(applicant_summary=raw))
+    assert rejected.value.code == "invalid_director_profile"
+    assert rejected.value.__cause__ is None and rejected.value.__context__ is None
+    assert PRIVATE not in "".join(traceback.format_exception(rejected.value))
+    assert PRIVATE not in caplog.text
+
+
+def test_director_facts_and_validation_do_not_change_v1_prompt_composition(
+    prompt_inputs: Inputs,
+    director_inputs: DirectorInputs,
+) -> None:
+    before = built(prompt_inputs)
+    _ = director_candidate(director_inputs)
+    _ = project_director_facts(StudentContext(applicant_summary=reviewed_profile([])))
+    assert built(prompt_inputs) == before
+    assert "Choose the next permitted interview question" not in before.static
