@@ -277,6 +277,9 @@ class PlannedCvQuestion(DerivedFragment):
     """The supplied planner's question metadata, absent only in legacy snapshots."""
 
     id: FactId | None = None
+    # Private planner/handoff metadata; public review responses expose only the
+    # profile and fact inventory, never questions or their template catalog.
+    template_ref: ShortText | None = None
     domains: Annotated[tuple[DomainId, ...], Field(max_length=8)] = ()
     probes: Annotated[tuple[DerivedFragment, ...], Field(max_length=2)] = ()
 
@@ -322,10 +325,10 @@ class PlannerInput:
             object.__setattr__(self, "configuration", validated)
 
 
-class PlannerOutput(PrivateModel):
-    """Private planner boundary; only public_profile may be returned for review."""
+class ReviewablePlannerOutput(PrivateModel):
+    """Validated private content; completeness is checked separately before admission."""
 
-    cv_profile: CvProfile | None
+    cv_profile: ReviewedCvProfile | None
     inferred_context: Annotated[tuple[DerivedFragment, ...], Field(max_length=64)] = ()
     cv_questions: Annotated[tuple[PlannedCvQuestion, ...], Field(max_length=3)] = ()
     red_flag: PlannedRedFlag | None = None
@@ -333,7 +336,7 @@ class PlannerOutput(PrivateModel):
     excluded_identifiers: Annotated[tuple[ShortText, ...], Field(max_length=64)] = ()
 
     @property
-    def public_profile(self) -> CvProfile | None:
+    def public_profile(self) -> ReviewedCvProfile | None:
         return self.cv_profile
 
     @model_validator(mode="after")
@@ -386,6 +389,41 @@ class PlannerOutput(PrivateModel):
         )
 
 
+class PlannerOutput(ReviewablePlannerOutput):
+    """Private planner boundary; only public_profile may be returned for review."""
+
+    cv_profile: CvProfile | None
+
+
+ProcessingNotice = Literal[
+    "optional_values_normalized",
+    "facts_excluded",
+    "personalization_excluded",
+    "context_excluded",
+    "red_flag_unresolved",
+    "talking_points_missing",
+    "questions_missing",
+    "img_verification_missing",
+]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class CvProcessingResult:
+    output: ReviewablePlannerOutput
+    outcome: Literal["COMPLETE", "PARTIAL"]
+    notices: tuple[ProcessingNotice, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.outcome not in {"COMPLETE", "PARTIAL"}:
+            _invalid()
+        validated = (
+            PlannerOutput.parse(self.output)
+            if self.outcome == "COMPLETE"
+            else ReviewablePlannerOutput.parse(self.output)
+        )
+        object.__setattr__(self, "output", validated)
+
+
 @dataclass(frozen=True, slots=True)
 class ProfileFact:
     id: str
@@ -435,15 +473,15 @@ class LiveProjection(PrivateModel):
 class ProfileFacts:
     """IDs refer to original snapshot paths, never renumbered filtered arrays."""
 
-    profile: CvProfile | None
+    profile: ReviewedCvProfile | None
     snapshot_id: UUID
     entries: tuple[ProfileFact, ...]
 
     @classmethod
-    def build(cls, profile: CvProfile | None, snapshot_id: UUID) -> Self:
+    def build(cls, profile: ReviewedCvProfile | None, snapshot_id: UUID) -> Self:
         if not isinstance(snapshot_id, UUID):
             _invalid()
-        validated = CvProfile.parse(profile) if profile is not None else None
+        validated = ReviewedCvProfile.parse(profile) if profile is not None else None
         return cls(validated, snapshot_id, _entries(validated))
 
     @property
@@ -451,13 +489,13 @@ class ProfileFacts:
         return frozenset(entry.id for entry in self.entries)
 
     @property
-    def public_profile(self) -> CvProfile | None:
+    def public_profile(self) -> ReviewedCvProfile | None:
         return self.profile
 
     def _review(
-        self, removed_ids: tuple[str, ...], output: PlannerOutput
-    ) -> tuple[PlannerOutput, frozenset[str]]:
-        output = PlannerOutput.parse(output)
+        self, removed_ids: tuple[str, ...], output: ReviewablePlannerOutput
+    ) -> tuple[ReviewablePlannerOutput, frozenset[str]]:
+        output = ReviewablePlannerOutput.parse(output)
         if (
             type(removed_ids) is not tuple
             or len(removed_ids) > len(self.entries)
@@ -480,12 +518,14 @@ class ProfileFacts:
         return output, frozenset(removed)
 
     def suppressed_fact_ids(
-        self, removed_ids: tuple[str, ...], output: PlannerOutput
+        self, removed_ids: tuple[str, ...], output: ReviewablePlannerOutput
     ) -> frozenset[str]:
         """The same validated transitive closure used for all live projections."""
         return self._review(removed_ids, output)[1]
 
-    def project(self, removed_ids: tuple[str, ...], output: PlannerOutput) -> LiveProjection:
+    def project(
+        self, removed_ids: tuple[str, ...], output: ReviewablePlannerOutput
+    ) -> LiveProjection:
         output, removed = self._review(removed_ids, output)
         profile = None
         if self.profile is not None:

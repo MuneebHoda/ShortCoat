@@ -31,7 +31,7 @@ class ReviewedSetupAdapter:
 
     def _reviewed(self, owned: OwnedSetup, owner: Principal, start: StartRequest) -> ReviewedSetup:
         configuration = owned.configuration
-        if configuration is None or not owned.review_delivered:
+        if configuration is None or not owned.review_delivered or not owned.can_start():
             raise InterviewError("setup_unavailable")
         if any(
             getattr(configuration, name) != getattr(start, name)
@@ -47,12 +47,37 @@ class ReviewedSetupAdapter:
             for question in self.instructions.specialties[start.specialty].questions.questions
         } | {item.id for item in self.instructions.core.optional_items.items}
         application: list[NaturalItem] = []
+        template_domains = {
+            item.id: item.scored_as
+            for item in self.instructions.core.cv_question_templates.templates
+        }
+        template_domains.update(
+            {
+                f"/img_usce_verification/{index}": ("APP",)
+                for index, _ in enumerate(
+                    self.instructions.core.cv_question_templates.img_usce_verification
+                )
+            }
+        )
         for question in live.cv_questions:
             if (
                 question.id is None
                 or question.id in forbidden_ids
                 or question.id.startswith("RF-")
-                or not question.domains
+                or (
+                    question.template_ref is not None
+                    and (
+                        question.template_ref not in template_domains
+                        or question.domains != template_domains[question.template_ref]
+                    )
+                )
+                or (
+                    not question.domains
+                    and not any(
+                        template.id == question.template_ref and not template.scored_as
+                        for template in self.instructions.core.cv_question_templates.templates
+                    )
+                )
                 or not set(question.domains) <= domains
                 or not 1 <= len(question.probes) <= 2
             ):

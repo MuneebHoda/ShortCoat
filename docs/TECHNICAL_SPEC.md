@@ -481,6 +481,23 @@ gapsOrTransitions: [{ id, description }]
 talkingPoints:    [{ id, text, why }]          # 3 to 6 strongest hooks
 ```
 
+Owner-approved issue #148 separates document review from personalized interview readiness.
+Processing is COMPLETE only when the retained plan passes the original strict validation,
+including 3–6 supported hooks and 2–3 supported CV questions. PARTIAL retains independently
+grounded facts and valid dependencies for review/removal but cannot start a personalized
+interview. INVALID produces no reviewable setup when parsing, privacy or reliable evidence
+cannot be established, or no trustworthy facts survive. Only allowlisted absence formatting
+is normalized; missing research counts remain unknown. Python never repairs evidence or
+fabricates content. Readiness is recomputed after removal, and insufficient remaining
+personalization blocks start. Existing explicit no-document setup is unchanged; partial
+processing never triggers an automatic standard-interview fallback.
+
+Authenticated parse/review/removal responses add `processingOutcome` (COMPLETE/PARTIAL,
+or null for no-document setup), `interviewReady`, and allowlisted content-free `notices`.
+INVALID planner responses retain the existing 422 `invalid_profile` error and identify
+`processingOutcome: INVALID`. Private selections, faculty content and dependency details
+remain server-side and session-memory-only.
+
 The CV prompt must leave out names, emails, phone numbers, addresses, dates of birth, photos, ID numbers and links to personal profiles. Item IDs (for example `exp_3`) let the report point to specific CV items.
 
 > **Superseded (kept for reference only):** the `InterviewPlan` shape and the "Plan size" notes below predate the IM playbook and do not authorize either current engine. v1 draws 9 bank items in code; approved v2 permits recommendations only from code-authorized shortlists. Follow `PROMPT_ARCHITECTURE.md` §§3/3.1/4.4/7, not the obsolete model-chosen-plan fields below.

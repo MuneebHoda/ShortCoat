@@ -430,7 +430,7 @@ def test_serialization_copy_cannot_mutate_loaded_content(synthetic_pack: Path) -
 
 def test_instruction_version_matches_the_documented_golden_contract(synthetic_pack: Path) -> None:
     loaded = load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES)
-    assert loaded.instruction_version == "synthetic-release+51d653ff"
+    assert loaded.instruction_version == "synthetic-release+3d02f008"
 
 
 @pytest.mark.parametrize("role", ["director_v2", "voice_v2"])

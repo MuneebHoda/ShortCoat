@@ -22,7 +22,7 @@ from typing import Any
 
 import anthropic
 import pytest
-from matchwise_core.llm.cv_wire_schema import planner_wire_schema
+from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput, planner_wire_schema
 from matchwise_core.report.evaluation import _Warmup
 from matchwise_core.report.models import ItemResult, ReportJudgments
 from matchwise_core.schemas.cv import PlannerOutput
@@ -70,9 +70,8 @@ UNSUPPORTED_REGEX = (
     re.compile(r"\{\d+,\d{3,}\}"),  # large {n,m} ranges
 )
 
-# Strict schemas actually sent to the provider. ReportJudgments uses JSON text.
+# Strict provider schemas only; both planner types and ReportJudgments use JSON text.
 GATEWAY_SCHEMAS: dict[str, dict[str, Any]] = {
-    "setup PlannerOutput (wire)": planner_wire_schema(),
     "report _Warmup": anthropic.transform_schema(_Warmup),
     "report ItemResult": anthropic.transform_schema(ItemResult),
 }
@@ -198,8 +197,8 @@ def test_gateway_schema_within_documented_limits(name: str) -> None:
 def test_planner_schema_is_within_limits_before_and_after_the_wire_change() -> None:
     # The #102 rejection is not explained by the documented explicit limits:
     # the original transform and the all-required wire schema are both within them.
-    assert budget(anthropic.transform_schema(PlannerOutput)) == {"optional": 16, "unions": 10}
-    assert budget(planner_wire_schema()) == {"optional": 0, "unions": 10}
+    assert budget(anthropic.transform_schema(PlannerOutput)) == {"optional": 17, "unions": 11}
+    assert budget(planner_wire_schema()) == {"optional": 0, "unions": 11}
 
 
 def _schema_names(path: Path) -> set[str]:
@@ -225,11 +224,18 @@ def _schema_names(path: Path) -> set[str]:
     return names
 
 
-def test_budget_covers_strict_calls_and_accounts_for_the_only_json_text_type() -> None:
+def test_budget_covers_strict_calls_and_accounts_for_json_text_types() -> None:
     root = Path(__file__).parents[1] / "matchwise_core"
     sent = _schema_names(root / "llm" / "setup.py") | _schema_names(
         root / "report" / "evaluation.py"
     )
-    strict: set[type[BaseModel]] = {PlannerOutput, _Warmup, ItemResult}
+    strict: set[type[BaseModel]] = {_Warmup, ItemResult}
     assert len(GATEWAY_SCHEMAS) == len(strict)
-    assert sent == {model.__name__ for model in strict | {ReportJudgments}}
+    assert sent == {model.__name__ for model in strict | {CompactPlannerOutput, ReportJudgments}}
+
+
+def test_compact_json_text_schema_requires_keys_and_nullable_red_flag() -> None:
+    assert budget(CompactPlannerOutput.model_json_schema(by_alias=True)) == {
+        "optional": 0,
+        "unions": 1,
+    }

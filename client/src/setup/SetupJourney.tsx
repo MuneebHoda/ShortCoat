@@ -678,6 +678,39 @@ export function SetupJourney({
           </p>
           {state.review ? (
             <>
+              {state.review.processingOutcome === "PARTIAL" && (
+                <div className="notice" role="status">
+                  <p>
+                    Some CV information is ready for review. Your personalized
+                    interview is not ready.
+                  </p>
+                  <p>
+                    Review the supported facts below. Required interview content
+                    is incomplete.
+                  </p>
+                  {state.review.notices.includes("talking_points_missing") && (
+                    <p>At least three supported talking points are needed.</p>
+                  )}
+                  {state.review.notices.includes("questions_missing") && (
+                    <p>
+                      At least two supported personalized questions are needed.
+                    </p>
+                  )}
+                </div>
+              )}
+              {state.review.notices.some((code) =>
+                [
+                  "facts_excluded",
+                  "personalization_excluded",
+                  "context_excluded",
+                  "red_flag_unresolved",
+                ].includes(code),
+              ) && (
+                <p role="status">
+                  Some information could not be verified and was excluded from
+                  your interview profile.
+                </p>
+              )}
               {state.review.cvProfile === null ? (
                 <div className="notice">
                   <p>
@@ -689,8 +722,8 @@ export function SetupJourney({
                 <div className="profile-groups" aria-busy={working}>
                   <p className="profile-overview">
                     {state.review.facts.length} profile items available for your
-                    live interview. Review each section and remove anything you
-                    prefer to leave out.
+                    review. Review each section and remove anything you prefer
+                    to leave out.
                   </p>
                   {Object.entries(labels)
                     .filter(([category]) =>
@@ -778,7 +811,9 @@ export function SetupJourney({
               <div className="journey-actions">
                 <button
                   className="button"
-                  disabled={state.phase !== "ready"}
+                  disabled={
+                    state.phase !== "ready" || !state.review.interviewReady
+                  }
                   onClick={device}
                 >
                   Continue to device check

@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from live_fixtures import make_instructions
 from matchwise_core.llm import AnthropicProvider, Gateway, ModelConfig, ModelSpec
+from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput
 from matchwise_core.llm.setup import SetupPlanner
 from matchwise_web.auth.codes import derive_code
 from matchwise_web.auth.cookies import SESSION_COOKIE
@@ -39,7 +40,14 @@ from matchwise_web.db.schema import metadata
 from matchwise_web.main import create_app
 from privacy_fakes import accepted_privacy
 from pydantic import SecretStr
-from setup_gateway_fixtures import HOSTILE_TEXT, SOURCE, SOURCE_CANARY, output_data, output_json
+from setup_gateway_fixtures import (
+    HOSTILE_TEXT,
+    SOURCE,
+    SOURCE_CANARY,
+    output_json,
+    wire_data,
+    wire_json,
+)
 from sqlalchemy import Connection, Engine, event, select, update
 from starlette.datastructures import UploadFile
 from starlette.types import Message, Scope
@@ -70,13 +78,23 @@ class Wire:
 
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         assert str(request.url) == "https://api.anthropic.com/v1/messages"
-        self.calls.append(json.loads(request.content))
+        body = json.loads(request.content)
+        assert body["output_config"] == {"effort": "low"}
+        assert body["system"][-1] == {
+            "type": "text",
+            "text": "Return only one JSON object matching this response schema. "
+            "Do not include Markdown fences or commentary.\n"
+            + json.dumps(CompactPlannerOutput.model_json_schema(by_alias=True), ensure_ascii=False),
+            "cache_control": {"type": "ephemeral", "ttl": "1h"},
+        }
+        assert "output_format" not in body and "tools" not in body
+        self.calls.append(body)
         try:
             if self.on_call is not None:
                 await self.on_call(len(self.calls))
             if self.timeout:
                 raise httpx2.ReadTimeout(SOURCE_CANARY, request=request)
-            reply = self.replies.pop(0) if self.replies else output_json()
+            reply = self.replies.pop(0) if self.replies else wire_json()
             if isinstance(reply, int):
                 return httpx2.Response(
                     reply,
@@ -226,7 +244,16 @@ def test_real_optional_document_intake_reaches_sdk_and_preserves_review_contract
     response = h.upload(mode, SOURCE + HOSTILE_TEXT)
     assert response.status_code == 200, response.json().get("code")
     value = response.json()
-    assert set(value) == {"setupId", "cvProfile", "facts", "removedFactIds", "extraction"}
+    assert set(value) == {
+        "setupId",
+        "cvProfile",
+        "facts",
+        "removedFactIds",
+        "extraction",
+        "processingOutcome",
+        "interviewReady",
+        "notices",
+    }
     assert (value["cvProfile"] is None) is (mode == "neither")
     assert len(h.wire.calls) == (0 if mode == "neither" else 1)
     assert response.headers["cache-control"] == "no-store"
@@ -250,51 +277,93 @@ def test_real_optional_document_intake_reaches_sdk_and_preserves_review_contract
     assert SOURCE_CANARY not in caplog.text
 
 
-def test_http_schema_repair_is_bounded_and_returns_only_validated_profile(
+@pytest.mark.parametrize(
+    "bad_response",
+    [
+        "{not valid JSON " + SOURCE_CANARY,
+        "```json\n" + wire_json() + "\n```",
+        wire_json().replace('"cvProfile":', '"cvProfile": null, "cvProfile":', 1),
+        wire_json() + wire_json(),
+        json.dumps([wire_data()]),
+        output_json(),
+    ],
+    ids=["malformed", "fenced", "duplicate_keys", "multiple_objects", "array", "historical_full"],
+)
+def test_http_invalid_first_response_fails_without_repair(
     integrated_gateway: Harness,
+    bad_response: str,
 ) -> None:
     h = integrated_gateway
     h.login()
-    h.wire.replies = ["{not valid JSON " + SOURCE_CANARY, output_json()]
-    response = h.upload()
-    assert response.status_code == 200
-    assert len(h.wire.calls) == 2
-    assert SOURCE_CANARY not in response.text
-    h.wire.replies = ["{invalid", "{invalid", output_json()]
+    h.wire.replies = [bad_response, wire_json()]
     response = h.upload()
     assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
-    assert len(h.wire.calls) == 4 and len(h.wire.replies) == 1
+    assert len(h.wire.calls) == 1 and len(h.wire.replies) == 1
+    assert SOURCE_CANARY not in response.text
     h.empty()
 
 
 @pytest.mark.parametrize(
-    "failure", ["missing_provenance", "unknown_reference", "unsupported_claim"]
+    "failure",
+    [
+        "missing_provenance",
+        "unknown_reference",
+        "unsupported_claim",
+        "missing_identifier_inventory",
+        "cyclic_provenance",
+        "contact_identifier",
+    ],
 )
-def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
+def test_http_isolates_unsafe_content_or_rejects_unreliable_privacy_without_private_errors(
     integrated_gateway: Harness, failure: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     h = integrated_gateway
     h.login()
-    output = output_data()
+    output = wire_data()
     if failure == "missing_provenance":
-        output["profileDependencies"] = []
+        del output["cvProfile"]["talkingPoints"][0]["whyAt"]
     elif failure == "unknown_reference":
-        output["cvQuestions"][0]["sourceFactIds"] = ["not_a_source_fact"]
+        output["cvQuestions"][0]["evidence"] = ["not_a_source_fact"]
+    elif failure == "missing_identifier_inventory":
+        del output["excludedIdentifiers"]
+    elif failure == "cyclic_provenance":
+        output["cvProfile"]["talkingPoints"][0]["whyAt"] = "/cvProfile/talkingPoints/1/text"
+    elif failure == "contact_identifier":
+        output["cvProfile"]["experiences"][0]["title"] = _EMAIL
     else:
         output["cvProfile"]["experiences"][0]["title"] = "Invented transplant surgery achievement"
-    h.wire.replies = [json.dumps(output)] * 2
+    h.wire.replies = [json.dumps(output)]
     response = h.upload()
-    assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
-    assert len(h.wire.calls) == 2
+    if failure == "missing_identifier_inventory":
+        assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
+        assert response.json()["processingOutcome"] == "INVALID"
+        h.empty()
+    else:
+        assert response.status_code == 200
+        review = response.json()
+        assert review["processingOutcome"] == "PARTIAL" and not review["interviewReady"]
+        assert review["cvProfile"]["skillsAndLanguages"] == ["Spanish", "Statistics"]
+        assert review["notices"]
+        assert _EMAIL not in response.text
+        reviewed = h.client.post(
+            "/api/cv/review", headers={"Origin": _ORIGIN}, json={"setupId": review["setupId"]}
+        )
+        assert reviewed.status_code == 200 and reviewed.json() == review
+        removed = h.client.post(
+            "/api/cv/remove",
+            headers={"Origin": _ORIGIN},
+            json={"setupId": review["setupId"], "factIds": ["skill_0"]},
+        )
+        assert removed.status_code == 200 and "Spanish" not in removed.text
+    assert len(h.wire.calls) == 1
     assert SOURCE_CANARY not in response.text and SOURCE_CANARY not in caplog.text
     assert "Invented transplant" not in response.text
-    h.empty()
 
 
 def test_http_semantically_redacts_known_name_before_review(integrated_gateway: Harness) -> None:
     h = integrated_gateway
     h.login()
-    output = output_data()
+    output = wire_data()
     output["excludedIdentifiers"] = ["Jordan Vale"]
     output["cvProfile"]["interests"] = ["Jordan Vale Hiking"]
     h.wire.replies = [json.dumps(output)]
@@ -337,13 +406,13 @@ def test_gateway_profile_removals_are_transitive_and_preserve_evaluator_original
 
     async def scenario() -> None:
         # Removal works directly after parsing, then remains effective after review.
-        first = await h.service.remove(h.request(cookie), identifier, ("exp_1",))
+        first = await h.service.remove(h.request(cookie), identifier, ("exp_0",))
         profile = first["cvProfile"]
         assert isinstance(profile, dict)
-        assert [point["id"] for point in profile["talkingPoints"]] == ["hook_3"]
+        assert [point["id"] for point in profile["talkingPoints"]] == ["hook_2"]
         await h.service.review(h.request(cookie), identifier)
-        reviewed = await h.service.remove(h.request(cookie), identifier, ("skill_0", "gap_1"))
-        assert reviewed["removedFactIds"] == ["exp_1", "gap_1", "skill_0"]
+        reviewed = await h.service.remove(h.request(cookie), identifier, ("skill_0", "gap_0"))
+        assert reviewed["removedFactIds"] == ["exp_0", "gap_0", "skill_0"]
         async with h.service.claim(h.request(cookie), identifier) as lease:
             owned = lease.value
             projection = owned.live()
@@ -395,10 +464,7 @@ def test_expired_or_revoked_auth_clears_setup_before_ingestion_or_sdk_call(
     h.empty()
 
 
-@pytest.mark.parametrize("phase", ["generation", "repair"])
-def test_sdk_generation_and_repair_cancellation_release_private_setup(
-    integrated_gateway: Harness, phase: str
-) -> None:
+def test_sdk_generation_cancellation_releases_private_setup(integrated_gateway: Harness) -> None:
     h = integrated_gateway
     cookie = h.login()
 
@@ -406,13 +472,11 @@ def test_sdk_generation_and_repair_cancellation_release_private_setup(
         entered = asyncio.Event()
 
         async def wait(call: int) -> None:
-            if call == (1 if phase == "generation" else 2):
+            if call == 1:
                 entered.set()
                 await asyncio.Event().wait()
 
         h.wire.on_call = wait
-        if phase == "repair":
-            h.wire.replies = ["{malformed"]
         pending = asyncio.create_task(h.service.parse(h.request(cookie)))
         await asyncio.wait_for(entered.wait(), timeout=2)
         pending.cancel()

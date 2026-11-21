@@ -81,6 +81,9 @@ export function syntheticReview(
     setupId,
     cvProfile: hasProfile ? value : null,
     facts: hasProfile ? facts : [],
+    processingOutcome: hasProfile ? "COMPLETE" : null,
+    interviewReady: true,
+    notices: [],
     removedFactIds: [...removedIds],
     extraction: {},
   };
