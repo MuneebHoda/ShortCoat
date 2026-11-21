@@ -11,7 +11,7 @@ from re import fullmatch
 from typing import Literal, Protocol, cast, get_args
 
 from matchwise_core.instructions.models import BlockBudget
-from matchwise_core.selection import SelectionResult
+from matchwise_core.selection import ScriptedItem, SelectionResult, ShortlistResult
 
 ActionKind = Literal[
     "tick",
@@ -99,6 +99,14 @@ _ORDER: tuple[Block, ...] = (
     "applicant_questions",
     "close",
 )
+_V2_ORDER: tuple[Block, ...] = (
+    "open",
+    "fit",
+    "competency",
+    "application",
+    "applicant_questions",
+    "close",
+)
 _KINDS = frozenset(get_args(ActionKind))
 _ITEM_ACTIONS = frozenset(
     (
@@ -163,6 +171,7 @@ class Action:
     phrase_id: int | None = None
     # Coaching reopens applicant questions; fixed lines restore their prior state.
     reply_reopens: bool = True
+    selected_item_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +223,40 @@ class InterviewState:
     invalid_action_count: int = 0
     end_reason: EndReason | None = None
     error_code: ErrorCode | None = None
+    conversation_version: Literal["v1", "v2"] = "v1"
+    shortlist_domains: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    optional_item_id: str | None = None
+    reserved_item_ids: tuple[str, ...] = ()
+
+    @property
+    def covered_domains(self) -> tuple[str, ...]:
+        return tuple(
+            d for d, ids in self.shortlist_domains if any(i in self.asked_item_ids for i in ids)
+        )
+
+    @property
+    def eligible_competency_ids(self) -> tuple[str, ...]:
+        """Unreserved alternatives; only completed main playback establishes coverage."""
+        pressure = self.wind_down or self.block_remaining_seconds <= 0
+        minimum = 2 if self.target_minutes == 15 and pressure else len(self.shortlist_domains)
+        if self.closing_due or len(self.covered_domains) >= minimum:
+            return (
+                (self.optional_item_id,)
+                if (
+                    not pressure
+                    and not self.closing_due
+                    and self.optional_item_id is not None
+                    and self.optional_item_id not in self.reserved_item_ids
+                )
+                else ()
+            )
+        return tuple(
+            i
+            for domain, ids in self.shortlist_domains
+            if domain not in self.covered_domains
+            for i in ids
+            if i not in self.reserved_item_ids
+        )
 
     @property
     def phase(self) -> Phase:
@@ -269,12 +312,12 @@ class InterviewState:
     @property
     def unasked_item_ids(self) -> tuple[str, ...]:
         return tuple(
-            i for block in _ORDER for i in _items(self, block) if i not in self.asked_item_ids
+            i for block in _order(self) for i in _items(self, block) if i not in self.asked_item_ids
         )
 
     @property
     def unasked_random_item_ids(self) -> tuple[str, ...]:
-        return tuple(i for i in self.selection.random_item_ids if i not in self.asked_item_ids)
+        return tuple(i for i in _items(self, "competency") if i not in self.asked_item_ids)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -309,6 +352,8 @@ def start_interview(
     red_flag_id: str | None = None,
     approved_red_flag_ids: Collection[str] = (),
     acknowledgment_count: int = 0,
+    conversation_version: Literal["v1", "v2"] = "v1",
+    shortlists: ShortlistResult | None = None,
 ) -> InterviewState:
     """Consume #5 IDs and pack.blocks[str(target_minutes)] metadata only.
 
@@ -337,6 +382,35 @@ def start_interview(
     ):
         raise StateError("invalid_plan")
     try:
+        if conversation_version not in ("v1", "v2") or (conversation_version == "v2") != (
+            shortlists is not None
+        ):
+            raise ValueError
+        domains: tuple[tuple[str, tuple[str, ...]], ...] = ()
+        optional = None
+        if shortlists is not None:
+            expected = (
+                ("PROF", "TEAM", "SELF")
+                if target_minutes == 15
+                else ("PROF", "TEAM", "SELF", "REAS", "LEAD")
+            )
+            domains = tuple((d.domain, tuple(i.id for i in d.items)) for d in shortlists.domains)
+            offered = tuple(i for d in shortlists.domains for i in d.items)
+            if shortlists.optional is not None:
+                offered += (shortlists.optional,)
+                optional = shortlists.optional.id
+            if (
+                tuple(d for d, _ in domains) != expected
+                or any(not 2 <= len(ids) <= 3 for _, ids in domains)
+                or any(
+                    not isinstance(i, ScriptedItem)
+                    or i.block != "competency"
+                    or not _identifier(i.id)
+                    for i in offered
+                )
+                or len({i.id for i in offered}) != len(offered)
+            ):
+                raise ValueError
         fixed = selection.fixed
         groups = (
             fixed.open,
@@ -357,6 +431,23 @@ def start_interview(
             or not fixed.fit
             or not fixed.applicant_questions
             or sum(getattr(budgets, name) for name in type(budgets).model_fields) != target_minutes
+            or (
+                shortlists is not None
+                and (
+                    len(fixed.fit) != 2
+                    or any(
+                        i.id
+                        in (
+                            *fixed.open,
+                            *fixed.fit,
+                            *fixed.fit_if_time,
+                            *fixed.applicant_questions,
+                            *application_item_ids,
+                        )
+                        for i in offered
+                    )
+                )
+            )
         ):
             raise ValueError
     except (AttributeError, TypeError, ValueError):
@@ -369,7 +460,14 @@ def start_interview(
         red_flag_id,
         acknowledgment_count,
         _now(clock),
+        conversation_version=conversation_version,
+        shortlist_domains=domains,
+        optional_item_id=optional,
     )
+
+
+def _order(state: InterviewState) -> tuple[Block, ...]:
+    return _V2_ORDER if state.conversation_version == "v2" else _ORDER
 
 
 def _items(state: InterviewState, block: Block) -> tuple[str, ...]:
@@ -378,10 +476,16 @@ def _items(state: InterviewState, block: Block) -> tuple[str, ...]:
         case "open":
             return fixed.open
         case "competency":
+            if state.conversation_version == "v2":
+                return tuple(i for _, ids in state.shortlist_domains for i in ids) + (
+                    (state.optional_item_id,) if state.optional_item_id else ()
+                )
             return state.selection.random_item_ids
         case "application":
             return state.application_item_ids + ((state.red_flag_id,) if state.red_flag_id else ())
         case "fit":
+            if state.conversation_version == "v2":
+                return fixed.fit[:2]
             return fixed.fit + fixed.fit_if_time
         case "applicant_questions":
             return fixed.applicant_questions
@@ -498,7 +602,10 @@ def _enter(state: InterviewState, block: Block) -> InterviewState:
     )
 
 
-def _next(state: InterviewState) -> tuple[InterviewState, tuple[Effect, ...], Rejection | None]:
+def _next(
+    state: InterviewState, selected: str | None = None
+) -> tuple[InterviewState, tuple[Effect, ...], Rejection | None]:
+    incoming = state
     if state.paused or state.disconnected:
         return state, (), "suspended"
     pacing = state.wind_down or (
@@ -527,16 +634,29 @@ def _next(state: InterviewState) -> tuple[InterviewState, tuple[Effect, ...], Re
         effects.append(_effect("stop_output", state))
     fixed = state.selection.fixed
     mandatory = (*fixed.open, *fixed.fit, *fixed.applicant_questions)
-    if state.current_item_id in mandatory and state.current_item_id not in state.asked_item_ids:
+    if state.current_item_id in mandatory and state.current_item_id not in (
+        state.reserved_item_ids if state.conversation_version == "v2" else state.asked_item_ids
+    ):
+        assert state.current_item_id is not None
         updated = _schedule(state, state.current_item_id, "main")
         return updated, (*effects, _effect("ask_question", updated)), None
-    for _ in _ORDER:
+    order = _order(state)
+    for _ in order:
         if state.block == "close":
             return state, tuple(effects), "not_ready"
         items = _items(state, state.block)
         index = state.position + 1
         expired = state.block_remaining_seconds <= 0
         skip = state.block in ("competency", "application") and (expired or state.wind_down)
+        if state.conversation_version == "v2" and state.block == "competency":
+            items = state.eligible_competency_ids
+            if selected is not None:
+                if selected not in items:
+                    return incoming, (), "unauthorized"
+                items = (selected,)
+            index, skip = 0, False
+        elif selected is not None and items and index < len(items):
+            return incoming, (), "unauthorized"
         if not skip:
             while index < len(items):
                 item_id = items[index]
@@ -556,7 +676,7 @@ def _next(state: InterviewState) -> tuple[InterviewState, tuple[Effect, ...], Re
                     "main",
                 )
                 return state, (*effects, _effect("ask_question", state)), None
-        block = _ORDER[_ORDER.index(state.block) + 1]
+        block = order[order.index(state.block) + 1]
         state = _enter(state, block)
         effects.append(Effect("phase_changed"))
         if block == "close":
@@ -598,6 +718,7 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
         or type(action.typed) is not bool
         or type(action.reply_reopens) is not bool
         or (action.phrase_id is not None and type(action.phrase_id) is not int)
+        or (action.selected_item_id is not None and not _identifier(action.selected_item_id))
     ):
         return result(
             replace(state, invalid_action_count=state.invalid_action_count + 1),
@@ -612,6 +733,12 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
     ):
         return result(reason="stale_action")
     if action.kind in _SYSTEM_ACTIONS and action.source != "system":
+        return result(reason="unauthorized")
+    if action.selected_item_id is not None and (
+        action.source != "system"
+        or action.kind != "next_question"
+        or state.conversation_version != "v2"
+    ):
         return result(reason="unauthorized")
     if (
         action.kind
@@ -690,7 +817,7 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
             updated, effects, reason = _next(state)
             return result(updated, effects=(Effect("fallback_next"), *effects), reason=reason)
         case "next_question":
-            updated, effects, reason = _next(state)
+            updated, effects, reason = _next(state, action.selected_item_id)
             return result(updated, effects=effects, reason=reason)
 
     if state.current_item_id is None:
@@ -780,13 +907,15 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
             ):
                 return result(reason="red_flag_limit")
             asked = state.asked_item_ids
-            if item_id not in asked:
+            if item_id not in asked and state.conversation_version == "v1":
                 asked += (item_id,)
             return result(
                 replace(
                     state,
                     stage="speaking",
                     asked_item_ids=asked,
+                    reserved_item_ids=state.reserved_item_ids
+                    + ((item_id,) if item_id not in state.reserved_item_ids else ()),
                     red_flag_asked=state.red_flag_asked or item_id == state.red_flag_id,
                 )
             )
@@ -798,12 +927,26 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
                 if state.nudge_count == 2 and not state.paused and not state.disconnected
                 else ()
             )
-            return result(replace(state, stage="waiting", silence_ns=0), effects=effects)
+            asked = state.asked_item_ids
+            if (
+                state.conversation_version == "v2"
+                and state.output_kind in ("main", "repeat")
+                and state.current_item_id not in asked
+            ):
+                asked += (state.current_item_id,)
+            return result(
+                replace(state, stage="waiting", silence_ns=0, asked_item_ids=asked), effects=effects
+            )
         case "answer_started":
             if (
                 state.stage != "waiting"
                 and not (state.stage == "interrupted" and state.interrupted)
-                or state.current_item_id not in state.asked_item_ids
+                or state.current_item_id
+                not in (
+                    state.reserved_item_ids
+                    if state.conversation_version == "v2"
+                    else state.asked_item_ids
+                )
                 or (state.muted and not action.typed)
             ):
                 return result(reason="not_ready")
@@ -823,7 +966,9 @@ def transition(state: InterviewState, action: object, *, clock: Clock) -> Transi
             if state.stage != "answering":
                 return result(reason="not_answering")
             completed = state.completed_item_ids
-            if state.current_item_id not in completed:
+            if state.current_item_id not in completed and (
+                state.conversation_version == "v1" or state.current_item_id in state.asked_item_ids
+            ):
                 completed += (state.current_item_id,)
             return result(
                 replace(
