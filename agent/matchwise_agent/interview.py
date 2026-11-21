@@ -34,6 +34,7 @@ from .prompts import (
     DirectorMove,
     DirectorSource,
     DirectorStamp,
+    DirectorTranscript,
     LiveModelAdapter,
     ModelMetrics,
     ModelPort,
@@ -240,10 +241,59 @@ class InterviewCoordinator:
         self._authorization_revision = self._note_serial = self._eligible_revision = 0
         self._question_token = 0
         self._eligible_signature: tuple[tuple[str, ...], int] | None = None
+        self._director_transcript = DirectorTranscript()
+        self._director_began: float | None = None
+        self._director_changed = 0.0
 
     def _invalidate_director(self) -> None:
         self._authorization_revision += 1
         self._answer_stamp = None
+        self._director_transcript = DirectorTranscript()
+        self._director_began = None
+
+    def ingest_director_transcript(self, text: str, *, is_final: bool) -> None:
+        """Public endpoint hypotheses are data; only the completed-turn hook commits an answer."""
+        state = self._state
+        if (
+            self._closed
+            or not self._ready
+            or state.conversation_version != "v2"
+            or state.block != "competency"
+            or state.paused
+            or state.disconnected
+            or state.muted
+            or state.stage == "answering"
+            and (state.typed_answer or self._director_began is None)
+            or state.end_confirmation_pending
+            or state.end_reason is not None
+            or state.stage not in ("waiting", "interrupted", "answering")
+        ):
+            return
+        try:
+            updated = self._director_transcript.update(text, is_final=is_final)
+            if not updated.text and not updated.overlong:
+                return
+            if state.stage != "answering":
+                started = transition(
+                    state,
+                    Action(
+                        "answer_started", state.current_item_id, state.turn_id, source="student"
+                    ),
+                    clock=self._clock,
+                )
+                if not started.accepted:
+                    return
+                self._state = started.state
+                self._director_began = self._clock.now()
+            if updated.revision != self._director_transcript.revision:
+                self._director_changed = self._clock.now()
+            self._director_transcript = updated
+            if updated.text is not None:
+                self.capture_director_answer(updated.text, revision=updated.revision)
+            else:
+                self._answer_stamp = None
+        except (PromptError, CoordinatorError):
+            return
 
     def current_director_authority(self) -> DirectorAuthority:
         """Recompute code authority; historical mentions never alter coverage."""
@@ -1077,17 +1127,25 @@ class InterviewCoordinator:
     async def record_answer(self, text: str, *, typed: bool = False) -> Transition:
         if type(text) is not str or not text.strip() or type(typed) is not bool:
             return Transition(self._state, False, reason="invalid_action")
+        continuing = self._state.conversation_version == "v2" and self._state.stage == "answering"
+        if continuing and not typed and (self._state.typed_answer or self._state.muted):
+            return Transition(self._state, False, reason="not_ready")
+        takeover = continuing and typed and not self._state.typed_answer
         await self.cancel_output(interrupted=True)
-        started = transition(
-            self._state,
-            Action(
-                "answer_started",
-                self._state.current_item_id,
-                self._state.turn_id,
-                source="student",
-                typed=typed,
-            ),
-            clock=self._clock,
+        started = (
+            Transition(self._state, True)
+            if continuing
+            else transition(
+                self._state,
+                Action(
+                    "answer_started",
+                    self._state.current_item_id,
+                    self._state.turn_id,
+                    source="student",
+                    typed=typed,
+                ),
+                clock=self._clock,
+            )
         )
         self._state = started.state
         if not started.accepted:
@@ -1105,9 +1163,18 @@ class InterviewCoordinator:
         )
         self._state = finished.state
         if finished.accepted:
+            if takeover:
+                self._state = replace(self._state, typed_answer=True)
+                finished = replace(finished, state=self._state)
+                self._invalidate_director()
             if self._state.conversation_version == "v2" and self._state.block == "competency":
                 revision = self._answer_stamp.transcript_revision + 1 if self._answer_stamp else 1
                 try:
+                    finalized = self._director_transcript.finalize(text)
+                    self._director_transcript = replace(
+                        finalized, revision=max(revision, finalized.revision)
+                    )
+                    revision = self._director_transcript.revision
                     self.capture_director_answer(text, revision=revision, final=True)
                 except PromptError:
                     # Keep the full answer; bounded planning is optional.
@@ -1139,7 +1206,7 @@ class InterviewCoordinator:
         if self._state.conversation_version == "v2" and (
             self._state.end_reason is not None
             or result.accepted
-            and action.kind in ("pause", "disconnect", "request_end", "technical_failure")
+            and action.kind in ("pause", "disconnect", "request_end", "technical_failure", "mute")
         ):
             self._invalidate_director()
         if result.accepted and action.kind not in (
@@ -1242,6 +1309,8 @@ class InterviewCoordinator:
         self._application = ()
         self._context = None
         self._answer_stamp = None
+        self._director_transcript = DirectorTranscript()
+        self._director_began = None
         self._shortlists = None
         self._audio_observer = None
         self._caption_observer = None

@@ -11,7 +11,7 @@ import httpx2
 import pytest
 from live_fixtures import make_instructions
 from livekit.agents import AgentSession, JobContext
-from livekit.agents.voice.events import SessionUsageUpdatedEvent
+from livekit.agents.voice.events import SessionUsageUpdatedEvent, UserInputTranscribedEvent
 from matchwise_agent import bound_runtime
 from matchwise_agent.config import AgentSettings
 from matchwise_agent.controls import InterviewRuntime, LifecycleSink
@@ -22,8 +22,54 @@ from matchwise_core.interview_contracts import ContextDispatch
 from pydantic import SecretStr
 from test_audio_runtime import ENV
 from test_controls import make_runtime, ready, request
+from test_interview import harness, reach
 from test_room_controls import context
 from test_usage import sdk_usage
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_director_listener_is_v2_only_and_owned_cleanup_removes_it(
+    tmp_path: Path,
+    version: str,
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2" if version == "v2" else "v1")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1" if version == "v2" else value.plan.open[0].id)
+        callbacks: dict[str, Any] = {}
+        removed: list[str] = []
+
+        class Session:
+            def on(self, name: str, callback: Any) -> None:
+                assert name not in callbacks
+                callbacks[name] = callback
+
+            def off(self, name: str, callback: Any) -> None:
+                assert callbacks.pop(name) is callback
+                removed.append(name)
+
+        session = cast(AgentSession[None], Session())
+        runtime = cast(InterviewRuntime, SimpleNamespace(coordinator=coordinator))
+        async with AsyncExitStack() as resources:
+            resources.callback(bound_runtime._bind_director_input(session, runtime))
+            if version == "v2":
+                receive = callbacks["user_input_transcribed"]
+                receive(UserInputTranscribedEvent(transcript="First segment.", is_final=True))
+                receive(UserInputTranscribedEvent(transcript="Old hypothesis.", is_final=False))
+                receive(UserInputTranscribedEvent(transcript="Corrected segment.", is_final=False))
+                stamp = coordinator.current_director_stamp
+                assert stamp is not None
+                assert stamp.captured_answer == "First segment. Corrected segment."
+                assert coordinator.state.stage == "answering"
+                assert not value.model.requests
+            else:
+                assert not callbacks and coordinator.state.stage == "waiting"
+        assert not callbacks
+        assert removed == (["user_input_transcribed"] if version == "v2" else [])
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("lost_context", [False, True])

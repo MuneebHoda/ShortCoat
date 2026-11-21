@@ -14,7 +14,7 @@ from live_fixtures import EVALUATOR, INTERNAL, make_instructions, make_plan
 from matchwise_agent.interview import InterviewCoordinator, TerminalSnapshot
 from matchwise_agent.prompts import DirectorCandidate, StudentContext, validate_director_note
 from matchwise_agent.speech import PlaybackResult
-from matchwise_agent.state import Action
+from matchwise_agent.state import Action, ActionKind
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.selection import LiveItem, LivePlan, NaturalItem, SelectionResult
 from state_fixtures import FakeClock, make_shortlists
@@ -137,6 +137,236 @@ def director_note(value: Harness, *, follow_up: bool = False) -> DirectorCandida
         current_stamp=stamp,
         guard=coordinator._guard,
     )
+
+
+def test_partial_intake_replaces_segments_and_finalizes_one_answer(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        original = coordinator.state
+        coordinator.ingest_director_transcript("Earlier setup.", is_final=True)
+        coordinator.ingest_director_transcript("I led the project.", is_final=False)
+        value.clock.advance(1)
+        coordinator.ingest_director_transcript(
+            "The resident led; I collected data.", is_final=False
+        )
+        stamp = coordinator.current_director_stamp
+        assert stamp is not None
+        assert stamp.captured_answer == "Earlier setup. The resident led; I collected data."
+        assert stamp.answer_serial == original.answer_turn + 1
+        assert stamp.question_output_token == original.turn_id
+        assert coordinator.state.stage == "answering" and not coordinator.state.nudge_due
+        assert coordinator._director_began == 0 and coordinator._director_changed == 1
+        assert coordinator.state.asked_item_ids == original.asked_item_ids
+        final = "Earlier setup.\nThe resident led; I collected data.\tFinal conclusion."
+        assert (await coordinator.record_answer(final)).accepted
+        final_stamp = coordinator.current_director_stamp
+        assert final_stamp is not None and final_stamp.final
+        assert final_stamp.answer_serial == stamp.answer_serial == coordinator.state.answer_turn
+        assert final_stamp.note_id == stamp.note_id
+        assert final_stamp.captured_answer == coordinator.history[-1].text == final
+        assert not (await coordinator.record_answer(final)).accepted
+        assert not value.model.requests
+        await coordinator.aclose()
+        assert coordinator._director_transcript.text == "" and coordinator._director_began is None
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "action,resume",
+    [
+        ("pause", "resume"),
+        ("disconnect", "reconnect"),
+        ("mute", "unmute"),
+        ("request_end", "cancel_end"),
+    ],
+)
+def test_partial_intake_suspension_and_resume(
+    tmp_path: Path,
+    action: ActionKind,
+    resume: ActionKind,
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        previous_serial = coordinator.state.answer_turn
+        coordinator.ingest_director_transcript("Before suspension.", is_final=False)
+        assert (await coordinator.handle(Action(action, source="system"))).accepted
+        snapshot = coordinator._director_transcript
+        history = coordinator.history
+        coordinator.ingest_director_transcript("Ignored suspended text.", is_final=True)
+        assert coordinator._director_transcript == snapshot
+        assert coordinator.current_director_stamp is None and coordinator.history == history
+        assert not (await coordinator.record_answer("Suspended final.")).accepted
+        if action != "mute":
+            assert not (
+                await coordinator.record_answer("Suspended typed final.", typed=True)
+            ).accepted
+            assert not coordinator.state.typed_answer and coordinator.history == history
+        assert (await coordinator.handle(Action(resume, source="system"))).accepted
+        value.clock.advance(2)
+        coordinator.ingest_director_transcript("Post-resume tail only.", is_final=False)
+        assert coordinator._director_began is None and coordinator.current_director_stamp is None
+        assert coordinator._director_transcript == snapshot
+        final = "Before suspension. Full resumed correction."
+        assert (await coordinator.record_answer(final)).accepted
+        assert coordinator.history[-1].text == final
+        stamp = coordinator.current_director_stamp
+        assert stamp is not None and stamp.captured_answer == final
+        assert coordinator.state.answer_turn == previous_serial + 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_partial_intake_preserves_whole_overlong_final_and_recovers_correction(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("x" * 16001, is_final=False)
+        assert (
+            coordinator._director_transcript.overlong and coordinator.current_director_stamp is None
+        )
+        complete = "Original setup. " + "x" * 16001 + " Final correction."
+        assert (await coordinator.record_answer(complete)).accepted
+        assert coordinator.history[-1].text == complete
+        assert coordinator.current_director_stamp is None
+        assert (await coordinator.respond()).delivered
+        coordinator.ingest_director_transcript("y" * 16001, is_final=False)
+        assert (await coordinator.record_answer("Corrected bounded final.")).accepted
+        stamp = coordinator.current_director_stamp
+        assert stamp is not None and stamp.captured_answer == "Corrected bounded final."
+        assert not value.model.requests
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_partial_intake_ignores_v1_invalid_data_and_false_interruption(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        legacy = harness(tmp_path / "legacy")
+        await legacy.coordinator.prepare()
+        await reach(legacy, legacy.plan.open[0].id)
+        before = legacy.coordinator.state
+        legacy.coordinator.ingest_director_transcript("Ignored v1 text.", is_final=True)
+        assert legacy.coordinator.state == before
+        await legacy.coordinator.aclose()
+
+        value = harness(tmp_path / "v2", conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        before = coordinator.state
+        for invalid in ("", "\x00Injected control", "\ud800"):
+            coordinator.ingest_director_transcript(invalid, is_final=False)
+            assert coordinator.state == before and coordinator.current_director_stamp is None
+        coordinator._state = replace(before, stage="speaking")
+        coordinator.ingest_director_transcript("Not an accepted interruption.", is_final=False)
+        assert coordinator.state.stage == "speaking"
+        interrupted = await coordinator.handle(
+            Action(
+                "false_interruption",
+                coordinator.state.current_item_id,
+                coordinator.state.turn_id,
+                source="system",
+            )
+        )
+        assert interrupted.accepted
+        coordinator.ingest_director_transcript("False interruption text.", is_final=True)
+        assert interrupted.state.stage == "interrupted" and not interrupted.state.interrupted
+        assert coordinator.state == interrupted.state
+        assert coordinator.current_director_stamp is None
+        assert coordinator._director_began is None
+        value.clock.advance(2)
+        resumed = await coordinator.handle(
+            Action(
+                "output_resumed",
+                coordinator.state.current_item_id,
+                coordinator.state.turn_id,
+                source="system",
+            )
+        )
+        assert resumed.accepted and resumed.state.stage == "speaking"
+        coordinator.ingest_director_transcript("Still playing the question.", is_final=False)
+        assert coordinator.state == resumed.state and coordinator.current_director_stamp is None
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("muted", [False, True])
+def test_explicit_typed_answer_takes_over_partial_once(tmp_path: Path, muted: bool) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Noisy microphone fragment.", is_final=False)
+        partial = coordinator.current_director_stamp
+        assert partial is not None
+        if muted:
+            assert (await coordinator.handle(Action("mute", source="student"))).accepted
+        original_history = coordinator.history
+        assert (await coordinator.record_answer("Explicit typed final.", typed=True)).accepted
+        typed = coordinator.current_director_stamp
+        assert typed is not None and typed.final
+        assert typed.note_id != partial.note_id and typed.identity != partial.identity
+        assert typed.answer_serial == partial.answer_serial == coordinator.state.answer_turn
+        assert coordinator.state.typed_answer and coordinator.history[-1].typed
+        assert len(coordinator.history) == len(original_history) + 1
+        snapshot = coordinator._director_transcript
+        coordinator.ingest_director_transcript("Late microphone segment.", is_final=True)
+        assert not (await coordinator.record_answer("Late microphone final.")).accepted
+        assert coordinator._director_transcript == snapshot
+        assert coordinator.current_director_stamp == typed
+        assert len(coordinator.history) == len(original_history) + 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_partial_intake_ignores_explicitly_typed_open_answer(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (
+            await coordinator.handle(
+                Action(
+                    "answer_started",
+                    coordinator.state.current_item_id,
+                    coordinator.state.turn_id,
+                    source="student",
+                    typed=True,
+                )
+            )
+        ).accepted
+        state, history = coordinator.state, coordinator.history
+        snapshot = coordinator._director_transcript
+        coordinator.ingest_director_transcript("Ignored microphone segment.", is_final=True)
+        assert coordinator.state == state and coordinator.history == history
+        assert (
+            coordinator._director_transcript == snapshot
+            and coordinator.current_director_stamp is None
+        )
+        assert not (await coordinator.record_answer("Wrong spoken final.")).accepted
+        assert (
+            await coordinator.record_answer("Explicit typed complete answer.", typed=True)
+        ).accepted
+        assert coordinator.history[-1].typed
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
 
 
 def test_v2_partial_to_final_keeps_answer_identity_across_speech_cancel(tmp_path: Path) -> None:
