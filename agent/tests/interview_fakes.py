@@ -158,7 +158,7 @@ class FakeSpeech:
             outcome = (
                 PlaybackResult(True, False, self.partial_text)
                 if self.cancelled
-                else PlaybackResult(True, True, text)
+                else PlaybackResult(True, True, text, evidence="sdk_complete")
             )
         if outcome.spoken_text:
             self.captions.append(outcome.spoken_text)

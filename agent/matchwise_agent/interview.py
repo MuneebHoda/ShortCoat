@@ -6,6 +6,7 @@ answer. The host supplies ticks, trusted input and provider/session ownership.
 """
 
 import asyncio
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NoReturn
@@ -20,6 +21,7 @@ from matchwise_core.selection import (
     RandomSource,
     ScriptedItem,
     SelectionResult,
+    ShortlistResult,
     project_live_plan,
 )
 
@@ -27,11 +29,20 @@ from .control import Control, ControlParser, OutputGuard, ParsedReply
 from .live_llm import LiveInterviewLLM
 from .prompts import (
     ConversationTurn,
+    DirectorAuthority,
+    DirectorCandidate,
+    DirectorMove,
+    DirectorSource,
+    DirectorStamp,
     LiveModelAdapter,
     ModelMetrics,
     ModelPort,
+    PromptError,
     StudentContext,
     build_prompt,
+    final_note_is_current,
+    project_director_facts,
+    validate_director_note,
 )
 from .speech import LiveKitSpeech, SpeechPort
 from .state import Action, Clock, InterviewState, Transition, start_interview, transition
@@ -108,6 +119,7 @@ class _Choice:
     asset_key: str | None = None
     item_id: str | None = None
     ack_id: int | None = None
+    director_candidate: DirectorCandidate | None = None
 
 
 @dataclass(slots=True, repr=False)
@@ -134,6 +146,8 @@ class InterviewCoordinator:
         red_flag_id: str | None = None,
         red_flag_wording: str | None = None,
         provider_recovery: bool = False,
+        conversation_version: Literal["v1", "v2"] = "v1",
+        shortlists: ShortlistResult | None = None,
     ) -> None:
         failed = False
         try:
@@ -170,6 +184,8 @@ class InterviewCoordinator:
                 red_flag_id=red_flag_id,
                 approved_red_flag_ids=tuple(r.id for r in approved_red_flags),
                 acknowledgment_count=len(core.acknowledgments.phrases),
+                conversation_version=conversation_version,
+                shortlists=shortlists,
             )
             guard = OutputGuard(core.blocked_phrases)
             build_prompt(core, specialty, plan, state, context, (), application_items=app)
@@ -195,6 +211,11 @@ class InterviewCoordinator:
             for i in group
         }
         self._guard = guard
+        self._shortlists = shortlists
+        if shortlists is not None:
+            self._items.update((i.id, i) for d in shortlists.domains for i in d.items)
+            if shortlists.optional is not None:
+                self._items[shortlists.optional.id] = shortlists.optional
         self._state = state
         self._clock = clock
         self._rng = rng
@@ -215,6 +236,201 @@ class InterviewCoordinator:
         self._caption_observer: Callable[[ConversationTurn], None] | None = None
         self._terminal_observer: Callable[[TerminalSnapshot], None] | None = None
         self._ending_observer: Callable[[], None] | None = None
+        self._answer_stamp: DirectorStamp | None = None
+        self._authorization_revision = self._note_serial = self._eligible_revision = 0
+        self._question_token = 0
+        self._eligible_signature: tuple[tuple[str, ...], int] | None = None
+
+    def _invalidate_director(self) -> None:
+        self._authorization_revision += 1
+        self._answer_stamp = None
+
+    def current_director_authority(self) -> DirectorAuthority:
+        """Recompute code authority; historical mentions never alter coverage."""
+        # Preview time without consuming events; asynchronous delivery owns cleanup.
+        state = transition(self._state, Action("tick", source="system"), clock=self._clock).state
+        if (
+            state.conversation_version != "v2"
+            or state.block != "competency"
+            or state.current_item_id is None
+        ):
+            raise CoordinatorError("director_not_ready")
+        suspended = (
+            state.paused
+            or state.disconnected
+            or state.end_confirmation_pending
+            or state.end_reason is not None
+        )
+        ids = () if suspended else state.eligible_competency_ids
+        remaining = (
+            0
+            if (
+                suspended
+                or state.wind_down
+                or state.closing_due
+                or state.block_remaining_seconds <= 0
+                or state.current_item_id not in state.asked_item_ids
+            )
+            else 2 - state.follow_up_count
+        )
+        signature = (ids, remaining)
+        if signature != self._eligible_signature:
+            self._eligible_revision += 1
+            self._eligible_signature = signature
+        offered = tuple(item for i in ids if isinstance(item := self._items[i], ScriptedItem))
+        assert self._context is not None
+        moves: tuple[DirectorMove, ...] = ()
+        if offered:
+            moves += ("next_question",)
+        if remaining:
+            moves += ("follow_up",)
+        return DirectorAuthority(
+            moves,
+            state.current_item_id,
+            offered,
+            project_director_facts(self._context),
+            remaining,
+            self._eligible_revision,
+            self.history,
+        )
+
+    @property
+    def current_director_item(self) -> ScriptedItem | None:
+        item = self._items.get(self._state.current_item_id or "")
+        return item if isinstance(item, ScriptedItem) else None
+
+    @property
+    def current_director_stamp(self) -> DirectorStamp | None:
+        if self._answer_stamp is None:
+            return None
+        authority = self.current_director_authority()
+        return replace(
+            self._answer_stamp,
+            authorization_revision=self._authorization_revision,
+            eligible_revision=authority.eligible_revision,
+        )
+
+    def capture_director_answer(
+        self,
+        text: str,
+        *,
+        revision: int,
+        final: bool = False,
+        replace_note: bool = False,
+        source: DirectorSource | None = None,
+    ) -> DirectorStamp:
+        """Memory-only answer snapshot; callers retain the originally considered stamp."""
+        authority = self.current_director_authority()
+        state = self._state
+        if (
+            state.stage not in ("waiting", "interrupted", "answering", "answered")
+            or state.paused
+            or state.disconnected
+            or state.end_confirmation_pending
+        ):
+            raise CoordinatorError("director_not_ready")
+        previous = self._answer_stamp
+        if previous is not None and (
+            revision < previous.transcript_revision or (previous.final and not final)
+        ):
+            raise CoordinatorError("invalid_answer_revision")
+        if previous is None or replace_note:
+            self._note_serial += 1
+        stamp = DirectorStamp(
+            self._note_serial,
+            self._authorization_revision,
+            self._question_token,
+            state.answer_turn if state.stage == "answered" else state.answer_turn + 1,
+            authority.parent_item_id,
+            revision,
+            authority.eligible_revision,
+            text,
+            final,
+            source if previous is None or replace_note else previous.source,
+        )
+        self._answer_stamp = stamp
+        return stamp
+
+    async def deliver_director_candidate(self, candidate: DirectorCandidate) -> TurnResult:
+        """Revalidate untrusted dataclass fields and live authority immediately before speech."""
+        if (
+            not self._ready
+            or self._closed
+            or self._task is not None
+            or self._state.stage != "answered"
+        ):
+            return TurnResult("not_ready")
+        self._task = asyncio.current_task()
+        delivering = False
+        try:
+            ticked = self._trial((Action("tick", source="system"),))
+            if ticked is None:
+                return TurnResult("closed")
+            self._state = ticked
+            authority = self.current_director_authority()
+            stamp = self.current_director_stamp
+            if stamp is None or not final_note_is_current(
+                candidate, current_stamp=stamp, final_answer=stamp.captured_answer
+            ):
+                return TurnResult("rejected")
+            checked = validate_director_note(
+                json.dumps(
+                    {
+                        "move": candidate.move,
+                        "item": candidate.item,
+                        "cv": candidate.cv,
+                        "hook": candidate.hook,
+                        "ask": candidate.ask,
+                    }
+                ),
+                authority=authority,
+                input_stamp=candidate.stamp,
+                current_stamp=stamp,
+                guard=self._guard,
+            )
+            command = Action(
+                checked.move,
+                self._state.current_item_id,
+                self._state.turn_id,
+                source="system",
+                selected_item_id=checked.item if checked.move == "next_question" else None,
+            )
+            planned = self._trial((command,))
+            if (
+                planned is None
+                or planned.current_item_id != checked.item
+                or planned.output_kind
+                != ("main" if checked.move == "next_question" else "follow_up")
+            ):
+                return TurnResult("rejected")
+            choice = _Choice(
+                (command,),
+                "question",
+                checked.ask,
+                item_id=checked.item,
+                director_candidate=checked,
+            )
+            delivering = True
+            delivered = await self._deliver(choice, self._epoch)
+            return TurnResult("delivered" if delivered else "cancelled", delivered, checked.item)
+        except asyncio.CancelledError:
+            self._count("cancellations")
+            await self._cancel_delivery()
+            return TurnResult("cancelled")
+        except Exception:
+            if delivering:
+                self._count("provider_failures")
+                await self.provider_failure()
+                return TurnResult("provider_failed")
+            return TurnResult("rejected")
+        finally:
+            self._task = None
+            if not self._closed:
+                self._state = transition(
+                    self._state, Action("tick", source="system"), clock=self._clock
+                ).state
+            if self._state.end_reason is not None:
+                await self._finish_terminal()
 
     def bind_runtime(
         self,
@@ -454,6 +670,8 @@ class InterviewCoordinator:
                     r.id for r in self._core.cv_question_templates.red_flag_protocol.types
                 ),
                 acknowledgment_count=self._state.acknowledgment_count,
+                conversation_version=self._state.conversation_version,
+                shortlists=self._shortlists,
             )
             self._ready = True
         except asyncio.CancelledError:
@@ -518,6 +736,33 @@ class InterviewCoordinator:
         async def started() -> None:
             if self._closed or epoch != self._epoch:
                 raise asyncio.CancelledError
+            if choice.director_candidate is not None:
+                if self._trial((Action("tick", source="system"),)) is None:
+                    raise asyncio.CancelledError
+                try:
+                    note, stamp = choice.director_candidate, self.current_director_stamp
+                    authority = self.current_director_authority()
+                    if stamp is None or not final_note_is_current(
+                        note, current_stamp=stamp, final_answer=stamp.captured_answer
+                    ):
+                        raise asyncio.CancelledError
+                    validate_director_note(
+                        json.dumps(
+                            {
+                                "move": note.move,
+                                "item": note.item,
+                                "cv": note.cv,
+                                "hook": note.hook,
+                                "ask": note.ask,
+                            }
+                        ),
+                        authority=authority,
+                        input_stamp=note.stamp,
+                        current_stamp=stamp,
+                        guard=self._guard,
+                    )
+                except (PromptError, CoordinatorError):
+                    raise asyncio.CancelledError from None
             if choice.ack_id is not None:
                 acknowledgment = transition(
                     self._state,
@@ -548,6 +793,9 @@ class InterviewCoordinator:
                 if not confirmation.accepted:
                     raise asyncio.CancelledError
                 candidate = confirmation.state
+                if candidate.conversation_version == "v2" and candidate.output_kind != "nudge":
+                    self._invalidate_director()
+                    self._question_token = candidate.turn_id
             self._state = candidate
             delivery.started = True
             delivery.token = candidate.turn_id
@@ -561,15 +809,26 @@ class InterviewCoordinator:
             if not delivery.started or not outcome.started or epoch != self._epoch:
                 await self._cancel_delivery()
                 return False
-            if outcome.spoken_text and choice.text.startswith(outcome.spoken_text):
-                self._record_turn(
-                    ConversationTurn("assistant", outcome.spoken_text, item_id=choice.item_id)
-                )
-            elif outcome.completed:
+            completed = outcome.completed and (
+                self._state.conversation_version == "v1" or outcome.evidence == "sdk_complete"
+            )
+            if self._state.conversation_version == "v2" and completed:
                 self._record_turn(
                     ConversationTurn("assistant", choice.text, item_id=choice.item_id)
                 )
-            if not outcome.completed:
+            elif (
+                self._state.conversation_version == "v1"
+                and outcome.spoken_text
+                and choice.text.startswith(outcome.spoken_text)
+            ):
+                self._record_turn(
+                    ConversationTurn("assistant", outcome.spoken_text, item_id=choice.item_id)
+                )
+            elif self._state.conversation_version == "v1" and outcome.completed:
+                self._record_turn(
+                    ConversationTurn("assistant", choice.text, item_id=choice.item_id)
+                )
+            if not completed:
                 if self._state.turn_id == delivery.token and self._state.stage == "speaking":
                     self._state = transition(
                         self._state,
@@ -696,6 +955,22 @@ class InterviewCoordinator:
         model_attempts = 0
         exhausted = False
         try:
+            if self._state.conversation_version == "v2":
+                commands = (self._scope("next_question"),)
+                candidate = self._trial(commands)
+                if candidate is None:
+                    return TurnResult("not_ready")
+                if candidate.block == "close":
+                    self._state = candidate
+                    await self.handle(Action("close", source="system"))
+                    return TurnResult("closed")
+                choice = self._source_question(commands, candidate)
+                if choice is None:
+                    return TurnResult("rejected")
+                delivered = await self._deliver(choice, epoch)
+                return TurnResult(
+                    "delivered" if delivered else "cancelled", delivered, choice.item_id
+                )
             await self._maybe_acknowledge(epoch)
             if epoch != self._epoch:
                 return TurnResult("cancelled")
@@ -830,9 +1105,20 @@ class InterviewCoordinator:
         )
         self._state = finished.state
         if finished.accepted:
-            self._record_turn(
-                ConversationTurn("user", text, typed=typed, item_id=self._state.current_item_id)
-            )
+            if self._state.conversation_version == "v2" and self._state.block == "competency":
+                revision = self._answer_stamp.transcript_revision + 1 if self._answer_stamp else 1
+                try:
+                    self.capture_director_answer(text, revision=revision, final=True)
+                except PromptError:
+                    # Keep the full answer; bounded planning is optional.
+                    self._invalidate_director()
+            item_id = self._state.current_item_id
+            if (
+                self._state.conversation_version == "v2"
+                and item_id not in self._state.asked_item_ids
+            ):
+                item_id = None  # Unknown/partial delivery must not become assessed evidence later.
+            self._record_turn(ConversationTurn("user", text, typed=typed, item_id=item_id))
         return finished
 
     async def confirmed_end(self) -> Transition:
@@ -850,6 +1136,12 @@ class InterviewCoordinator:
             return Transition(self._state, False, reason="unauthorized")
         result = transition(self._state, action, clock=self._clock)
         self._state = result.state
+        if self._state.conversation_version == "v2" and (
+            self._state.end_reason is not None
+            or result.accepted
+            and action.kind in ("pause", "disconnect", "request_end", "technical_failure")
+        ):
+            self._invalidate_director()
         if result.accepted and action.kind not in (
             "tick",
             "question_finished",
@@ -949,6 +1241,8 @@ class InterviewCoordinator:
         self._items.clear()
         self._application = ()
         self._context = None
+        self._answer_stamp = None
+        self._shortlists = None
         self._audio_observer = None
         self._caption_observer = None
         self._terminal_observer = None

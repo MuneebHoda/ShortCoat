@@ -12,8 +12,14 @@ from matchwise_agent.state import (
     start_interview,
     transition,
 )
-from matchwise_core.instructions.models import BlockBudget
-from matchwise_core.selection import FixedSelection, SelectionResult
+from matchwise_core.instructions.models import BlockBudget, DomainId
+from matchwise_core.selection import (
+    DomainShortlist,
+    FixedSelection,
+    ScriptedItem,
+    SelectionResult,
+    ShortlistResult,
+)
 
 
 class FakeClock:
@@ -56,6 +62,33 @@ def make_budget(target_minutes: Literal[15, 30]) -> BlockBudget:
     return BlockBudget(open=3, competency=13, application=6, fit=3, applicant_questions=3, close=2)
 
 
+def make_shortlists(
+    target_minutes: Literal[15, 30] = 15, *, optional: bool = False
+) -> ShortlistResult:
+    domains: tuple[DomainId, ...] = (
+        ("PROF", "TEAM", "SELF")
+        if target_minutes == 15
+        else ("PROF", "TEAM", "SELF", "REAS", "LEAD")
+    )
+    return ShortlistResult(
+        tuple(
+            DomainShortlist(
+                domain,
+                tuple(
+                    ScriptedItem(
+                        f"{domain}-{i}", "competency", f"Synthetic {domain} question {i}?", (), None
+                    )
+                    for i in (1, 2)
+                ),
+            )
+            for domain in domains
+        ),
+        ScriptedItem("OPT-RAP-1", "competency", "Synthetic optional question?", (), None)
+        if optional
+        else None,
+    )
+
+
 def make_state(
     clock: FakeClock,
     target_minutes: Literal[15, 30] = 15,
@@ -64,6 +97,8 @@ def make_state(
     red_flag_id: str | None = None,
     approved_red_flag_ids: Collection[str] = ("RF-GAP",),
     acknowledgment_count: int = 3,
+    conversation_version: Literal["v1", "v2"] = "v1",
+    optional: bool = False,
 ) -> InterviewState:
     return start_interview(
         make_selection(),
@@ -74,6 +109,10 @@ def make_state(
         red_flag_id=red_flag_id,
         approved_red_flag_ids=approved_red_flag_ids,
         acknowledgment_count=acknowledgment_count,
+        conversation_version=conversation_version,
+        shortlists=make_shortlists(target_minutes, optional=optional)
+        if conversation_version == "v2"
+        else None,
     )
 
 
