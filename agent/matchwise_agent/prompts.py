@@ -10,7 +10,7 @@ import json
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from html import escape
-from re import fullmatch, split
+from re import fullmatch, search, split
 from typing import Literal, NoReturn, Protocol, cast
 from unicodedata import category
 
@@ -393,6 +393,68 @@ class ModelPort(Protocol):
     def stream(self, prompt: PromptBlocks) -> AsyncIterator[str]: ...
 
     async def aclose(self) -> None: ...
+
+
+def build_voice_prompt(
+    core: CoreInstructions,
+    candidate: DirectorCandidate,
+    context: StudentContext,
+    history: Sequence[ConversationTurn],
+) -> PromptBlocks:
+    """Small private Voice projection; never forward the CV, PS or rubric."""
+    facts = dict(project_director_facts(context))
+    resolved = [facts[identifier] for identifier in candidate.cv if identifier in facts]
+    earlier = ""
+    source = candidate.stamp.source
+    if source is not None:
+        index, item, start, end = source
+        if (
+            index < len(history)
+            and history[index].role == "user"
+            and history[index].item_id == item
+            and end <= len(history[index].text)
+        ):
+            earlier = history[index].text[start:end]
+    data = {
+        "purpose": "voice_bridge",
+        "move": candidate.move,
+        "approved_question": candidate.ask,
+        "hook": candidate.hook,
+        "resolved_facts": resolved,
+        "earlier_excerpt": earlier,
+        "latest_answer_tail": candidate.stamp.captured_answer[-1000:],
+        "recent_exchanges": [
+            {"role": turn.role, "text": turn.text[-500:]} for turn in history[-4:]
+        ],
+    }
+    return PromptBlocks(
+        core.voice_v2,
+        _DATA_RULE,
+        (),
+        "untrusted_data\n" + json.dumps(data, ensure_ascii=False),
+    )
+
+
+def validate_voice_bridge(text: str, *, question: str, guard: OutputGuard) -> str:
+    """Reject format/question/praise violations; fall back to code-only speech."""
+    bridge = text.strip()
+    if (
+        not _director_text(bridge, 240)
+        or len(bridge.split()) > 20
+        or any(char in bridge for char in "?？\n\r<>[]{}")
+        or len([part for part in split(r"[.!]", bridge) if part.strip()]) > 1
+        or question.casefold() in bridge.casefold()
+        or search(
+            r"\b(great|excellent|impressive|perfect|outstanding|brilliant|"
+            r"well done|good (answer|job)|score|rating)\b",
+            bridge,
+            flags=2,
+        )
+    ):
+        _raise_safe(PromptError("invalid_voice_bridge"))
+    utterance = f"{bridge} {question}" if bridge else question
+    guard.validate_fixed(utterance)
+    return utterance
 
 
 def _json(value: object) -> str:
