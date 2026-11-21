@@ -405,6 +405,171 @@ def _json(value: object) -> str:
     )
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class DirectorTranscript:
+    """One answer's endpoint segments, not a second history or authority owner."""
+
+    completed: str = ""
+    pending: str = ""
+    revision: int = 0
+    overlong: bool = False
+
+    def __post_init__(self) -> None:
+        _director_require(type(self.revision) is int and self.revision >= 0)
+        _director_require(type(self.overlong) is bool)
+        _director_require(
+            _director_text(self.completed, 16000) and _director_text(self.pending, 16000)
+        )
+        _director_require(not self.overlong or not (self.completed or self.pending))
+        _director_require(self.overlong or len(self.text or "") <= 16000)
+
+    @property
+    def text(self) -> str | None:
+        if self.overlong:
+            return None
+        return self.completed + (" " if self.completed and self.pending else "") + self.pending
+
+    def update(self, text: str, *, is_final: bool) -> "DirectorTranscript":
+        """Replace interim hypotheses; append endpoint finals, including identical segments."""
+        _director_require(type(text) is str and type(is_final) is bool)
+        if self.overlong:
+            return self
+        if len(text) > 16000:
+            return DirectorTranscript(revision=self.revision + 1, overlong=True)
+        _director_require(_director_text(text, 16000))
+        cumulative = self.completed + (" " if self.completed and text else "") + text
+        if len(cumulative) > 16000:
+            return DirectorTranscript(revision=self.revision + 1, overlong=True)
+        return DirectorTranscript(
+            cumulative if is_final else self.completed,
+            "" if is_final else text,
+            self.revision + (cumulative != self.text),
+        )
+
+    def finalize(self, text: str) -> "DirectorTranscript":
+        """Replace speculation with the authoritative whole turn; never normalize its text."""
+        _director_require(type(text) is str)
+        if len(text) > 16000:
+            return DirectorTranscript(revision=self.revision + 1, overlong=True)
+        _director_require(_director_text(text, 16000))
+        return DirectorTranscript(text, revision=self.revision + (text != self.text))
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DirectorInput:
+    prompt: PromptBlocks
+    source: DirectorSource | None
+
+
+def build_director_prompt(
+    core: CoreInstructions,
+    *,
+    authority: DirectorAuthority,
+    state: InterviewState,
+    answer: str,
+    current_item: ScriptedItem | None = None,
+) -> DirectorInput | None:
+    """Bounded opportunities for callbacks, without a semantic-relevance or completeness claim."""
+    _director_require(
+        type(core) is CoreInstructions
+        and type(authority) is DirectorAuthority
+        and type(state) is InterviewState
+    )
+    if not _director_text(answer, 16000) or not answer.strip() or not authority.allowed_moves:
+        return None
+    if current_item is not None or "follow_up" in authority.allowed_moves:
+        if not (
+            type(current_item) is ScriptedItem
+            and current_item.id == authority.parent_item_id
+            and current_item.block == "competency"
+            and current_item.delivery == "scripted"
+            and _director_text(current_item.stem, 600)
+            and current_item.stem.strip()
+            and type(current_item.probes) is tuple
+            and all(type(probe) is str for probe in current_item.probes)
+            and (
+                current_item.behavioral_followup is None
+                or type(current_item.behavioral_followup) is str
+            )
+        ):
+            return None
+    history = authority.history
+    end = len(history)
+    if state.stage == "answered":
+        if not end or history[-1].role != "user" or history[-1].text != answer:
+            return None
+        end -= 1  # The exact current final answer is already rendered separately.
+    pair_indices = [
+        i
+        for i in range(1, end)
+        if (
+            history[i - 1].role == "assistant"
+            and history[i].role == "user"
+            and history[i].item_id is not None
+            and history[i - 1].item_id == history[i].item_id
+        )
+    ][-2:]
+    exchanges: list[dict[str, object]] = []
+    remaining = 4000
+    for index in reversed(pair_indices):
+        question, response = history[index - 1], history[index]
+        size = len(question.text) + len(response.text)
+        if (
+            size <= remaining
+            and _director_text(question.text, 4000)
+            and _director_text(response.text, 4000)
+        ):
+            exchanges.insert(
+                0, {"item": response.item_id, "question": question.text, "answer": response.text}
+            )
+            remaining -= size
+    source: DirectorSource | None = None
+    earlier: dict[str, object] | None = None
+    cutoff = pair_indices[0] - 1 if pair_indices else end
+    for index in range(cutoff - 1, -1, -1):
+        turn = history[index]
+        if (
+            turn.role == "user"
+            and _director_id(turn.item_id)
+            and _director_text(turn.text, 500)
+            and turn.text.strip()
+        ):
+            source = (index, cast(str, turn.item_id), 0, len(turn.text))
+            earlier = {"source": source, "text": turn.text}
+            break
+    data = {
+        "allowed_moves": authority.allowed_moves,
+        "current_item": authority.parent_item_id,
+        "follow_ups_remaining": authority.follow_ups_remaining,
+        "eligible_revision": authority.eligible_revision,
+        "next_items": [_item(item) for item in authority.next_items],
+        "current_bank_item": None
+        if current_item is None
+        else {
+            "id": current_item.id,
+            "stem": current_item.stem,
+            "probes": current_item.probes,
+            "behavioral_followup": current_item.behavioral_followup,
+        },
+        "target_minutes": state.target_minutes,
+        "block_seconds_remaining": state.block_remaining_seconds,
+        "active_elapsed_seconds": state.active_elapsed_seconds,
+        "asked_item_ids": state.asked_item_ids,
+        "current_answer": answer,
+        "recent_exchanges": exchanges,
+        "facts": [{"id": fact_id, "text": text} for fact_id, text in authority.facts],
+        "earlier_answer": earlier,
+    }
+    prompt = PromptBlocks(
+        core.director_v2, "", (), "<untrusted_data>\n" + _json(data) + "\n</untrusted_data>"
+    )
+    # Account for the exact empty-session separator and final-message wrapper in LiveModelAdapter.
+    wrapper = "\n\n<code_turn_instruction>\n\n</code_turn_instruction>"
+    if len(prompt.static) + len(prompt.turn) + len(wrapper) > 32000:
+        return None
+    return DirectorInput(prompt, source)
+
+
 def _item(item: LiveItem) -> dict[str, object]:
     common: dict[str, object] = {
         "id": item.id,
