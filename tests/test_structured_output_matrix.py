@@ -85,13 +85,22 @@ def _capture_matrix_requests(
     return outcomes, bodies, headers
 
 
-def test_case_a_matches_the_adapters_planner_request_exactly() -> None:
+def test_historical_case_a_stays_strict_while_the_planner_uses_json_text() -> None:
     adapter, adapter_headers = _capture_adapter_request()
     _, bodies, headers = _capture_matrix_requests()
     case_a = bodies[0]
-    for key in ("model", "max_tokens", "thinking", "output_config"):
+    for key in ("model", "max_tokens", "thinking"):
         assert case_a[key] == adapter[key], key
-    assert case_a["output_config"]["format"]["schema"] == planner_wire_schema()
+    # The consumed diagnostic preserves #103's request, not today's JSON-text path.
+    assert case_a["output_config"] == {
+        "effort": "low",
+        "format": {"type": "json_schema", "schema": planner_wire_schema()},
+    }
+    assert adapter["output_config"] == {"effort": "low"}
+    assert len(adapter["system"]) == 2
+    assert json.loads(adapter["system"][-1]["text"].split("\n", 1)[1]) == (
+        PlannerOutput.model_json_schema(by_alias=True)
+    )
     assert [block["cache_control"] for block in case_a["system"]] == [
         block["cache_control"] for block in adapter["system"][:1]
     ]

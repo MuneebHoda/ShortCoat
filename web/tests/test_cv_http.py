@@ -182,7 +182,16 @@ def test_authenticated_optional_inputs_use_real_extraction_and_return_only_revie
     cookie = h.login()
     result = h.upload(mode)
     identifier = UUID(result["setupId"])
-    assert set(result) == {"setupId", "cvProfile", "facts", "removedFactIds", "extraction"}
+    assert set(result) == {
+        "setupId",
+        "cvProfile",
+        "facts",
+        "removedFactIds",
+        "extraction",
+        "processingOutcome",
+        "interviewReady",
+        "notices",
+    }
     assert (result["cvProfile"] is None) is (mode == "neither")
     assert len(h.planner.inputs) == (0 if mode == "neither" else 1)
     if mode != "neither":

@@ -60,7 +60,16 @@ def test_http_review_and_removal_filter_live_derivatives_without_exposing_them(
     assert operation(h, "review", identifier).json() == result
     repeated = operation(h, "remove", identifier, ["exp_1"])
     assert repeated.status_code == 200 and repeated.json() == result
-    assert set(result) == {"setupId", "cvProfile", "facts", "removedFactIds", "extraction"}
+    assert set(result) == {
+        "setupId",
+        "cvProfile",
+        "facts",
+        "removedFactIds",
+        "extraction",
+        "processingOutcome",
+        "interviewReady",
+        "notices",
+    }
     assert _CANARY not in removed.text and "Synthetic hidden" not in removed.text
 
     async def handoff() -> None:

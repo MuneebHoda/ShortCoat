@@ -48,6 +48,9 @@ function review() {
       { id: "interest_0", path: ["interests", 0] },
       { id: "hook_1", path: ["talkingPoints", 0] },
     ],
+    processingOutcome: "COMPLETE",
+    interviewReady: true,
+    notices: [],
     removedFactIds: [],
     extraction: { cv: { format: "pdf", outcome: "text", pageCount: 1 } },
   };
@@ -171,6 +174,9 @@ describe("setup API contracts", () => {
       parseReviewResponse({
         setupId,
         cvProfile: null,
+        processingOutcome: null,
+        interviewReady: true,
+        notices: [],
         facts: [],
         removedFactIds: [],
         extraction: {},
@@ -236,6 +242,9 @@ describe("setup API contracts", () => {
     }),
     (value: ReturnType<typeof review>) => ({
       ...value,
+      processingOutcome: "COMPLETE",
+      interviewReady: true,
+      notices: [],
       removedFactIds: ["education_1"],
     }),
     (value: ReturnType<typeof review>) => ({
@@ -362,4 +371,23 @@ describe("setup API contracts", () => {
     await safeError(request, "cancelled");
     expect(cancel).toHaveBeenCalledOnce();
   });
+});
+
+it("accepts partial review but rejects contradictory readiness and private notices", () => {
+  const value = {
+    ...review(),
+    processingOutcome: "PARTIAL",
+    interviewReady: false,
+    notices: ["questions_missing"],
+  };
+  expect(parseReviewResponse(value).interviewReady).toBe(false);
+  expect(() =>
+    parseReviewResponse({ ...value, interviewReady: true }),
+  ).toThrow();
+  expect(() =>
+    parseReviewResponse({ ...value, notices: [privateCanary] }),
+  ).toThrow();
+  expect(() =>
+    parseReviewResponse({ ...value, processingOutcome: "INVALID" }),
+  ).toThrow();
 });

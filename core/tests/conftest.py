@@ -99,7 +99,31 @@ def synthetic_pack(tmp_path: Path) -> Path:
                     "question": PRIVATE,
                     "probes": [PRIVATE],
                     "scored_as": ["APP"],
-                }
+                },
+                {
+                    "id": "CVT-RESEARCH",
+                    "field": "research_publications",
+                    "trigger": "Synthetic research item",
+                    "question": "Synthetic project {project}: explain your role and a limitation.",
+                    "probes": ["Synthetic next study?"],
+                    "scored_as": ["APP"],
+                },
+                {
+                    "id": "CVT-TEACHING",
+                    "field": "teaching",
+                    "trigger": "Synthetic teaching role",
+                    "question": "Synthetic reflection on {role}: how did you know it worked?",
+                    "probes": ["Synthetic teaching improvement?"],
+                    "scored_as": ["LEAD"],
+                },
+                {
+                    "id": "CVT-HOBBY",
+                    "field": "interests",
+                    "trigger": "Synthetic interest",
+                    "question": "Synthetic interest {interest}.",
+                    "probes": [],
+                    "scored_as": [],
+                },
             ],
             "red_flag_protocol": {
                 "ask_once": True,

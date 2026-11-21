@@ -9,12 +9,16 @@ from uuid import UUID
 
 from fastapi import Request
 from matchwise_core.llm import GatewayError
+from matchwise_core.llm.validation import readiness_issues
 from matchwise_core.schemas.cv import (
+    CvProcessingResult,
     CvSchemaError,
     LiveProjection,
     PlannerInput,
     PlannerOutput,
+    ProcessingNotice,
     ProfileFacts,
+    ReviewablePlannerOutput,
     SetupConfiguration,
 )
 from pydantic.alias_generators import to_camel
@@ -28,7 +32,7 @@ from .store import Reservation, SetupLease, SetupStore
 
 
 class Planner(Protocol):
-    async def plan(self, value: PlannerInput) -> PlannerOutput: ...
+    async def plan(self, value: PlannerInput) -> PlannerOutput | CvProcessingResult: ...
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -38,14 +42,19 @@ class OwnedSetup:
     documents: IngestedDocuments
     cv: Extraction | None
     personal_statement: Extraction | None
-    output: PlannerOutput
+    output: ReviewablePlannerOutput
     facts: ProfileFacts
     removed_ids: frozenset[str] = frozenset()
     configuration: SetupConfiguration | None = None
     review_delivered: bool = False
+    incomplete: bool = False
+    notices: tuple[ProcessingNotice, ...] = ()
 
     def live(self) -> LiveProjection:
         return self.facts.project(tuple(sorted(self.removed_ids)), self.output)
+
+    def can_start(self) -> bool:
+        return not self.incomplete and not readiness_issues(self.live(), self.configuration)
 
     def review(self, identifier: UUID) -> dict[str, object]:
         projection = self.live()
@@ -68,6 +77,17 @@ class OwnedSetup:
                 }
             )
         return {
+            "processingOutcome": (
+                None
+                if projection.cv_profile is None
+                else "COMPLETE"
+                if self.can_start()
+                else "PARTIAL"
+            ),
+            "interviewReady": self.can_start(),
+            "notices": list(
+                dict.fromkeys((*self.notices, *readiness_issues(projection, self.configuration)))
+            ),
             "setupId": str(identifier),
             "cvProfile": (
                 projection.public_profile.model_dump(mode="json", by_alias=True)
@@ -122,7 +142,9 @@ class CvService:
         cv: Extraction | None = None
         statement: Extraction | None = None
         source: PlannerInput | None = None
-        output: PlannerOutput | None = None
+        output: ReviewablePlannerOutput | None = None
+        processing: CvProcessingResult | None = None
+        planned: PlannerOutput | CvProcessingResult | None = None
         facts: ProfileFacts | None = None
         owned: OwnedSetup | None = None
         try:
@@ -158,7 +180,14 @@ class CvService:
                     fail_cv("planner_disabled")
                 try:
                     async with asyncio.timeout(10):
-                        output = PlannerOutput.parse(await self.planner.plan(source))
+                        planned = await self.planner.plan(source)
+                        if isinstance(planned, CvProcessingResult):
+                            processing = CvProcessingResult(
+                                planned.output, planned.outcome, planned.notices
+                            )
+                            output = processing.output
+                        else:
+                            output = PlannerOutput.parse(planned)
                 except GatewayError as error:
                     fail_cv(
                         {
@@ -176,7 +205,14 @@ class CvService:
                     fail_cv("invalid_profile")
             facts = ProfileFacts.build(output.cv_profile, reservation.id)
             owned = OwnedSetup(
-                documents, cv, statement, output, facts, configuration=documents.configuration
+                documents,
+                cv,
+                statement,
+                output,
+                facts,
+                configuration=documents.configuration,
+                incomplete=processing is not None and processing.outcome == "PARTIAL",
+                notices=processing.notices if processing is not None else (),
             )
             size = sum(
                 len(value.data)
@@ -206,6 +242,8 @@ class CvService:
         except Exception:
             failure = "unavailable"
         finally:
+            processing = None
+            planned = None
             self.store.finish(reservation)
             if task is not None:
                 self._active.discard(task)

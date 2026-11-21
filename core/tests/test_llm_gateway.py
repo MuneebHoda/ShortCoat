@@ -564,6 +564,8 @@ def test_model_config_requires_model_specs(setup: Any, report: Any) -> None:
         ("schema", "private"),
         ("schema", str),
         ("validate", None),
+        ("allow_repair", 1),
+        ("allow_repair", None),
     ],
 )
 def test_gateway_runtime_request_types_fail_closed(field: str, value: Any) -> None:
@@ -650,5 +652,37 @@ def test_unknown_provider_error_codes_and_metadata_never_become_private_errors()
         assert caught.value.attempts == 1
         assert_private_frames_clean(caught.value)
         await gateway.aclose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("raw", ['{"value":"ok"}', "{invalid"])
+def test_explicit_single_attempt_preserves_validation_usage_and_no_repair(raw: str) -> None:
+    async def run() -> None:
+        provider = MockProvider(
+            [Completion(raw, TokenUsage(7, 9)), Completion('{"value":"unused"}')]
+        )
+        gateway = Gateway(providers={"anthropic": provider}, models=MODELS)
+        try:
+            arguments: dict[str, Any] = dict(
+                purpose="setup",
+                system=("trusted",),
+                data=CANARY,
+                schema=Value,
+                validate=Value.model_validate_json,
+                allow_repair=False,
+            )
+            if raw == "{invalid":
+                with pytest.raises(GatewayError, match="invalid_output") as caught:
+                    await gateway.generate(**arguments)
+                assert caught.value.attempts == 1
+                assert caught.value.usage == TokenUsage(7, 9)
+            else:
+                result = await gateway.generate(**arguments)
+                assert result.content.value == "ok" and result.attempts == 1
+                assert result.usage == TokenUsage(7, 9)
+            assert provider.calls == 1
+        finally:
+            await gateway.aclose()
 
     asyncio.run(run())
