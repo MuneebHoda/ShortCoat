@@ -134,6 +134,7 @@ class _Delivery:
     epoch: int
     started: bool = False
     token: int | None = None
+    history_index: int | None = None
 
 
 class InterviewCoordinator:
@@ -1056,6 +1057,23 @@ class InterviewCoordinator:
             self._state = candidate
             delivery.started = True
             delivery.token = candidate.turn_id
+            if candidate.conversation_version == "v2" and choice.mode == "question":
+                # Reserve a position, not heard text. It survives interruption
+                # without inventing audio evidence or changing later source spans.
+                delivery.history_index = len(self._history)
+                evidence_note = choice.director_candidate
+                self._history.append(
+                    ConversationTurn(
+                        "assistant",
+                        "",
+                        question_turn=candidate.turn_id,
+                        question_item=choice.item_id,
+                        question_kind=candidate.output_kind,
+                        approved_question=evidence_note.ask if evidence_note else choice.text,
+                        playback="unknown",
+                        callback_source=evidence_note.stamp.source if evidence_note else None,
+                    )
+                )
             if self._audio_observer is not None:
                 self._audio_observer()
 
@@ -1070,9 +1088,20 @@ class InterviewCoordinator:
                 self._state.conversation_version == "v1" or outcome.evidence == "sdk_complete"
             )
             if self._state.conversation_version == "v2" and completed:
-                self._record_turn(
-                    ConversationTurn("assistant", choice.text, item_id=choice.item_id)
-                )
+                if delivery.history_index is not None:
+                    turn = replace(
+                        self._history[delivery.history_index],
+                        text=choice.text,
+                        item_id=choice.item_id,
+                        playback="complete",
+                    )
+                    self._history[delivery.history_index] = turn
+                    if self._caption_observer is not None:
+                        self._caption_observer(turn)
+                else:
+                    self._record_turn(
+                        ConversationTurn("assistant", choice.text, item_id=choice.item_id)
+                    )
             elif (
                 self._state.conversation_version == "v1"
                 and outcome.spoken_text
@@ -1449,7 +1478,20 @@ class InterviewCoordinator:
                 and item_id not in self._state.asked_item_ids
             ):
                 item_id = None  # Unknown/partial delivery must not become assessed evidence later.
-            self._record_turn(ConversationTurn("user", text, typed=typed, item_id=item_id))
+            self._record_turn(
+                ConversationTurn(
+                    "user",
+                    text,
+                    typed=typed,
+                    item_id=item_id,
+                    question_turn=self._question_token
+                    if self._state.conversation_version == "v2"
+                    else None,
+                    question_item=self._state.current_item_id
+                    if self._state.conversation_version == "v2"
+                    else None,
+                )
+            )
         return finished
 
     async def confirmed_end(self) -> Transition:

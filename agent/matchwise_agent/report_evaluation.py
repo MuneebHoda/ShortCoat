@@ -21,6 +21,105 @@ from matchwise_core.report.prompts import EvaluatorPrompts
 
 from .interview import TerminalSnapshot
 from .lifecycle import PostInterviewLease
+from .prompts import ConversationTurn
+
+
+def _v2_segments(
+    snapshot: TerminalSnapshot, prompts: EvaluatorPrompts, asked: set[str]
+) -> tuple[AnswerSegment, ...]:
+    """Validate question/answer linkage before entering the unchanged report boundary."""
+    bank = {
+        q.id: (q.stem, *q.alt_stems)
+        for q in prompts.specialty.questions.questions
+        if q.delivery == "scripted"
+    }
+    bank.update({q.id: (q.stem,) for q in prompts.core.optional_items.items})
+    questions: dict[int, ConversationTurn] = {}
+    answered: set[int] = set()
+    answer_indices: set[int] = set()
+    current_item: str | None = None
+    current_turn: int | None = None
+    confirmed: set[str] = set()
+    segments: list[AnswerSegment] = []
+    for index, turn in enumerate(snapshot.history):
+        if type(turn) is not ConversationTurn:
+            invalid()
+        token = turn.question_turn
+        if turn.role == "assistant":
+            if turn.question_kind is None:
+                continue  # Fixed controls and politeness are not question evidence.
+            item = turn.question_item
+            if token is None or token in questions or item is None:
+                invalid()
+            if turn.question_kind in ("follow_up", "repeat", "nudge"):
+                if item != current_item:
+                    invalid()
+            elif turn.question_kind == "main":
+                current_item = item
+            else:
+                invalid()
+            if turn.question_kind != "nudge":
+                current_turn = token
+            questions[token] = turn
+            if turn.callback_source is not None:
+                source = turn.callback_source
+                if (
+                    type(source) is not tuple
+                    or len(source) != 4
+                    or any(type(source[n]) is not int for n in (0, 2, 3))
+                    or not 0 <= source[0] < index
+                ):
+                    invalid()
+                original = snapshot.history[source[0]]
+                if (
+                    original.role != "user"
+                    or original.item_id != source[1]
+                    or not 0 <= source[2] < source[3] <= len(original.text)
+                    or source[3] - source[2] > 500
+                    or source[0] not in answer_indices
+                ):
+                    invalid()
+            if turn.playback == "unknown":
+                if turn.text or turn.item_id is not None:
+                    invalid()
+                continue
+            if (
+                turn.item_id != item
+                or item not in asked
+                or not turn.approved_question
+                or not turn.text.endswith(turn.approved_question)
+            ):
+                invalid()
+            if turn.question_kind in ("main", "repeat") and item in bank:
+                if turn.approved_question not in bank[item]:
+                    invalid()
+            confirmed.add(item)
+        else:
+            if token is None or token != current_turn or token in answered:
+                invalid()
+            question = questions.get(token)
+            if question is None or turn.question_item != question.question_item:
+                invalid()
+            if turn.item_id not in (None, question.question_item):
+                invalid()
+            answered.add(token)
+            # Unknown interrupted delivery cannot establish what was answered.
+            if question.playback != "complete" or turn.item_id not in asked:
+                continue
+            answer_indices.add(index)
+        if turn.item_id in asked and turn.text.strip():
+            segments.append(
+                AnswerSegment(
+                    id=f"turn_{index}",
+                    item_id=turn.item_id,
+                    role=turn.role,
+                    text=turn.text,
+                    typed=turn.typed,
+                )
+            )
+    if not asked <= confirmed:
+        invalid()
+    return tuple(segments)
 
 
 def context_from_snapshot(
@@ -59,16 +158,20 @@ def context_from_snapshot(
         asked = {item.id for item in items}
         # ConversationTurn is recorded only for final student turns. Exclude unbound
         # greetings/closing and any non-asked IDs, keeping stable positional IDs.
-        segments = tuple(
-            AnswerSegment(
-                id=f"turn_{index}",
-                item_id=turn.item_id,
-                role=turn.role,
-                text=turn.text,
-                typed=turn.typed,
+        segments = (
+            _v2_segments(snapshot, prompts, asked)
+            if snapshot.state.conversation_version == "v2"
+            else tuple(
+                AnswerSegment(
+                    id=f"turn_{index}",
+                    item_id=turn.item_id,
+                    role=turn.role,
+                    text=turn.text,
+                    typed=turn.typed,
+                )
+                for index, turn in enumerate(snapshot.history)
+                if turn.item_id in asked and turn.text.strip()
             )
-            for index, turn in enumerate(snapshot.history)
-            if turn.item_id in asked and turn.text.strip()
         )
         facts: list[SourceFact] = []
         documents = snapshot.evaluator_inputs

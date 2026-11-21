@@ -17,14 +17,17 @@ from matchwise_agent.interview import InterviewCoordinator, TerminalSnapshot
 from matchwise_agent.lifecycle import PostInterviewLease, ReportConsumer
 from matchwise_agent.prompts import StudentContext
 from matchwise_agent.report_evaluation import EvaluationConsumer, context_from_snapshot
+from matchwise_agent.speech import PlaybackResult
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.interview_contracts import EvaluatorInputs
 from matchwise_core.report.base import ReportValidationError
 from matchwise_core.report.evaluation import EvaluationResult, ReportEvaluator
 from matchwise_core.report.prompts import EvaluatorPrompts
+from matchwise_core.selection import ScriptedItem
 from report_fakes import ANSWER, PRIVATE, EvaluationProvider
 from state_fixtures import FakeClock
 from test_controls import Consumer, Lifecycle, Transport, request
+from test_interview import director_note, harness, reach
 
 
 @dataclass
@@ -224,5 +227,151 @@ def test_context_uses_only_code_authorized_asked_items(tmp_path: Path) -> None:
             context_from_snapshot(forged, prompts)
         assert str(error.value) == "report: invalid_output"
         assert ANSWER not in json.dumps(str(error.value))
+
+    asyncio.run(scenario())
+
+
+async def _v2_snapshot(
+    tmp_path: Path, *, interrupted: bool = False, typed: bool = False, answer: str | None = ANSWER
+) -> tuple[TerminalSnapshot, EvaluatorPrompts]:
+    value = harness(tmp_path, conversation_version="v2")
+    coordinator = value.coordinator
+    # The generic state fixture uses shorthand stems. Evidence tests must use
+    # the same bank wording as the evaluator's synthetic instruction pack.
+    for question in value.bundle.specialties["internal-medicine"].questions.questions:
+        item = coordinator._items.get(question.id)
+        if isinstance(item, ScriptedItem):
+            coordinator._items[question.id] = replace(item, stem=question.stem)
+    snapshots: list[TerminalSnapshot] = []
+    coordinator.bind_runtime(
+        on_audio_started=lambda: None, on_caption=lambda _: None, on_terminal=snapshots.append
+    )
+    await coordinator.prepare()
+    await reach(value, "PROF-1")
+    if answer is not None:
+        await coordinator.record_answer(answer, typed=typed)
+    for index in range(2 if answer is not None else 0):
+        note = director_note(value, follow_up=True)
+        coordinator._model = FakeModel("Let's explore another aspect.")
+        if interrupted:
+            value.speech.outcomes.append(
+                PlaybackResult(True, False, "Let's explore", "sdk_partial")
+            )
+        result = await coordinator.deliver_director_candidate(note)
+        assert result.delivered is not interrupted
+        assert (
+            await coordinator.record_answer(f"Synthetic follow-up answer {index}.", typed=typed)
+        ).accepted
+        if interrupted:
+            break
+    await coordinator.confirmed_end()
+    assert snapshots
+    return snapshots[0], EvaluatorPrompts(
+        value.bundle.core, value.bundle.specialties["internal-medicine"]
+    )
+
+
+@pytest.mark.parametrize("typed", [False, True])
+def test_v2_main_and_followups_keep_one_rubric_and_actual_words(
+    tmp_path: Path, typed: bool
+) -> None:
+    async def scenario() -> None:
+        snapshot, prompts = await _v2_snapshot(tmp_path, typed=typed)
+        context = context_from_snapshot(snapshot, prompts)
+        assert len([item for item in context.items if item.id == "PROF-1"]) == 1
+        segments = [segment for segment in context.segments if segment.item_id == "PROF-1"]
+        assert [segment.role for segment in segments] == ["assistant", "user"] * 3
+        assert len(context.completed_segments("PROF-1")) == 3
+        assert all(s.typed is typed for s in segments if s.role == "user")
+        assert segments[2].text.startswith("Let's explore another aspect.")
+        payload = json.loads(prompts.item_data(context, "PROF-1", snapshot.application_items))
+        bank_item = next(q for q in prompts.specialty.questions.questions if q.id == "PROF-1")
+        assert payload["rubric"]["stem"] == bank_item.stem
+        assert len({segment.id for segment in context.segments}) == len(context.segments)
+        assert set(snapshot.state.selection.random_item_ids) - context.item_ids
+
+    asyncio.run(scenario())
+
+
+def test_v2_interrupted_followup_never_scores_an_unconfirmed_answer(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        snapshot, prompts = await _v2_snapshot(tmp_path, interrupted=True)
+        unknown = [turn for turn in snapshot.history if turn.playback == "unknown"]
+        assert len(unknown) == 1 and unknown[0].text == "" and unknown[0].item_id is None
+        assert unknown[0].question_kind == "follow_up"
+        context = context_from_snapshot(snapshot, prompts)
+        assert len(context.completed_segments("PROF-1")) == 1
+        assert not any("Synthetic follow-up answer" in s.text for s in context.segments)
+        assert not any("Let's explore" in s.text for s in context.segments)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "fault", ["swapped", "duplicate", "stem", "callback", "future_callback", "parent", "coverage"]
+)
+def test_v2_evidence_rejects_forged_linkage(tmp_path: Path, fault: str) -> None:
+    async def scenario() -> None:
+        snapshot, prompts = await _v2_snapshot(tmp_path)
+        history = list(snapshot.history)
+        user = next(i for i, t in enumerate(history) if t.role == "user" and t.item_id == "PROF-1")
+        followup = next(i for i, t in enumerate(history) if t.question_kind == "follow_up")
+        if fault == "swapped":
+            history[user] = replace(history[user], item_id="TEAM-1")
+        elif fault == "duplicate":
+            history.insert(user + 1, history[user])
+        elif fault == "stem":
+            history[user - 1] = replace(history[user - 1], approved_question="Unspoken question?")
+        elif fault == "callback":
+            history[followup] = replace(history[followup], callback_source=(user, "WRONG-ID", 0, 5))
+        elif fault == "future_callback":
+            history[followup] = replace(
+                history[followup], callback_source=(followup + 1, "PROF-1", 0, 5)
+            )
+        elif fault == "parent":
+            history[followup] = replace(history[followup], question_item="TEAM-1", item_id="TEAM-1")
+        elif fault == "coverage":
+            snapshot = replace(
+                snapshot,
+                state=replace(
+                    snapshot.state, asked_item_ids=(*snapshot.state.asked_item_ids, "TEAM-1")
+                ),
+            )
+        with pytest.raises(ReportValidationError):
+            context_from_snapshot(replace(snapshot, history=tuple(history)), prompts)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("answer", [None, "I prefer not to answer this question."])
+def test_v2_no_answer_and_declined_answer_are_not_invented(
+    tmp_path: Path, answer: str | None
+) -> None:
+    async def scenario() -> None:
+        snapshot, prompts = await _v2_snapshot(tmp_path, answer=answer)
+        context = context_from_snapshot(snapshot, prompts)
+        segments = context.completed_segments("PROF-1")
+        if answer is None:
+            assert not segments
+            assert not context.eligible_domains("PROF-1")
+        else:
+            assert segments[0].text == answer
+
+    asyncio.run(scenario())
+
+
+def test_v2_earlier_callback_stays_a_reference_not_another_answer(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        snapshot, prompts = await _v2_snapshot(tmp_path)
+        baseline = context_from_snapshot(snapshot, prompts)
+        history = list(snapshot.history)
+        source = next(
+            i for i, t in enumerate(history) if t.role == "user" and t.item_id == "PROF-1"
+        )
+        followup = next(i for i, t in enumerate(history) if t.question_kind == "follow_up")
+        history[followup] = replace(history[followup], callback_source=(source, "PROF-1", 0, 5))
+        context = context_from_snapshot(replace(snapshot, history=tuple(history)), prompts)
+        assert context.segments == baseline.segments
+        assert context.items == baseline.items
 
     asyncio.run(scenario())
