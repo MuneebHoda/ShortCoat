@@ -38,8 +38,10 @@ from .prompts import (
     LiveModelAdapter,
     ModelMetrics,
     ModelPort,
+    PromptBlocks,
     PromptError,
     StudentContext,
+    build_director_prompt,
     build_prompt,
     final_note_is_current,
     project_director_facts,
@@ -50,6 +52,7 @@ from .state import Action, Clock, InterviewState, Transition, start_interview, t
 
 _MODEL_SECONDS = 10.0  # Same provider timeout as the verified #28 adapter, not an interview timer.
 _CLEANUP_SECONDS = 5.0
+_DIRECTOR_FINAL_SECONDS = 1.0
 NUDGE_LINES = ("Take your time.", "Would you like to move on?")
 _CONFIRM_END = "Would you like to end the interview?"
 
@@ -241,15 +244,27 @@ class InterviewCoordinator:
         self._authorization_revision = self._note_serial = self._eligible_revision = 0
         self._question_token = 0
         self._eligible_signature: tuple[tuple[str, ...], int] | None = None
+        self._director_task: asyncio.Task[DirectorCandidate | None] | None = None
+        self._director_candidate: DirectorCandidate | None = None
         self._director_transcript = DirectorTranscript()
         self._director_began: float | None = None
         self._director_changed = 0.0
+        self._director_last_start: float | None = None
+        self._director_attempts = self._director_failures = 0
+        self._director_started_revision = -1
+        self._director_final_attempted = False
 
     def _invalidate_director(self) -> None:
         self._authorization_revision += 1
         self._answer_stamp = None
+        if self._director_task is not None:
+            self._director_task.cancel()
+        self._director_candidate = None
         self._director_transcript = DirectorTranscript()
-        self._director_began = None
+        self._director_began = self._director_last_start = None
+        self._director_attempts = 0
+        self._director_started_revision = -1
+        self._director_final_attempted = False
 
     def ingest_director_transcript(self, text: str, *, is_final: bool) -> None:
         """Public endpoint hypotheses are data; only the completed-turn hook commits an answer."""
@@ -292,8 +307,192 @@ class InterviewCoordinator:
                 self.capture_director_answer(updated.text, revision=updated.revision)
             else:
                 self._answer_stamp = None
+                self._director_candidate = None
+                if self._director_task is not None:
+                    self._director_task.cancel()
         except (PromptError, CoordinatorError):
             return
+
+    def _reap_director(self) -> None:
+        task = self._director_task
+        if task is not None and task.done():
+            candidate = None if task.cancelled() or task.cancelling() else task.result()
+            self._director_candidate = (
+                candidate
+                if candidate is not None
+                and self._answer_stamp is not None
+                and candidate.stamp.identity == self._answer_stamp.identity
+                else None
+            )
+            self._director_task = None
+
+    async def _collect_director(
+        self, prompt: PromptBlocks, authority: DirectorAuthority, stamp: DirectorStamp
+    ) -> DirectorCandidate | None:
+        raw = ""
+        size = 0
+        try:
+            async with asyncio.timeout(_MODEL_SECONDS) as budget:
+                stream = self._model.stream(prompt)
+                try:
+                    async for part in stream:
+                        if type(part) is not str:
+                            raise PromptError("invalid_note")
+                        size += len(part.encode("utf-8"))
+                        if size > 16384:
+                            raise PromptError("invalid_note")
+                        raw += part
+                finally:
+                    close = getattr(stream, "aclose", None)
+                    if close is not None:
+                        await close()
+            task = asyncio.current_task()
+            if budget.expired():
+                raise TimeoutError
+            if task is None or task.cancelling():
+                return None
+            current = self.current_director_stamp
+            if current is None or stamp.identity != current.identity:
+                return None
+            # A completed eligible transport resets outages even if its note is invalid.
+            self._director_failures = 0
+            if stamp.captured_answer != current.captured_answer:
+                return None
+            return validate_director_note(
+                raw,
+                authority=authority,
+                input_stamp=stamp,
+                current_stamp=current,
+                guard=self._guard,
+            )
+        except (asyncio.CancelledError, CoordinatorError):
+            return None
+        except Exception as error:
+            if (
+                isinstance(error, (PromptError, UnicodeError))
+                and getattr(error, "code", None) != "model_failed"
+            ):
+                self._count("invalid_controls")
+                return None
+            task = asyncio.current_task()
+            if (
+                not self._closed
+                and stamp.authorization_revision == self._authorization_revision
+                and task is not None
+                and not task.cancelling()
+            ):
+                self._count("provider_failures")
+                self._director_failures += 1
+        return None
+
+    def _start_director(self, *, final: bool = False) -> None:
+        if (
+            self._director_task is not None
+            or self._closed
+            or final
+            and self._director_final_attempted
+        ):
+            return
+        text = self._director_transcript.text
+        if text is None:
+            return
+        try:
+            authority = self.current_director_authority()
+            prepared = build_director_prompt(
+                self._core,
+                authority=authority,
+                state=self._state,
+                answer=text,
+                current_item=self.current_director_item,
+            )
+            if prepared is None:
+                return
+            stamp = self.capture_director_answer(
+                text,
+                revision=self._director_transcript.revision,
+                final=final,
+                replace_note=True,
+                source=prepared.source,
+            )
+        except (PromptError, CoordinatorError):
+            return
+        self._director_candidate = None
+        self._director_last_start = self._clock.now()
+        self._director_started_revision = stamp.transcript_revision
+        self._director_attempts += not final
+        self._director_final_attempted |= final
+        self._count("model_calls")
+        self._director_task = asyncio.create_task(
+            self._collect_director(prepared.prompt, authority, stamp)
+        )
+
+    async def _director_tick(self) -> None:
+        self._reap_director()
+        if self._director_failures >= (3 if self._provider_recovery else 1):
+            await self.provider_failure()
+            return
+        began, last = self._director_began, self._director_last_start
+        now = self._clock.now()
+        if (
+            self._state.stage != "answering"
+            or began is None
+            or self._director_attempts >= 4
+            or self._director_started_revision == self._director_transcript.revision
+        ):
+            return
+        # One early attempt, then changed-content checkpoints; the existing heartbeat owns time.
+        if (
+            last is None
+            and now - began >= 3
+            and (now - self._director_changed >= 0.5 or now - began >= 5)
+        ) or (last is not None and now - last >= 30):
+            self._start_director()
+
+    async def _final_director_candidate(self) -> DirectorCandidate | None:
+        self._reap_director()
+        if self._director_failures >= (3 if self._provider_recovery else 1):
+            return None
+        try:
+            stamp = self.current_director_stamp
+        except CoordinatorError:
+            return None
+        candidate = self._director_candidate
+        if stamp is None:
+            return None
+        if candidate is not None and final_note_is_current(
+            candidate, current_stamp=stamp, final_answer=stamp.captured_answer
+        ):
+            return candidate
+        deadline = asyncio.get_running_loop().time() + _DIRECTOR_FINAL_SECONDS
+        task = self._director_task
+        if task is not None:
+            task.cancel()
+            await asyncio.wait(
+                (task,), timeout=max(0, deadline - asyncio.get_running_loop().time())
+            )
+            self._reap_director()
+            self._director_candidate = None
+            if self._director_task is not None:
+                return None  # Keep ownership; a stubborn stream cannot overlap its replacement.
+        try:
+            current = self.current_director_stamp
+        except CoordinatorError:
+            return None  # Time/authority expiry is not a provider outage.
+        if stamp != current or asyncio.get_running_loop().time() >= deadline:
+            return None
+        self._start_director(final=True)
+        task = self._director_task
+        if task is not None:
+            await asyncio.wait(
+                (task,), timeout=max(0, deadline - asyncio.get_running_loop().time())
+            )
+            if not task.done() or asyncio.get_running_loop().time() >= deadline:
+                task.cancel()
+                self._reap_director()
+                self._director_candidate = None
+                return None
+            self._reap_director()
+        return self._director_candidate
 
     def current_director_authority(self) -> DirectorAuthority:
         """Recompute code authority; historical mentions never alter coverage."""
@@ -1006,6 +1205,20 @@ class InterviewCoordinator:
         exhausted = False
         try:
             if self._state.conversation_version == "v2":
+                if self._state.block == "competency" and self._state.stage == "answered":
+                    note = await self._final_director_candidate()
+                    await self.handle(Action("tick", source="system"))
+                    if self._closed:
+                        return TurnResult("closed")
+                    if self._director_failures >= (3 if self._provider_recovery else 1):
+                        await self.provider_failure()
+                        return TurnResult("provider_failed")
+                    if note is not None:
+                        self._task = None  # Delivery takes the existing output reservation.
+                        result = await self.deliver_director_candidate(note)
+                        if result.code != "rejected":
+                            return result
+                        self._task = asyncio.current_task()
                 commands = (self._scope("next_question"),)
                 candidate = self._trial(commands)
                 if candidate is None:
@@ -1206,7 +1419,8 @@ class InterviewCoordinator:
         if self._state.conversation_version == "v2" and (
             self._state.end_reason is not None
             or result.accepted
-            and action.kind in ("pause", "disconnect", "request_end", "technical_failure", "mute")
+            and action.kind
+            in ("pause", "disconnect", "request_end", "technical_failure", "mute", "interrupted")
         ):
             self._invalidate_director()
         if result.accepted and action.kind not in (
@@ -1235,6 +1449,8 @@ class InterviewCoordinator:
 
     async def tick(self) -> Transition:
         result = await self.handle(Action("tick", source="system"))
+        if not self._closed and self._ready and self._state.conversation_version == "v2":
+            await self._director_tick()
         if not self._closed and self._ready and self._task is None and self._state.nudge_due:
             choice = self._authorize(Control("nudge", self._state.current_item_id), "")
             if choice is not None:
@@ -1275,6 +1491,7 @@ class InterviewCoordinator:
 
     async def aclose(self) -> None:
         if self._close_task is None:
+            self._invalidate_director()
             self._closed = True
             self._epoch += 1
             task = self._task if self._task is not asyncio.current_task() else None
@@ -1298,6 +1515,11 @@ class InterviewCoordinator:
                         await asyncio.gather(task, return_exceptions=True)
                 except (Exception, asyncio.CancelledError):
                     self._count("cleanup_failures")
+            if self._director_task is not None:
+                _, pending = await asyncio.wait((self._director_task,), timeout=_CLEANUP_SECONDS)
+                if pending:
+                    self._count("cleanup_failures")
+                self._reap_director()
         finally:
             self._clear_private()
 
@@ -1311,6 +1533,7 @@ class InterviewCoordinator:
         self._answer_stamp = None
         self._director_transcript = DirectorTranscript()
         self._director_began = None
+        self._director_candidate = None
         self._shortlists = None
         self._audio_observer = None
         self._caption_observer = None

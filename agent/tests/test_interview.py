@@ -2,17 +2,25 @@
 
 import asyncio
 import json
+import time
 import traceback
-from collections.abc import Awaitable
+from collections.abc import AsyncIterator, Awaitable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
 import pytest
-from interview_fakes import ConstantRandom, FakeModel, FakeSpeech
+from interview_fakes import ConstantRandom, FakeModel, FakeSpeech, turn_data
 from live_fixtures import EVALUATOR, INTERNAL, make_instructions, make_plan
+from matchwise_agent import interview as interview_module
 from matchwise_agent.interview import InterviewCoordinator, TerminalSnapshot
-from matchwise_agent.prompts import DirectorCandidate, StudentContext, validate_director_note
+from matchwise_agent.prompts import (
+    DirectorCandidate,
+    PromptBlocks,
+    PromptError,
+    StudentContext,
+    validate_director_note,
+)
 from matchwise_agent.speech import PlaybackResult
 from matchwise_agent.state import Action, ActionKind
 from matchwise_core.instructions import InstructionSets
@@ -21,6 +29,57 @@ from state_fixtures import FakeClock, make_shortlists
 
 PRIVATE = "SYNTHETIC_PRIVATE_APPLICANT_OR_PROVIDER_DATA"
 GENERATED = "SYNTHETIC_GENERATED_BODY_MUST_NOT_REPLACE_SCRIPT"
+
+
+class DirectorModel(FakeModel):
+    async def stream(self, prompt: PromptBlocks) -> AsyncIterator[str]:
+        if not self.responses:
+            data = turn_data(prompt)
+            item = data["next_items"][0] if data["next_items"] else None
+            self.responses.append(
+                json.dumps(
+                    {
+                        "move": "next_question" if item else "follow_up",
+                        "item": item["id"] if item else data["current_item"],
+                        "cv": [],
+                        "hook": "",
+                        "ask": item["stem"] if item else "What did you learn?",
+                    }
+                )
+            )
+        async for part in super().stream(prompt):
+            yield part
+
+
+class StubbornDirector(DirectorModel):
+    """Retain the first transport until explicitly released, despite local cancellation."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.active = self.maximum_active = self.ignored_cancellations = 0
+
+    async def stream(self, prompt: PromptBlocks) -> AsyncIterator[str]:
+        self.active += 1
+        self.maximum_active = max(self.maximum_active, self.active)
+        try:
+            if not self.requests:
+                self.entered.set()
+                while not self.release.is_set():
+                    try:
+                        await self.release.wait()
+                    except asyncio.CancelledError:
+                        self.ignored_cancellations += 1
+            async for part in super().stream(prompt):
+                yield part
+        finally:
+            self.active -= 1
+
+
+async def settle_director(value: "Harness") -> None:
+    task = value.coordinator._director_task
+    if task is not None:
+        await bounded(task)
+    await value.coordinator.tick()
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -64,7 +123,11 @@ def harness(
     instructions = bundle if bundle is not None else make_instructions(tmp_path)
     selection, plan = make_plan(instructions)
     clock = FakeClock()
-    model = model if model is not None else FakeModel()
+    model = (
+        model
+        if model is not None
+        else (DirectorModel() if conversation_version == "v2" else FakeModel())
+    )
     speech = speech if speech is not None else FakeSpeech()
     coordinator = InterviewCoordinator(
         instructions,
@@ -600,6 +663,483 @@ def test_v2_followups_stop_at_two_and_pause_resume_typed_control_survives(tmp_pa
         assert coordinator.current_director_authority().follow_ups_remaining == 0
         assert (await coordinator.respond()).item_id == "TEAM-1"
         assert (await coordinator.confirmed_end()).accepted and coordinator.closed
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("seconds", [1, 2, 5, 15, 30, 45, 90, 130])
+def test_director_checkpoints_bound_cumulative_answers(tmp_path: Path, seconds: int) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2", target_minutes=30)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Earlier setup.", is_final=True)
+        starts: list[float] = []
+        for second in range(1, seconds + 1):
+            value.clock.advance(1)
+            coordinator.ingest_director_transcript(f"Latest detail {second}.", is_final=False)
+            await coordinator.tick()
+            if coordinator._director_task is not None:
+                starts.append(value.clock.now())
+                await settle_director(value)
+        assert starts == [time for time in (5, 35, 65, 95) if time <= seconds]
+        assert len(starts) <= 4 and coordinator.state.stage == "answering"
+        for request, at in zip(value.model.requests, starts, strict=True):
+            data = turn_data(request)
+            assert data["current_answer"] == f"Earlier setup. Latest detail {int(at)}."
+            assert not request.conversation
+        final = f"Earlier setup. Latest detail {seconds}."
+        assert (await coordinator.record_answer(final)).accepted
+        assert (await coordinator.respond()).delivered
+        assert len(value.model.requests) <= 5
+        assert turn_data(value.model.requests[-1])["current_answer"] == final
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_warm_exact_note_has_no_director_wait_or_repeated_unchanged_checkpoint(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Exact complete answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        await settle_director(value)
+        note = coordinator._director_candidate
+        assert note is not None
+        for _ in range(3):
+            value.clock.advance(30)
+            await coordinator.tick()
+        assert len(value.model.requests) == 1
+        assert (await coordinator.record_answer("Exact complete answer.")).accepted
+        stamp = coordinator.current_director_stamp
+        assert stamp is not None and stamp.identity == note.stamp.identity
+        assert stamp.transcript_revision > note.stamp.transcript_revision
+        value.model.block = True
+        assert (await asyncio.wait_for(coordinator.respond(), timeout=0.2)).delivered
+        assert len(value.model.requests) == 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("duration", [45, 90])
+def test_last_five_second_reversal_replans_with_full_final(tmp_path: Path, duration: int) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2", target_minutes=30)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Original context.", is_final=True)
+        coordinator.ingest_director_transcript("I led the project.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        await settle_director(value)
+        prior = coordinator._director_candidate
+        assert prior is not None
+        value.clock.advance(duration - 8)
+        coordinator.ingest_director_transcript(
+            "The resident led; I collected data.", is_final=False
+        )
+        value.clock.advance(5)
+        final = "Original context. The resident led; I collected data."
+        assert (await coordinator.record_answer(final)).accepted
+        assert (await coordinator.respond()).delivered
+        assert len(value.model.requests) == 2
+        assert turn_data(value.model.requests[-1])["current_answer"] == final
+        assert "I led the project" not in value.model.requests[-1].turn
+        assert all(call.text != prior.hook for call in value.speech.calls)
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_stubborn_cancellation_keeps_one_slot_and_total_one_second_grace(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        model = StubbornDirector()
+        value = harness(tmp_path, conversation_version="v2", model=model)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Early provisional answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        await model.entered.wait()
+        assert (await coordinator.record_answer("Materially corrected final.")).accepted
+        started = asyncio.get_running_loop().time()
+        result = await asyncio.wait_for(coordinator.respond(), timeout=1.5)
+        elapsed = asyncio.get_running_loop().time() - started
+        assert result.delivered and 0.9 <= elapsed < 1.3
+        assert coordinator._director_task is not None and not coordinator._director_task.done()
+        assert model.maximum_active == 1 and model.ignored_cancellations >= 1
+        assert coordinator.metrics.model_calls == 1 and coordinator.metrics.provider_failures == 0
+        coordinator.ingest_director_transcript("Next answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        assert coordinator.metrics.model_calls == 1
+        model.release.set()
+        await settle_director(value)
+        assert model.maximum_active == 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("action", ["pause", "mute", "disconnect", "request_end", "confirm_end"])
+def test_director_lifecycle_cancellation_is_not_provider_failure(
+    tmp_path: Path, action: ActionKind
+) -> None:
+    async def scenario() -> None:
+        model = DirectorModel()
+        model.block = True
+        value = harness(tmp_path, conversation_version="v2", model=model)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Synthetic partial.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        await model.entered.wait()
+        if action == "confirm_end":
+            await coordinator.confirmed_end()
+        else:
+            await coordinator.handle(Action(action, source="system"))
+        await asyncio.sleep(0)
+        assert coordinator.current_director_stamp is None
+        assert coordinator._director_candidate is None
+        assert coordinator.metrics.provider_failures == 0
+        assert model.cancelled_streams == 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_speculative_timeout_counts_but_final_grace_does_not(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        assert (
+            interview_module._MODEL_SECONDS == 10 and interview_module._DIRECTOR_FINAL_SECONDS == 1
+        )
+        monkeypatch.setattr(interview_module, "_MODEL_SECONDS", 0.02)
+        speculative = DirectorModel()
+        speculative.block = True
+        value = harness(tmp_path / "spec", conversation_version="v2", model=speculative)
+        await value.coordinator.prepare()
+        await reach(value, "PROF-1")
+        value.coordinator.ingest_director_transcript(
+            "Answer eligible for planning.", is_final=False
+        )
+        value.clock.advance(3)
+        await value.coordinator.tick()
+        await asyncio.sleep(0.03)
+        await value.coordinator.tick()
+        assert value.coordinator.closed and value.coordinator.metrics.provider_failures == 1
+        assert value.coordinator.state.error_code == "technical_failure"
+
+        monkeypatch.setattr(interview_module, "_MODEL_SECONDS", 10)
+        monkeypatch.setattr(interview_module, "_DIRECTOR_FINAL_SECONDS", 0.02)
+        final = DirectorModel()
+        final.block = True
+        value = harness(tmp_path / "final", conversation_version="v2", model=final)
+        await value.coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await value.coordinator.record_answer("Very short whole final.")).accepted
+        assert (await value.coordinator.respond()).delivered
+        assert value.coordinator.metrics.provider_failures == 0 and not value.coordinator.closed
+        assert value.coordinator.metrics.model_calls == 1
+        await value.coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_recovery_failures_cross_answer_boundaries_and_success_resets(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        for reset in (False, True):
+            responses: list[str | BaseException] = [
+                PromptError("model_failed"),
+                RuntimeError(PRIVATE),
+                RuntimeError(PRIVATE),
+            ]
+            if reset:
+                responses[1] = "invalid but completed transport"
+            value = harness(
+                tmp_path / str(reset),
+                conversation_version="v2",
+                provider_recovery=True,
+                model=DirectorModel(*responses),
+            )
+            coordinator = value.coordinator
+            await coordinator.prepare()
+            await reach(value, "PROF-1")
+            for number in range(3):
+                assert (await coordinator.record_answer(f"Whole answer {number}.")).accepted
+                result = await coordinator.respond()
+                assert result.delivered or result.code == "provider_failed"
+            assert coordinator.closed is not reset
+            assert coordinator.metrics.provider_failures == (2 if reset else 3)
+            assert len(value.model.requests) == 3
+            if reset:
+                assert coordinator._director_failures == 1
+                await coordinator.aclose()
+            else:
+                assert coordinator.state.error_code == "technical_failure"
+
+    asyncio.run(scenario())
+
+
+def test_hard_stop_while_draining_is_not_a_provider_outage(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Whole final.")).accepted
+        entered = asyncio.Event()
+
+        async def draining() -> DirectorCandidate | None:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                value.clock.advance(1800)
+            return None
+
+        coordinator._director_task = asyncio.create_task(draining())
+        await entered.wait()
+        result = await coordinator.respond()
+        assert result.code == "closed" and coordinator.closed
+        assert coordinator.state.end_reason == "hard_stop"
+        assert coordinator.metrics.provider_failures == 0
+
+    asyncio.run(scenario())
+
+
+def test_three_director_sessions_have_separate_answers_and_tasks(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        values = [harness(tmp_path / str(i), conversation_version="v2") for i in range(3)]
+        for index, value in enumerate(values):
+            await value.coordinator.prepare()
+            await reach(value, "PROF-1")
+            value.coordinator.ingest_director_transcript(f"Session {index} answer.", is_final=False)
+            value.clock.advance(3)
+        await asyncio.gather(*(value.coordinator.tick() for value in values))
+        await asyncio.gather(*(settle_director(value) for value in values))
+        for index, value in enumerate(values):
+            assert (
+                turn_data(value.model.requests[0])["current_answer"] == f"Session {index} answer."
+            )
+            assert (await value.coordinator.record_answer(f"Session {index} answer.")).accepted
+        results = await asyncio.gather(*(value.coordinator.respond() for value in values))
+        assert all(result.delivered for result in results)
+        assert all(len(value.model.requests) == 1 for value in values)
+        await asyncio.gather(*(value.coordinator.aclose() for value in values))
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "reply", ["DIRECTOR_PRIVATE_REPLY" * 1000, "\ud800", '{"move":1,"move":2}']
+)
+def test_invalid_director_output_never_reaches_speech_or_outage_counter(
+    tmp_path: Path, reply: str
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2", model=DirectorModel(reply))
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Whole final answer.")).accepted
+        assert (await coordinator.respond()).delivered
+        assert coordinator.metrics.provider_failures == 0
+        assert coordinator.metrics.invalid_controls == 1
+        assert all("DIRECTOR_PRIVATE_REPLY" not in call.text for call in value.speech.calls)
+        assert coordinator._director_task is None
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_speculative_failure_without_recovery_cannot_retry_at_final(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(
+            tmp_path, conversation_version="v2", model=DirectorModel(RuntimeError(PRIVATE))
+        )
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Partial answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        assert coordinator._director_task is not None
+        await coordinator._director_task
+        assert (await coordinator.record_answer("Partial answer.")).accepted
+        result = await coordinator.respond()
+        assert result.code == "provider_failed" and coordinator.closed
+        assert len(value.model.requests) == coordinator.metrics.provider_failures == 1
+
+    asyncio.run(scenario())
+
+
+def test_completed_unconsumed_note_cannot_reappear_after_pause(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Complete provisional answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        assert coordinator._director_task is not None
+        assert (await coordinator._director_task) is not None
+        assert (await coordinator.handle(Action("pause", source="student"))).accepted
+        await coordinator.tick()
+        assert (
+            coordinator._director_candidate is None and coordinator.current_director_stamp is None
+        )
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("typed_takeover", [False, True])
+def test_revisions_coalesce_and_typed_takeover_cancels_old_work(
+    tmp_path: Path,
+    typed_takeover: bool,
+) -> None:
+    async def scenario() -> None:
+        model = DirectorModel()
+        model.block = True
+        value = harness(tmp_path, conversation_version="v2", model=model)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Early incomplete answer.", is_final=False)
+        value.clock.advance(3)
+        await coordinator.tick()
+        await model.entered.wait()
+        previous = coordinator.current_director_stamp
+        assert previous is not None
+        if not typed_takeover:
+            for text in ("First revision.", "Latest complete revision."):
+                coordinator.ingest_director_transcript(text, is_final=False)
+                await coordinator.tick()
+            assert len(model.requests) == 1 and model.cancelled_streams == 0
+            model.release.set()
+            await settle_director(value)
+            assert coordinator._director_candidate is None
+        final = "Explicit typed complete answer." if typed_takeover else "Latest complete revision."
+        assert (await coordinator.record_answer(final, typed=typed_takeover)).accepted
+        await asyncio.sleep(0)
+        assert model.cancelled_streams == int(typed_takeover)
+        stamp = coordinator.current_director_stamp
+        assert stamp is not None and stamp.answer_serial == previous.answer_serial
+        model.block = False
+        assert (await coordinator.respond()).delivered
+        assert len(model.requests) == 2
+        assert turn_data(model.requests[-1])["current_answer"] == final
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_cancellation_drain_and_final_call_share_one_deadline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        monkeypatch.setattr(interview_module, "_DIRECTOR_FINAL_SECONDS", 0.1)
+        model = DirectorModel()
+        model.block = True
+        value = harness(tmp_path, conversation_version="v2", model=model)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Whole final.")).accepted
+        entered = asyncio.Event()
+
+        async def draining() -> DirectorCandidate | None:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.07)
+            return None
+
+        coordinator._director_task = asyncio.create_task(draining())
+        await entered.wait()
+        started = asyncio.get_running_loop().time()
+        assert (await coordinator.respond()).delivered
+        elapsed = asyncio.get_running_loop().time() - started
+        assert 0.09 <= elapsed < 0.15  # A reset deadline would need at least0.17s.
+        assert len(model.requests) == 1 and coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_late_completed_final_is_discarded_and_cannot_be_reused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class LateDirector(DirectorModel):
+        async def stream(self, prompt: PromptBlocks) -> AsyncIterator[str]:
+            await asyncio.sleep(0.005)
+            time.sleep(0.03)  # Deliberately stall the loop past the wait timer.
+            async for part in super().stream(prompt):
+                yield part
+
+    async def scenario() -> None:
+        monkeypatch.setattr(interview_module, "_DIRECTOR_FINAL_SECONDS", 0.01)
+        value = harness(tmp_path, conversation_version="v2", model=LateDirector())
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Whole final answer.")).accepted
+        assert (await coordinator._final_director_candidate()) is None
+        assert coordinator._director_candidate is None and coordinator._director_task is None
+        assert (await coordinator._final_director_candidate()) is None
+        assert len(value.model.requests) == 1 and coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_genuine_exhaustion_while_paused_uses_existing_silent_failure(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(
+            tmp_path,
+            conversation_version="v2",
+            provider_recovery=True,
+            model=DirectorModel(*(RuntimeError(PRIVATE) for _ in range(3))),
+        )
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        coordinator.ingest_director_transcript("Initial answer.", is_final=False)
+        for number, delay in enumerate((3, 30, 30)):
+            value.clock.advance(delay)
+            if number:
+                coordinator.ingest_director_transcript(f"Latest answer {number}.", is_final=False)
+            await coordinator.tick()
+            assert coordinator._director_task is not None
+            await coordinator._director_task
+        assert coordinator.metrics.provider_failures == 3
+        assert (await coordinator.handle(Action("pause", source="student"))).accepted
+        spoken = len(value.speech.calls)
+        await coordinator.tick()
+        assert coordinator.closed and coordinator.state.error_code == "technical_failure"
+        assert len(value.speech.calls) == spoken
 
     asyncio.run(scenario())
 
