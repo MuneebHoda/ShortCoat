@@ -7,7 +7,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from random import Random
-from typing import Any, NoReturn, cast
+from typing import Any, Literal, NoReturn, cast
 
 import pytest
 from matchwise_core.instructions import (
@@ -27,7 +27,9 @@ from matchwise_core.selection import (
     RandomSource,
     SelectionError,
     SelectionResult,
+    ShortlistResult,
     select_questions,
+    select_shortlists,
 )
 
 REQUIRED = ("PROF", "TEAM", "SELF", "REAS", "LEAD")
@@ -673,3 +675,261 @@ def test_selection_is_immutable_and_has_no_external_side_effects(
         with pytest.raises(FrozenInstanceError):
             setattr(value, field, ())
     assert PRIVATE not in repr(selected)
+
+
+def shortlist(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    *,
+    minutes: Literal[15, 30] = 30,
+    rng: RandomSource | None = None,
+    styles: Sequence[InterviewStyle] = STYLES,
+    previous: Collection[str] = (),
+    asked: Collection[str] = (),
+) -> ShortlistResult:
+    return select_shortlists(
+        *bank,
+        target_minutes=minutes,
+        styles=styles,
+        previous_item_ids=previous,
+        asked_item_ids=asked,
+        rng=rng if rng is not None else Random(19),
+    )
+
+
+@pytest.mark.parametrize(("minutes", "domains"), [(15, REQUIRED[:3]), (30, REQUIRED)])
+def test_v2_shortlists_have_exact_duration_domains_and_no_optional_coverage(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    minutes: Literal[15, 30],
+    domains: tuple[str, ...],
+) -> None:
+    for seed in range(20):
+        result = shortlist(bank, minutes=minutes, rng=Random(seed), styles=("behavioral",))
+        assert tuple(group.domain for group in result.domains) == domains
+        assert all(len(group.items) == 3 for group in result.domains)
+        ids = [item.id for group in result.domains for item in group.items]
+        assert len(ids) == len(set(ids)) == 3 * len(domains)
+        by_id = {q.id: q for q in bank[0].questions.questions}
+        assert all(by_id[i].type == "B" for i in ids)
+        assert all(by_id[i].domain in domains and not by_id[i].fixed for i in ids)
+        if result.optional:
+            assert result.optional.id not in ids and result.optional.id.startswith("OPT-")
+
+
+def test_v2_reordered_containers_and_identical_rng_state_are_deterministic(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    rearranged = with_questions(
+        specialty, tuple(reversed([q for q in specialty.questions.questions if not q.fixed]))
+    )
+    core_reordered = with_optional(
+        core,
+        tuple(reversed(core.optional_items.items)),
+        weights=dict(reversed(tuple(core.optional_items.selection.category_weights.items()))),
+    )
+    first, second = Random(41), Random()
+    second.setstate(first.getstate())
+    history, asked = ("PROF-1", "TEAM-2", "OPT-RAP-1"), ("SELF-3",)
+    expected = shortlist(bank, rng=first, previous=history, asked=asked)
+    assert expected == shortlist(
+        (rearranged, core_reordered),
+        rng=second,
+        styles=tuple(reversed(STYLES)),
+        previous=set(history),
+        asked=set(asked),
+    )
+    assert first.getstate() == second.getstate()
+
+
+@pytest.mark.parametrize(
+    ("fresh_count", "expected_count", "repeated_count"),
+    [(0, 2, 2), (1, 2, 1), (2, 2, 0), (3, 3, 0)],
+)
+def test_v2_prior_repeats_only_fill_the_two_item_minimum(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    fresh_count: int,
+    expected_count: int,
+    repeated_count: int,
+) -> None:
+    specialty, core = bank
+    previous = tuple(f"PROF-{n}" for n in range(1, 14 - fresh_count))
+    result = shortlist((regular_only(specialty), core), previous=previous, rng=Rolls())
+    prof = result.domains[0]
+    assert len(prof.items) == expected_count
+    assert sum(item.id in previous for item in prof.items) == repeated_count
+    if fresh_count == 2:
+        assert {item.id for item in prof.items} == {"PROF-12", "PROF-13"}
+
+
+def test_v2_fresh_other_style_precedes_a_previous_preferred_style(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    previous = tuple(q.id for q in specialty.questions.questions if q.type == "G")
+    result = shortlist((regular_only(specialty), core), previous=previous, styles=("traditional",))
+    assert all(item.id not in previous for group in result.domains for item in group.items)
+
+
+def test_v2_current_items_never_return_even_when_every_item_was_in_the_prior_interview(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    previous = tuple(q.id for q in specialty.questions.questions)
+    asked = tuple(f"PROF-{n}" for n in range(1, 12))
+    result = shortlist((regular_only(specialty), core), previous=previous, asked=asked)
+    assert {item.id for item in result.domains[0].items} == {"PROF-12", "PROF-13"}
+    rng = Rolls()
+    with pytest.raises(SelectionError, match="insufficient_items"):
+        shortlist(bank, rng=rng, previous=previous, asked=(*asked, "PROF-12"))
+    assert rng.calls == 0  # Exhaustion is checked before consuming caller-owned randomness.
+
+
+def test_v2_blocked_excluded_and_wrong_pool_items_cannot_fill_a_shortage(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    items = [q for q in specialty.questions.questions if not q.fixed and q.domain != "PROF"]
+    items += [
+        question("PROF", 1),
+        question("PROF", 2, status="blocked"),
+        question("PROF", 3, pool="extended"),
+        question("PROF", 4),
+    ]
+    specialty = with_questions(specialty, items)
+    draw_config = specialty.pack.random_draw
+    specialty = replace(
+        specialty,
+        pack=specialty.pack.model_copy(
+            update={
+                "random_draw": draw_config.model_copy(
+                    update={
+                        "eligible_pools": ("core",),
+                        "exclude_ids": (*draw_config.exclude_ids, "PROF-4"),
+                    }
+                )
+            }
+        ),
+    )
+    with pytest.raises(SelectionError, match="insufficient_items"):
+        shortlist((specialty, core))
+
+
+@pytest.mark.parametrize(
+    ("roll", "included"), [(0.0, True), (0.499999, True), (0.5, False), (0.999999, False)]
+)
+def test_v2_optional_probability_preserves_the_strict_half_boundary(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    roll: float,
+    included: bool,
+) -> None:
+    result = shortlist(bank, rng=Rolls(*([0.0] * 15), roll))
+    assert (result.optional is not None) is included
+
+
+@pytest.mark.parametrize("asked", [("OPT-RAP-1",), ("OPT-HID-1",), ("OPT-UNKNOWN-99",)])
+def test_v2_any_current_optional_consumes_the_single_optional_slot(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    asked: tuple[str, ...],
+) -> None:
+    rng = Rolls()
+    result = shortlist(bank, rng=rng, asked=asked)
+    assert result.optional is None and rng.calls == 15
+
+
+def test_v2_optional_caps_freshness_weights_and_empty_pools(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    core_disabled = replace(
+        core,
+        optional_items=core.optional_items.model_copy(
+            update={
+                "selection": core.optional_items.selection.model_copy(
+                    update={"max_per_interview": 0}
+                )
+            }
+        ),
+    )
+    for pair in ((regular_only(specialty), core), (specialty, core_disabled)):
+        rng = Rolls()
+        assert shortlist(pair, rng=rng).optional is None and rng.calls == 15
+    items = tuple(
+        o for o in core.optional_items.items if o.category in {"rapport", "hidden_information"}
+    )
+    weighted = with_optional(
+        core,
+        items,
+        weights={
+            "rapport": 0.3,
+            "hidden_information": 0.2,
+            "perspective": 0.25,
+            "healthcare_system": 0.25,
+        },
+    )
+    by_id = {o.id: o for o in items}
+    for roll, expected in ((0.59, "rapport"), (0.61, "hidden_information")):
+        chosen = shortlist((specialty, weighted), rng=Rolls(*([0.0] * 16), roll)).optional
+        assert chosen and by_id[chosen.id].category == expected
+    repeated = tuple(o.id for o in items if o.category == "rapport")
+    chosen = shortlist((specialty, weighted), rng=Rolls(), previous=repeated).optional
+    assert chosen and chosen.id not in repeated
+    all_previous = tuple(by_id)
+    chosen = shortlist((specialty, weighted), rng=Rolls(), previous=all_previous).optional
+    assert chosen and chosen.id in all_previous
+    blocked = with_optional(core, tuple(o.model_copy(update={"status": "blocked"}) for o in items))
+    assert shortlist((specialty, blocked), rng=Rolls()).optional is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("minutes", 15.0, "invalid_duration"),
+        ("minutes", True, "invalid_duration"),
+        ("minutes", 20, "invalid_duration"),
+        ("styles", (), "invalid_styles"),
+        ("styles", ("traditional", "traditional"), "invalid_styles"),
+        ("styles", (PRIVATE,), "invalid_styles"),
+        ("previous", (PRIVATE,), "invalid_previous_item_ids"),
+        ("asked", "PROF-1", "invalid_asked_item_ids"),
+        ("asked", (None,), "invalid_asked_item_ids"),
+        ("asked", (PRIVATE,), "invalid_asked_item_ids"),
+    ],
+)
+def test_v2_invalid_inputs_fail_safely_before_rng(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+    field: str,
+    value: Any,
+    error: str,
+) -> None:
+    rng = Rolls()
+    with pytest.raises(SelectionError) as caught:
+        shortlist(bank, rng=rng, **{field: value})
+    assert caught.value.code == error and rng.calls == 0
+    assert PRIVATE not in "".join(traceback.format_exception(caught.value))
+
+
+def test_v2_preserves_source_checks_and_sanitizes_rng_errors(
+    bank: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = bank
+    invalid = replace(
+        specialty,
+        pack=specialty.pack.model_copy(
+            update={"random_draw": specialty.pack.random_draw.model_copy(update={"count": 8})}
+        ),
+    )
+    rng = Rolls()
+    with pytest.raises(SelectionError, match="invalid_pack"):
+        shortlist((invalid, core), rng=rng)
+    assert rng.calls == 0
+
+    class BrokenRandom:
+        def random(self) -> float:
+            raise RuntimeError(PRIVATE)
+
+    with pytest.raises(SelectionError) as caught:
+        shortlist(bank, rng=BrokenRandom())
+    assert caught.value.code == "invalid_rng"
+    assert PRIVATE not in "".join(traceback.format_exception(caught.value))
+    with pytest.raises(SelectionError, match="invalid_rng"):
+        shortlist(bank, rng=Rolls(float("nan")))

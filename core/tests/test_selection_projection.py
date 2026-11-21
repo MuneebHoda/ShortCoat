@@ -15,7 +15,12 @@ from matchwise_core.instructions import (
     load_instruction_sets,
     models,
 )
-from matchwise_core.selection import SelectionError, project_live_plan, select_questions
+from matchwise_core.selection import (
+    SelectionError,
+    project_live_plan,
+    select_questions,
+    select_shortlists,
+)
 
 EVALUATOR = "SYNTHETIC_EVALUATOR_ONLY_CANARY"
 INTERNAL = "SYNTHETIC_INTERNAL_METADATA_CANARY"
@@ -345,3 +350,67 @@ def test_projection_rejects_forged_selection_without_content_errors(
     assert EVALUATOR not in str(error.value)
     assert INTERNAL not in str(error.value)
     assert error.value.__cause__ is None
+
+
+def test_v2_shortlist_projection_is_private_frozen_and_an_exact_delivery_allowlist(
+    projection_pack: tuple[SpecialtyPack, CoreInstructions],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    specialty, core = projection_pack
+
+    def forbidden(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("unexpected_io")
+
+    with monkeypatch.context() as patches:
+        patches.setattr("builtins.open", forbidden)
+        patches.setattr("socket.create_connection", forbidden)
+        result = select_shortlists(
+            specialty, core, target_minutes=15, styles=("traditional",), rng=ConstantRandom(0.0)
+        )
+    payload = asdict(result)
+    assert set(payload) == {"domains", "optional"}
+    assert all(set(group) == {"domain", "items"} for group in payload["domains"])
+    items = [item for group in result.domains for item in group.items]
+    assert result.optional is not None
+    items.append(result.optional)
+    fields = {"id", "block", "stem", "probes", "behavioral_followup", "delivery"}
+    assert all(set(asdict(item)) == fields and item.delivery == "scripted" for item in items)
+    serialized = json.dumps(payload)
+    assert EVALUATOR not in serialized and INTERNAL not in serialized
+    assert "SYNTHETIC_BLOCKED_STEM_CANARY" not in serialized
+    selected = {item.id for item in items}
+    for question in specialty.questions.questions:
+        if question.id not in selected:
+            assert question.stem not in serialized
+    for value, attribute in ((result, "domains"), (result.domains[0], "items"), (items[0], "stem")):
+        with pytest.raises(FrozenInstanceError):
+            setattr(value, attribute, ())
+        assert "SYNTHETIC" not in repr(value)
+    assert result.optional.probes == () and result.optional.behavioral_followup is None
+
+
+def test_v2_reuses_v1_probe_defaults_and_paired_followup_projection(
+    projection_pack: tuple[SpecialtyPack, CoreInstructions],
+) -> None:
+    specialty, core = projection_pack
+    questions = tuple(
+        q.model_copy(update={"type": "B", "probes": ()}) if q.domain == "SELF" else q
+        for q in specialty.questions.questions
+    )
+    specialty = replace(
+        specialty, questions=specialty.questions.model_copy(update={"questions": questions})
+    )
+    result = select_shortlists(
+        specialty, core, target_minutes=15, styles=("traditional",), rng=ConstantRandom(0.0)
+    )
+    by_id = {item.id: item for group in result.domains for item in group.items}
+    assert by_id["PROF-1"].behavioral_followup == "SYNTHETIC_EXACT_PROF_PARTNER"
+    assert by_id["TEAM-1"].behavioral_followup == "SYNTHETIC_FIRST_TEAM_PARTNER"
+    assert by_id["SELF-1"].probes == ("SYNTHETIC_DEFAULT_B",)
+    assert by_id["SELF-1"].behavioral_followup is None
+    selection = select_questions(specialty, core, styles=("traditional",), rng=random.Random(4))
+    plan = project_live_plan(selection, specialty, core)
+    assert len(plan.random_draw) == 9
+    for item in plan.random_draw:
+        if item.id in by_id:
+            assert item == by_id[item.id]
