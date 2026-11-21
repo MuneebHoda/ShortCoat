@@ -19,6 +19,8 @@ Block = Literal["open", "competency", "application", "fit", "applicant_questions
 ErrorCode = Literal[
     "invalid_styles",
     "invalid_previous_item_ids",
+    "invalid_asked_item_ids",
+    "invalid_duration",
     "invalid_pack",
     "invalid_rng",
     "invalid_selection",
@@ -102,6 +104,20 @@ class LivePlan:
     fit: tuple[LiveItem, ...]
     fit_if_time: tuple[LiveItem, ...]
     applicant_questions: tuple[LiveItem, ...]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DomainShortlist:
+    domain: DomainId
+    items: tuple[ScriptedItem, ...]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class ShortlistResult:
+    """Server-private alternatives; offering an item does not mark it asked."""
+
+    domains: tuple[DomainShortlist, ...]
+    optional: ScriptedItem | None
 
 
 def _roll(rng: RandomSource) -> float:
@@ -290,6 +306,115 @@ def select_questions(
     return SelectionResult(_fixed(specialty), ids, optional_id)
 
 
+def _delivery_fields(
+    question: Question, specialty: SpecialtyPack
+) -> tuple[tuple[str, ...], str | None]:
+    probes = question.probes or specialty.pack.default_probes[question.type]
+    followup = None
+    if question.type == "G":
+        pairs = [p for p in specialty.pack.paired_followups if p.domain == question.domain]
+        pair = next((p for p in pairs if p.g == question.stem), pairs[0] if pairs else None)
+        followup = pair.b if pair else None
+    return probes, followup
+
+
+def select_shortlists(
+    specialty: SpecialtyPack,
+    core: CoreInstructions,
+    *,
+    target_minutes: Literal[15, 30],
+    styles: Sequence[InterviewStyle],
+    previous_item_ids: Collection[str] = (),
+    asked_item_ids: Collection[str] = (),
+    rng: RandomSource,
+) -> ShortlistResult:
+    """Offer 2–3 private candidates per approved v2 domain, without changing v1.
+
+    Prefer fresh selected styles, then fresh other styles. Restore prior-interview
+    repeats only to reach two; current-session repeats are never restored. Domain
+    order is fixed by duration. State remains responsible for when options may be used.
+    """
+    bank = _bank(specialty, core)
+    if type(target_minutes) is not int or target_minutes not in (15, 30):
+        raise SelectionError("invalid_duration")
+    if (
+        isinstance(styles, (str, bytes))
+        or not isinstance(styles, Sequence)
+        or not styles
+        or any(not isinstance(s, str) or s not in _STYLES for s in styles)
+        or len(set(styles)) != len(styles)
+    ):
+        raise SelectionError("invalid_styles")
+    histories: tuple[tuple[Collection[str], ErrorCode], ...] = (
+        (previous_item_ids, "invalid_previous_item_ids"),
+        (asked_item_ids, "invalid_asked_item_ids"),
+    )
+    for values, code in histories:
+        if (
+            isinstance(values, (str, bytes))
+            or not isinstance(values, Collection)
+            or any(
+                not isinstance(i, str) or not fullmatch(r"(?:[A-Z]+|OPT-[A-Z]+)-[1-9][0-9]*", i)
+                for i in values
+            )
+        ):
+            raise SelectionError(code)
+    types = {_STYLES[s] for s in styles}
+    previous, used = set(previous_item_ids), set(asked_item_ids)
+    domains = _REQUIRED[:3] if target_minutes == 15 else _REQUIRED
+    pools = {d: tuple(q for q in bank if q.domain == d and q.id not in used) for d in domains}
+    if any(len(pool) < 2 for pool in pools.values()):
+        raise SelectionError("insufficient_items")
+    result = []
+    for domain, pool in pools.items():
+        fresh = tuple(q for q in pool if q.id not in previous)
+        count = min(3, len(fresh)) if len(fresh) >= 2 else 2
+        items = []
+        for _ in range(count):
+            candidates = (
+                tuple(q for q in fresh if q.id not in used and q.type in types)
+                or tuple(q for q in fresh if q.id not in used)
+                or tuple(q for q in pool if q.id not in used)
+            )
+            question = _choose(candidates, rng)
+            used.add(question.id)
+            items.append(
+                ScriptedItem(
+                    question.id, "competency", question.stem, *_delivery_fields(question, specialty)
+                )
+            )
+        result.append(DomainShortlist(domain, tuple(items)))
+    optional = core.optional_items
+    optional_item = None
+    if (
+        specialty.pack.random_draw.optional_slot.max_items
+        and optional.selection.max_per_interview
+        and not any(i.startswith("OPT-") for i in asked_item_ids)
+        and _roll(rng) < optional.selection.probability_included
+    ):
+        active = tuple(
+            sorted(
+                (
+                    o
+                    for o in optional.items
+                    if o.status == "active"
+                    and o.id not in used
+                    and optional.selection.category_weights[o.category] > 0
+                ),
+                key=lambda o: o.id,
+            )
+        )
+        available = tuple(o for o in active if o.id not in previous) or active
+        if available:
+            categories = [c for c in _CATEGORIES if any(o.category == c for o in available)]
+            category = _weighted(
+                categories, [optional.selection.category_weights[c] for c in categories], rng
+            )
+            selected = _choose(tuple(o for o in available if o.category == category), rng)
+            optional_item = ScriptedItem(selected.id, "competency", selected.stem, (), None)
+    return ShortlistResult(tuple(result), optional_item)
+
+
 def project_live_plan(
     selection: SelectionResult,
     specialty: SpecialtyPack,
@@ -347,12 +472,7 @@ def project_live_plan(
         if item_id in optional:
             return ScriptedItem(item_id, block, optional[item_id].stem, (), None)
         q = questions[item_id]
-        probes = q.probes or specialty.pack.default_probes[q.type]
-        followup = None
-        if q.type == "G":
-            pairs = [p for p in specialty.pack.paired_followups if p.domain == q.domain]
-            pair = next((p for p in pairs if p.g == q.stem), pairs[0] if pairs else None)
-            followup = pair.b if pair else None
+        probes, followup = _delivery_fields(q, specialty)
         if q.delivery == "scripted":
             return ScriptedItem(q.id, block, q.stem, probes, followup)
         wording = q.stem
