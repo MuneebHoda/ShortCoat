@@ -87,6 +87,12 @@ class ConversationTurn:
     text: str
     typed: bool = False
     item_id: str | None = None
+    question_turn: int | None = None
+    question_item: str | None = None
+    question_kind: Literal["main", "follow_up", "repeat", "nudge", "reply"] | None = None
+    approved_question: str = ""
+    playback: Literal["complete", "unknown"] = "complete"
+    callback_source: tuple[int, str, int, int] | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -95,6 +101,20 @@ class ConversationTurn:
             or type(self.typed) is not bool
             or (self.role == "assistant" and self.typed)
             or (self.item_id is not None and type(self.item_id) is not str)
+            or (
+                self.question_turn is not None
+                and (type(self.question_turn) is not int or self.question_turn <= 0)
+            )
+            or (self.question_item is not None and type(self.question_item) is not str)
+            or self.question_kind not in (None, "main", "follow_up", "repeat", "nudge", "reply")
+            or type(self.approved_question) is not str
+            or self.playback not in ("complete", "unknown")
+            or (
+                self.role == "user"
+                and (
+                    self.approved_question or self.question_kind or self.callback_source is not None
+                )
+            )
         ):
             raise PromptError("invalid_history")
 
