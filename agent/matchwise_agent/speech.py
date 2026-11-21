@@ -15,11 +15,13 @@ from livekit import rtc
 from livekit.agents import AgentSession, llm
 from livekit.agents.types import APIConnectOptions
 from livekit.agents.voice.events import AgentStateChangedEvent
+from livekit.agents.voice.io import PlaybackFinishedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
 
 from .privacy import sdk_log_guard
 
 StartedCallback = Callable[[], Awaitable[None]]
+PlaybackEvidence = Literal["sdk_complete", "sdk_partial", "unknown", "not_started"]
 SpeechCode = Literal[
     "closed",
     "invalid_text",
@@ -66,6 +68,8 @@ class PlaybackResult:
     started: bool
     completed: bool
     spoken_text: str = ""
+    # SDK sink observations, not browser audibility or exact interrupted words.
+    evidence: PlaybackEvidence = "unknown"
 
 
 class SpeechPort(Protocol):
@@ -134,6 +138,36 @@ def _heard(handle: SpeechHandle) -> tuple[bool, str]:
         if message.text_content:
             text.append(message.text_content)
     return started, "".join(text)
+
+
+def _playout_evidence(handle: SpeechHandle, text: str, interrupted: bool) -> PlaybackEvidence:
+    """Classify an already correlated positive sink event; never infer a prefix."""
+    if not handle.done() or handle.exception() is not None:
+        return "unknown"
+    if interrupted:
+        return "sdk_partial" if handle.interrupted else "unknown"
+    if handle.interrupted or len(handle.chat_items) != 1:
+        return "unknown"
+    message = handle.chat_items[0]
+    if (
+        not isinstance(message, llm.ChatMessage)
+        or message.role != "assistant"
+        or message.interrupted
+        or message.text_content != text
+    ):
+        return "unknown"
+    start, stop = (message.metrics.get(k) for k in ("started_speaking_at", "stopped_speaking_at"))
+    if (
+        not isinstance(start, (int, float))
+        or isinstance(start, bool)
+        or not isinstance(stop, (int, float))
+        or isinstance(stop, bool)
+        or not isfinite(start)
+        or not isfinite(stop)
+        or not 0 <= start <= stop
+    ):
+        return "unknown"
+    return "sdk_complete"
 
 
 class LiveKitSpeech:
@@ -245,6 +279,37 @@ class LiveKitSpeech:
                 yield frame.replay()
 
         started_signal = asyncio.get_running_loop().create_future()
+        sink = self._session.output.audio
+        segment_before = sink.captured_playout_segments
+        quiet = False
+        event_count = 0
+        correlated = True
+        finished: bool | None = None
+
+        async def check_quiet() -> None:
+            nonlocal quiet
+            if sink.captured_playout_segments == segment_before:
+                await sink.wait_for_playout()
+                quiet = sink.captured_playout_segments == segment_before
+
+        def on_finished(event: PlaybackFinishedEvent) -> None:
+            nonlocal event_count, correlated, finished
+            event_count += 1
+            correlated = correlated and (
+                quiet
+                and self._active is not None
+                and self._session.current_speech is self._active
+                and self._session.output.audio is sink
+                and self._session.output.audio_enabled
+                and sink.captured_playout_segments == segment_before + 1
+                and isinstance(event, PlaybackFinishedEvent)
+                and type(event.playback_position) in (int, float)
+                and isfinite(event.playback_position)
+                and event.playback_position > 0
+                and type(event.interrupted) is bool
+            )
+            if correlated:
+                finished = event.interrupted
 
         def on_state(event: AgentStateChangedEvent) -> None:
             if (
@@ -261,9 +326,14 @@ class LiveKitSpeech:
         waiter: asyncio.Task[None] | None = None
         started = failed = cancelled = False
         result: PlaybackResult | None = None
+        baseline: asyncio.Task[None] | None = None
         with sdk_log_guard():
             self._session.on("agent_state_changed", on_state)
+            sink.on("playback_finished", on_finished)
             try:
+                # No extra wait before speech. If the public drain probe cannot
+                # establish an empty sink before capture, evidence stays unknown.
+                baseline = asyncio.create_task(check_quiet())
                 if asset is None:
                     handle = self._session.say(text, allow_interruptions=True, add_to_chat_ctx=True)
                 else:
@@ -286,7 +356,23 @@ class LiveKitSpeech:
                 complete = started and not handle.interrupted
                 # SDK message text may be truncated by interruption. Never substitute
                 # the requested whole stem when playback stopped partway through.
-                result = PlaybackResult(started, complete, spoken if started else "")
+                evidence: PlaybackEvidence = "unknown"
+                if (
+                    quiet
+                    and self._session.output.audio is sink
+                    and self._session.output.audio_enabled
+                ):
+                    segments = sink.captured_playout_segments - segment_before
+                    if not started and event_count == segments == 0:
+                        evidence = "not_started"
+                    elif (
+                        started
+                        and correlated
+                        and event_count == segments == 1
+                        and finished is not None
+                    ):
+                        evidence = _playout_evidence(handle, text, finished)
+                result = PlaybackResult(started, complete, spoken if started else "", evidence)
             except asyncio.CancelledError:
                 cancelled = True
             except Exception:
@@ -303,9 +389,14 @@ class LiveKitSpeech:
                 if not started_signal.done():
                     started_signal.cancel()
                 self._session.off("agent_state_changed", on_state)
+                sink.off("playback_finished", on_finished)
                 self._active = None
                 self._play_task = None
                 self._playing = False
+                if baseline is not None:
+                    if not baseline.done():
+                        baseline.cancel()
+                    await asyncio.gather(baseline, return_exceptions=True)
         if cancelled:
             _raise_clean(asyncio.CancelledError("Interview speech playback cancelled."))
         if failed:
