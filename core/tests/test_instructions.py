@@ -427,7 +427,7 @@ def test_serialization_copy_cannot_mutate_loaded_content(synthetic_pack: Path) -
 
 def test_instruction_version_matches_the_documented_golden_contract(synthetic_pack: Path) -> None:
     loaded = load_instruction_sets(synthetic_pack, enabled_specialties=DEVELOPMENT_SPECIALTIES)
-    assert loaded.instruction_version == "synthetic-release+e96a06c2"
+    assert loaded.instruction_version == "synthetic-release+879c82ec"
 
 
 def test_version_is_independent_of_root_creation_order_and_line_endings(
