@@ -306,6 +306,8 @@ def make_synthetic_pack(tmp_path: Path) -> Path:
         "core/interviewer.md",
         "core/evaluator.md",
         "core/setup_planner.md",
+        "core/director_v2.md",
+        "core/voice_v2.md",
         "specialties/internal-medicine/interviewer.md",
         "specialties/internal-medicine/evaluator.md",
     ):

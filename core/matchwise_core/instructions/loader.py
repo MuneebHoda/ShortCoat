@@ -90,6 +90,8 @@ class CoreInstructions:
     interviewer: str
     evaluator: str
     setup_planner: str
+    director_v2: str
+    voice_v2: str
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -348,6 +350,8 @@ def load_instruction_sets(
         interviewer=snapshot.markdown("core/interviewer.md"),
         evaluator=snapshot.markdown("core/evaluator.md"),
         setup_planner=snapshot.markdown("core/setup_planner.md"),
+        director_v2=snapshot.markdown("core/director_v2.md"),
+        voice_v2=snapshot.markdown("core/voice_v2.md"),
     )
     snapshot.check_files("core", set(snapshot.content))
     packs: dict[str, SpecialtyPack] = {}
