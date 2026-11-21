@@ -244,7 +244,16 @@ def test_real_optional_document_intake_reaches_sdk_and_preserves_review_contract
     response = h.upload(mode, SOURCE + HOSTILE_TEXT)
     assert response.status_code == 200, response.json().get("code")
     value = response.json()
-    assert set(value) == {"setupId", "cvProfile", "facts", "removedFactIds", "extraction"}
+    assert set(value) == {
+        "setupId",
+        "cvProfile",
+        "facts",
+        "removedFactIds",
+        "extraction",
+        "processingOutcome",
+        "interviewReady",
+        "notices",
+    }
     assert (value["cvProfile"] is None) is (mode == "neither")
     assert len(h.wire.calls) == (0 if mode == "neither" else 1)
     assert response.headers["cache-control"] == "no-store"
@@ -305,7 +314,7 @@ def test_http_invalid_first_response_fails_without_repair(
         "contact_identifier",
     ],
 )
-def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
+def test_http_isolates_unsafe_content_or_rejects_unreliable_privacy_without_private_errors(
     integrated_gateway: Harness, failure: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     h = integrated_gateway
@@ -325,11 +334,30 @@ def test_http_rejects_ungrounded_or_unprovenanced_output_without_private_errors(
         output["cvProfile"]["experiences"][0]["title"] = "Invented transplant surgery achievement"
     h.wire.replies = [json.dumps(output)]
     response = h.upload()
-    assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
+    if failure == "missing_identifier_inventory":
+        assert response.status_code == 422 and response.json()["code"] == "invalid_profile"
+        assert response.json()["processingOutcome"] == "INVALID"
+        h.empty()
+    else:
+        assert response.status_code == 200
+        review = response.json()
+        assert review["processingOutcome"] == "PARTIAL" and not review["interviewReady"]
+        assert review["cvProfile"]["skillsAndLanguages"] == ["Spanish", "Statistics"]
+        assert review["notices"]
+        assert _EMAIL not in response.text
+        reviewed = h.client.post(
+            "/api/cv/review", headers={"Origin": _ORIGIN}, json={"setupId": review["setupId"]}
+        )
+        assert reviewed.status_code == 200 and reviewed.json() == review
+        removed = h.client.post(
+            "/api/cv/remove",
+            headers={"Origin": _ORIGIN},
+            json={"setupId": review["setupId"], "factIds": ["skill_0"]},
+        )
+        assert removed.status_code == 200 and "Spanish" not in removed.text
     assert len(h.wire.calls) == 1
     assert SOURCE_CANARY not in response.text and SOURCE_CANARY not in caplog.text
     assert "Invented transplant" not in response.text
-    h.empty()
 
 
 def test_http_semantically_redacts_known_name_before_review(integrated_gateway: Harness) -> None:

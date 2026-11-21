@@ -17,6 +17,7 @@ import {
 import { expectNamedControls, expectReadable } from "./accessibility";
 import { useStaticGraphics } from "./graphics";
 import type {} from "./e2e-harness";
+import { syntheticReview } from "../fixtures/setup";
 
 /*
  * Issue #47: the integrated student journey through real application
@@ -1214,4 +1215,53 @@ test("unavailable specialties and a busy start are rejected without media or a s
   expect(api.startsFor("student-a").map((call) => call.status)).toEqual([503]);
   expect(api.interviews).toEqual([]);
   await expectPrivateStateClean(page);
+});
+
+test("partial CV facts stay reviewable and personalization cannot continue", async ({
+  page,
+  context,
+  api,
+}) => {
+  await serveHarness(context);
+  await api.seedSession(context, studentA);
+  await page.route("**/api/cv/parse", (route) =>
+    route.fulfill({
+      json: {
+        ...syntheticReview(),
+        processingOutcome: "PARTIAL",
+        interviewReady: false,
+        notices: [
+          "talking_points_missing",
+          "questions_missing",
+          "personalization_excluded",
+        ],
+      },
+    }),
+  );
+  await page.goto("/setup");
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Continue to documents" }).click();
+  await page
+    .getByRole("textbox", { name: "Or paste your personal statement" })
+    .fill(STATEMENT);
+  await page.getByRole("button", { name: "Review my profile" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Review your profile" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Your personalized interview is not ready.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("At least two supported personalized questions are needed."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove Student clinic volunteer" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue to device check" }),
+  ).toBeDisabled();
+  expect(api.interviews).toEqual([]);
 });

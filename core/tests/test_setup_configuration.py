@@ -15,7 +15,6 @@ from matchwise_core.instructions import (
 from matchwise_core.llm import (
     Completion,
     Gateway,
-    GatewayError,
     MockProvider,
     ModelConfig,
     ModelSpec,
@@ -23,6 +22,7 @@ from matchwise_core.llm import (
 from matchwise_core.llm.setup import SetupPlanner
 from matchwise_core.llm.validation import PlannerValidationError, validate_planner
 from matchwise_core.schemas.cv import (
+    CvProcessingResult,
     CvSchemaError,
     DerivedFragment,
     PlannedCvQuestion,
@@ -306,14 +306,16 @@ def test_configured_gateway_requires_compact_metadata_on_first_response(
             source = PlannerInput(
                 personal_statement_text=WIRE_SOURCE, configuration=configuration()
             )
+            result = await planner.plan_with_metadata(source)
+            assert result.attempts == 1 and isinstance(result.content, CvProcessingResult)
             if valid:
-                result = await planner.plan_with_metadata(source)
-                assert result.attempts == 1 and result.content.cv_questions[0].id == "cvq_0"
-                assert result.content.cv_questions[0].domains == ("APP",)
+                assert result.content.outcome == "COMPLETE"
+                assert result.content.output.cv_questions[0].id == "cvq_0"
+                assert result.content.output.cv_questions[0].domains == ("APP",)
             else:
-                with pytest.raises(GatewayError, match="invalid_output") as caught:
-                    await planner.plan_with_metadata(source)
-                assert caught.value.attempts == 1
+                assert result.content.outcome == "PARTIAL"
+                assert len(result.content.output.cv_questions) == 1
+                assert "CVT-UNKNOWN" not in result.content.output.model_dump_json()
         finally:
             await planner.aclose()
 

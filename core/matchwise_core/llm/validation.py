@@ -13,18 +13,24 @@ import unicodedata
 from collections.abc import Mapping
 from contextvars import ContextVar
 from time import monotonic
-from typing import NoReturn
+from typing import Any, NoReturn
 from uuid import UUID
 
 from matchwise_core.instructions import InstructionSets
 from matchwise_core.schemas.cv import (
     PROFILE_MAX_BYTES,
+    CvProcessingResult,
+    LiveProjection,
     PlannerInput,
     PlannerOutput,
+    ProcessingNotice,
     ProfileFacts,
+    ReviewablePlannerOutput,
+    SetupConfiguration,
+    _bounded,
 )
 
-from .cv_wire_schema import CompactPlannerOutput, compile_planner_wire
+from .cv_wire_schema import CompactPlannerOutput, compile_planner_wire, prepare_compact
 
 
 class PlannerValidationError(ValueError):
@@ -242,6 +248,10 @@ def _redact_output(value: object, aliases: tuple[tuple[str, ...], ...], key: str
             "derived_fact_id",
             "sourceFactIds",
             "source_fact_ids",
+            "evidence",
+            "textAt",
+            "whyAt",
+            "probeRef",
         }:
             if redacted != value:
                 raise ValueError("identifier_reference")
@@ -342,10 +352,9 @@ def _record_supported(contents: tuple[str, ...], records: tuple[str, ...]) -> bo
     return False
 
 
-def _validate_facts(
-    output: PlannerOutput, source: PlannerInput, rendered: frozenset[str] = frozenset()
-) -> None:
-    profile = output.cv_profile
+def _source_support(
+    source: PlannerInput,
+) -> tuple[tuple[str, ...], tuple[tuple[str, frozenset[str]], ...], tuple[str, ...]]:
     texts = tuple(text for text in (source.cv_text, source.personal_statement_text) if text)
     documents = tuple(_normalized(text) for text in texts)
     clauses = tuple(
@@ -355,13 +364,49 @@ def _validate_facts(
         if clause.strip()
     )
     records = tuple(_normalized(record) for text in texts for record in re.split(r"\n\s*\n", text))
+    return documents, clauses, records
+
+
+def _validate_base_fact(
+    identifier: str,
+    contents: tuple[str, ...],
+    documents: tuple[str, ...],
+    clauses: tuple[tuple[str, frozenset[str]], ...],
+    records: tuple[str, ...],
+) -> None:
+    for content in contents:
+        if not _atomic_supported(content, clauses):
+            raise ValueError("unsupported_fact")
+    if len(contents) > 1 and not _record_supported(contents, records):
+        raise ValueError("inconsistent_record")
+    if identifier in {"research_publications_count", "research_presentations_count"}:
+        label = "publications" if "publications" in identifier else "presentations"
+        count = contents[0]
+        if not any(
+            f" {count} {label} " in document
+            or f" {label} {count} " in document
+            or f" {label} count {count} " in document
+            for document in documents
+        ):
+            raise ValueError("unsupported_count")
+
+
+def _validate_facts(
+    output: ReviewablePlannerOutput,
+    source: PlannerInput,
+    rendered: frozenset[str] = frozenset(),
+    *,
+    require_ready: bool = True,
+) -> None:
+    profile = output.cv_profile
+    documents, clauses, records = _source_support(source)
     if profile is None:
         if output.fragments or output.profile_dependencies:
             raise ValueError("unexpected_context")
         if documents:
             raise ValueError("missing_profile")
         return
-    if not documents or not 2 <= len(output.cv_questions) <= 3:
+    if not documents or (require_ready and not 2 <= len(output.cv_questions) <= 3):
         raise ValueError("missing_planner_result")
     for experience in profile.experiences:
         content_words = {
@@ -389,21 +434,7 @@ def _validate_facts(
         contents[fact.id] = _content(value)
         if fact.id in dependencies:
             continue
-        for content in contents[fact.id]:
-            if not _atomic_supported(content, clauses):
-                raise ValueError("unsupported_fact")
-        if len(contents[fact.id]) > 1 and not _record_supported(contents[fact.id], records):
-            raise ValueError("inconsistent_record")
-        if fact.id in {"research_publications_count", "research_presentations_count"}:
-            label = "publications" if "publications" in fact.id else "presentations"
-            count = contents[fact.id][0]
-            if not any(
-                f" {count} {label} " in document
-                or f" {label} {count} " in document
-                or f" {label} count {count} " in document
-                for document in documents
-            ):
-                raise ValueError("unsupported_count")
+        _validate_base_fact(fact.id, contents[fact.id], documents, clauses, records)
 
     supported: dict[str, tuple[str, ...]] = {}
 
@@ -442,7 +473,7 @@ def _validate_facts(
 
 
 def _runtime_metadata(
-    output: PlannerOutput, source: PlannerInput, instructions: InstructionSets | None
+    output: ReviewablePlannerOutput, source: PlannerInput, instructions: InstructionSets | None
 ) -> None:
     configuration = source.configuration
     has_metadata = any(
@@ -608,6 +639,169 @@ def _validate_compact(
     return _validate(
         json.dumps(candidate, ensure_ascii=False), source, instructions, rendered=rendered
     )
+
+
+def readiness_issues(
+    projection: LiveProjection, configuration: SetupConfiguration | None
+) -> tuple[ProcessingNotice, ...]:
+    """Admission checks apply to the current projection, including after removal."""
+    profile = projection.cv_profile
+    if profile is None:
+        return ()  # Explicit existing no-document workflow, never a partial fallback.
+    issues: list[ProcessingNotice] = []
+    if not 3 <= len(profile.talking_points) <= 6:
+        issues.append("talking_points_missing")
+    if not 2 <= len(projection.cv_questions) <= 3:
+        issues.append("questions_missing")
+    has_usce = any(
+        item.category == "clinical"
+        and any(
+            marker in str(item.model_dump()).casefold()
+            for marker in ("u.s.", "united states", "usce")
+        )
+        and not re.search(
+            r"\b(no|not|never|without|planned)\b", str(item.model_dump()), re.IGNORECASE
+        )
+        for item in profile.experiences
+    )
+    if configuration is not None and configuration.applicant_type == "img" and has_usce:
+        if (
+            sum(
+                (item.template_ref or "").startswith("/img_usce_verification/")
+                for item in projection.cv_questions
+            )
+            != 1
+        ):
+            issues.append("img_verification_missing")
+    return tuple(issues)
+
+
+def _process_compact(
+    raw: str, source: PlannerInput, instructions: InstructionSets
+) -> CvProcessingResult:
+    if type(raw) is not str or len(raw.encode("utf-8")) > PROFILE_MAX_BYTES:
+        raise ValueError("invalid_size")
+    if any(
+        len(text.encode("utf-8")) > PROFILE_MAX_BYTES
+        for text in (source.cv_text, source.personal_statement_text)
+        if text
+    ):
+        raise ValueError("invalid_size")
+
+    def invalid_constant(_: str) -> NoReturn:
+        raise ValueError("invalid_json_constant")
+
+    values = json.loads(raw, object_pairs_hook=_pairs, parse_constant=invalid_constant)
+    _bounded(values)
+    if type(values) is not dict:
+        raise ValueError("invalid_shape")
+    inventory = values.get("excludedIdentifiers")
+    if (
+        type(inventory) is not list
+        or len(inventory) > 64
+        or any(type(item) is not str or not item.strip() or len(item) > 256 for item in inventory)
+    ):
+        raise ValueError("invalid_identifier_inventory")
+    identifiers = tuple(dict.fromkeys((*inventory, *_name_hints(source))))
+    if len(identifiers) > 64:
+        raise ValueError("invalid_identifier_inventory")
+    aliases = _aliases(identifiers)
+    values = _redact_output(values, aliases)
+    assert isinstance(values, dict)
+    sanitized_source = PlannerInput(
+        cv_text=_redact(source.cv_text, aliases) if source.cv_text is not None else None,
+        personal_statement_text=_redact(source.personal_statement_text, aliases)
+        if source.personal_statement_text is not None
+        else None,
+        configuration=source.configuration,
+    )
+    documents, clauses, records = _source_support(sanitized_source)
+
+    def grounded(section: str, record: dict[str, Any]) -> None:
+        contents = tuple(text for text in _content(record) if text)
+        if (
+            section == "experiences"
+            and record["category"] != "other"
+            and record["category"] not in {word for text in contents for word in _words(text)}
+        ):
+            raise ValueError("unsupported_category")
+        identifier = {
+            "publicationsCount": "research_publications_count",
+            "presentationsCount": "research_presentations_count",
+        }.get(section, section)
+        _validate_base_fact(identifier, contents, documents, clauses, records)
+
+    notices: list[ProcessingNotice] = []
+    compact, paths = prepare_compact(
+        values, grounded=grounded, check=_check_deadline, notices=notices
+    )
+    candidate, rendered = compile_planner_wire(
+        compact,
+        instructions=instructions,
+        configuration=source.configuration,
+        personal_statement=sanitized_source.personal_statement_text,
+        check=_check_deadline,
+        partial=True,
+        source_paths=paths,
+        notices=notices,
+    )
+    output = ReviewablePlannerOutput.parse(candidate)
+    ReviewablePlannerOutput.parse(
+        _canonical_contacts(output.model_dump(mode="json", by_alias=True))
+    )
+    _validate_facts(output, sanitized_source, rendered, require_ready=False)
+    _runtime_metadata(output, source, instructions)
+    facts = ProfileFacts.build(output.cv_profile, UUID(int=0))
+    if not any(not entry.id.startswith("hook_") for entry in facts.entries):
+        raise ValueError("no_trustworthy_facts")
+    issues = readiness_issues(facts.project((), output), source.configuration)
+    notices.extend(issues)
+    incomplete = bool(issues) or "red_flag_unresolved" in notices
+    if not incomplete:
+        # COMPLETE still traverses the unchanged strict schema, privacy, grounding
+        # and runtime validation path. An omission is never a validation waiver.
+        output = _validate(
+            json.dumps(candidate, ensure_ascii=False), source, instructions, rendered=rendered
+        )
+    return CvProcessingResult(
+        output, "PARTIAL" if incomplete else "COMPLETE", tuple(dict.fromkeys(notices))
+    )
+
+
+def process_planner(
+    raw: str,
+    source: PlannerInput,
+    *,
+    deadline: float,
+    instructions: InstructionSets,
+) -> CvProcessingResult:
+    """One private transaction; failures expose no applicant-bearing exception frames."""
+    token = _DEADLINE.set(deadline)
+    result = None
+    timed_out = False
+    try:
+        if (
+            type(deadline) is not float
+            or not math.isfinite(deadline)
+            or type(source) is not PlannerInput
+        ):
+            raise ValueError("invalid_contract")
+        _check_deadline()
+        result = _process_compact(raw, source, instructions)
+        _check_deadline()
+    except TimeoutError:
+        timed_out = True
+        result = None
+    except Exception:
+        result = None
+    finally:
+        _DEADLINE.reset(token)
+        raw, source = "", PlannerInput()
+    if result is None:
+        if timed_out:
+            _expired()
+        _invalid()
+    return result
 
 
 def validate_planner(

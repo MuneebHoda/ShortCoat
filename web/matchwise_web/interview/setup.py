@@ -31,7 +31,7 @@ class ReviewedSetupAdapter:
 
     def _reviewed(self, owned: OwnedSetup, owner: Principal, start: StartRequest) -> ReviewedSetup:
         configuration = owned.configuration
-        if configuration is None or not owned.review_delivered:
+        if configuration is None or not owned.review_delivered or not owned.can_start():
             raise InterviewError("setup_unavailable")
         if any(
             getattr(configuration, name) != getattr(start, name)

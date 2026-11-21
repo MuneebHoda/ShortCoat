@@ -260,3 +260,32 @@ No model or provider substitution, extra retries, extended deadline, SDK upgrade
 API-version change, authentication or admission change, logging change,
 persistence, migration or deployment. PR #101's fixed failure
 classifications remain separate work.
+
+## Approved partial review (#148)
+
+The model-facing compact schema stays a guide for one JSON-text request. Python
+computes COMPLETE/PARTIAL; model readiness is advisory. The existing strict
+`PlannerOutput`, grounding, provenance, identifier/contact and runtime metadata
+checks remain mandatory for COMPLETE. Partial review uses the same provenance
+checks with the existing review-profile shape, without the readiness minimums.
+
+The private allowlist defaults omitted/null collections, optional text and count
+sentinels only. Unknown counts remain unknown; zero requires explicit grounded
+`[0]`. `redFlag: null` remains explicit absence; omitted/malformed flag content is
+unresolved and blocks completeness. Identifier inventory and the profile envelope
+remain required. Nonstandard JSON constants, duplicate keys and malformed JSON
+fail without repair. Unsupported records are excluded atomically; derived units
+with invalid evidence are excluded, not rewritten. If no trustworthy facts
+survive, no reviewable setup is stored.
+
+The compiler binds evidence in the original returned-position namespace before
+pruning. Surviving facts receive canonical snapshot IDs once; removals retain that
+registry and suppress transitive dependencies. No unknown selection can select
+an item shifted into its former array position. Public review adds outcome,
+readiness and fixed notice codes, never private selectors or faculty wording.
+Post-removal readiness is server enforced, including hook/question counts and IMG
+verification. Partial uploads never automatically become no-document interviews.
+Privacy, memory-only lifetime/cleanup, evaluator originals, scoring, provider
+settings, one request, zero SDK retries, no repair, ten seconds and 4096 output
+tokens are unchanged. The public API/client contract must ship together after
+human review. No live result is established by mocked/offline acceptance.

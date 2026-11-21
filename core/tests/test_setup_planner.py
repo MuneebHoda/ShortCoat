@@ -9,7 +9,7 @@ from matchwise_core.instructions import DEVELOPMENT_SPECIALTIES, load_instructio
 from matchwise_core.llm import Completion, Gateway, GatewayError, ModelConfig, ModelSpec, TokenUsage
 from matchwise_core.llm.cv_wire_schema import CompactPlannerOutput
 from matchwise_core.llm.setup import SetupPlanner
-from matchwise_core.schemas.cv import PlannerInput, SetupConfiguration
+from matchwise_core.schemas.cv import PlannerInput, PlannerOutput, SetupConfiguration
 from pydantic import BaseModel
 
 _MODELS = ModelConfig(ModelSpec("test", "test-setup"), ModelSpec("test", "test-report"))
@@ -100,6 +100,7 @@ def test_zero_documents_preserves_existing_no_profile_without_llm(synthetic_pack
 
     async def run() -> None:
         result = await planner.plan_with_metadata(PlannerInput())
+        assert isinstance(result.content, PlannerOutput)
         assert result.content.cv_profile is None
         assert result.attempts == result.elapsed_seconds == 0
         assert result.usage == TokenUsage()

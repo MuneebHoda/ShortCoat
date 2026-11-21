@@ -278,7 +278,8 @@ export function createSetupController(client: SetupClient): SetupController {
         state.phase !== "ready" ||
         pendingRemovals ||
         !state.configuration ||
-        !state.review
+        !state.review ||
+        !state.review.interviewReady
       )
         return null;
       const config = state.configuration;

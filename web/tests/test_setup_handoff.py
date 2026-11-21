@@ -222,18 +222,20 @@ def test_removals_filter_questions_probes_flag_and_context_without_regeneration(
         assert start.setup_id is not None
         await cv.remove(incoming, start.setup_id, ("exp_1",))
         assert isinstance(service.setup, ReviewedSetupAdapter)
-        async with service.setup.claim(incoming, start.setup_id, owner, start) as reviewed:
-            assert len(reviewed.application_items) == 1
-            assert reviewed.application_items[0].id == "CV-2"
-            assert reviewed.application_items[0].probes == ("Describe Synthetic teaching",)
-            assert reviewed.red_flag_id is None and reviewed.red_flag_wording is None
-            live = reviewed.context.model_dump_json()
-            assert "Synthetic service" not in live and "Synthetic hidden inferred" not in live
-            assert reviewed.evaluator_inputs is not None
-            assert reviewed.evaluator_inputs.personal_statement_text == RAW_CANARY
+        owned = cv.store.read(SessionBinding(owner.user_id, SESSION), start.setup_id)
+        live = owned.live()
+        assert len(live.cv_questions) == 1 and live.cv_questions[0].id == "CV-2"
+        assert live.cv_questions[0].probes[0].text == "Describe Synthetic teaching"
+        assert live.red_flag is None and not live.inferred_context
+        assert "Synthetic service" not in live.model_dump_json()
+        assert owned.documents.personal_statement_text == RAW_CANARY
+        assert not owned.can_start()
+        with pytest.raises(InterviewError, match="setup_unavailable"):
+            await service.setup.validate(incoming, start.setup_id, owner, start)
+        with pytest.raises(InterviewError, match="setup_unavailable"):
+            async with service.setup.claim(incoming, start.setup_id, owner, start):
+                pytest.fail("Incomplete personalization must not be claimed")
         assert planner.calls == 1 and not cv.store._leases
-        with pytest.raises(CvError):
-            await cv.review(incoming, start.setup_id)
         await service.aclose()
         await cv.aclose()
 
@@ -253,14 +255,16 @@ def test_multiple_removals_suppress_nested_dependencies_in_the_final_snapshot(
         await cv.remove(incoming, start.setup_id, ("exp_1",))
         await cv.remove(incoming, start.setup_id, ("skill_0",))
         assert isinstance(service.setup, ReviewedSetupAdapter)
-        async with service.setup.claim(incoming, start.setup_id, owner, start) as reviewed:
-            assert reviewed.application_items == ()
-            assert reviewed.red_flag_id is None and reviewed.context.inferred_context == ""
-            profile = json.loads(reviewed.context.applicant_summary)
-            assert [point["id"] for point in profile["talkingPoints"]] == ["hook_3"]
-            assert "Spanish" not in reviewed.context.applicant_summary
-            assert reviewed.evaluator_inputs is not None
-            assert reviewed.evaluator_inputs.personal_statement_text == RAW_CANARY
+        owned = cv.store.read(SessionBinding(owner.user_id, SESSION), start.setup_id)
+        live = owned.live()
+        assert not live.cv_questions and live.red_flag is None and not live.inferred_context
+        assert live.cv_profile is not None
+        assert [point.id for point in live.cv_profile.talking_points] == ["hook_3"]
+        assert "Spanish" not in live.model_dump_json()
+        assert owned.documents.personal_statement_text == RAW_CANARY
+        with pytest.raises(InterviewError, match="setup_unavailable"):
+            async with service.setup.claim(incoming, start.setup_id, owner, start):
+                pytest.fail("Incomplete personalization must not be claimed")
         assert planner.calls == 1
         await service.aclose()
         await cv.aclose()

@@ -39,7 +39,11 @@ def _error(failure: str) -> JSONResponse:
         "planner_failed": 503,
     }.get(failure, 422)
     return JSONResponse(
-        {"code": failure, "message": "The document request could not be completed."},
+        {
+            "code": failure,
+            "message": "The document request could not be completed.",
+            **({"processingOutcome": "INVALID"} if failure == "invalid_profile" else {}),
+        },
         status_code=status,
         headers=_HEADERS,
     )

@@ -47,6 +47,9 @@ function review(id = setupId, removed: readonly string[] = []): ReviewResponse {
       id: item.id,
       path: ["interests", index],
     })),
+    processingOutcome: "COMPLETE",
+    interviewReady: true,
+    notices: [],
     removedFactIds: removed,
     extraction: {},
   });
@@ -89,6 +92,9 @@ describe("memory-owned setup state", () => {
       parseReviewResponse({
         setupId,
         cvProfile: null,
+        processingOutcome: null,
+        interviewReady: true,
+        notices: [],
         facts: [],
         removedFactIds: [],
         extraction: {},
@@ -311,4 +317,34 @@ describe("memory-owned setup state", () => {
     });
     expect(fake.parse).not.toHaveBeenCalled();
   });
+});
+
+it("retains partial facts for review and blocks start, including after removal", async () => {
+  const { fake, controller } = create();
+  const partial = Object.freeze({
+    ...review(),
+    processingOutcome: "PARTIAL" as const,
+    interviewReady: false,
+    notices: ["questions_missing"],
+  });
+  fake.parse.mockResolvedValue(partial);
+  await controller.submit(configuration, {
+    personalStatementText: "Synthetic source",
+  });
+  expect(controller.snapshot().phase).toBe("ready");
+  expect(controller.snapshot().review?.facts.length).toBe(2);
+  expect(controller.startRequest()).toBeNull();
+  fake.parse.mockResolvedValue(review());
+  fake.remove.mockResolvedValue(
+    Object.freeze({
+      ...review(setupId, ["interest_0"]),
+      processingOutcome: "PARTIAL",
+      interviewReady: false,
+      notices: ["questions_missing"],
+    }),
+  );
+  await controller.submit(configuration, {});
+  expect(controller.startRequest()).not.toBeNull();
+  await controller.remove(["interest_0"]);
+  expect(controller.startRequest()).toBeNull();
 });
