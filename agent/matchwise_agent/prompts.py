@@ -93,6 +93,7 @@ class ConversationTurn:
     approved_question: str = ""
     playback: Literal["complete", "unknown"] = "complete"
     callback_source: tuple[int, str, int, int] | None = None
+    history_index: int | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -101,6 +102,10 @@ class ConversationTurn:
             or type(self.typed) is not bool
             or (self.role == "assistant" and self.typed)
             or (self.item_id is not None and type(self.item_id) is not str)
+            or (
+                self.history_index is not None
+                and (type(self.history_index) is not int or self.history_index < 0)
+            )
             or (
                 self.question_turn is not None
                 and (type(self.question_turn) is not int or self.question_turn <= 0)

@@ -129,7 +129,7 @@ class LiveReportStep:
         signal: Callable[[SignalCode], Awaitable[None]],
         clock: Callable[[], float] = time.monotonic,
         delivery: Callable[[ReportChannel], ReportDelivery] | None = None,
-        timing: Callable[[Mapping[str, bool]], DeliveryMetrics | None] | None = None,
+        timing: Callable[[Mapping[int, tuple[str, bool]]], DeliveryMetrics | None] | None = None,
     ) -> None:
         # #120: numbers-only delivery timing, computed for the report's own answers.
         self._timing = timing
@@ -193,10 +193,11 @@ class LiveReportStep:
                 evaluator = self._evaluator()
                 context = context_from_snapshot(snapshot, evaluator.prompts)
                 if self._timing is not None:
-                    eligible: dict[str, bool] = {}
+                    eligible: dict[int, tuple[str, bool]] = {}
                     for segment in context.completed_segments():
-                        eligible[segment.item_id] = (
-                            eligible.get(segment.item_id, False) or segment.typed
+                        eligible[int(segment.id.removeprefix("turn_"))] = (
+                            segment.item_id,
+                            segment.typed,
                         )
                     try:
                         metrics = self._timing(eligible)
