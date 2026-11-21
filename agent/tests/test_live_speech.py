@@ -7,13 +7,14 @@ import traceback
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 from dataclasses import FrozenInstanceError
 from types import TracebackType
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from livekit import rtc
 from livekit.agents import AgentSession, llm, tts
 from livekit.agents.types import APIConnectOptions
 from livekit.agents.voice.events import AgentStateChangedEvent
+from livekit.agents.voice.io import AudioOutput, AudioOutputCapabilities, PlaybackFinishedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
 from matchwise_agent.speech import LiveKitSpeech, PlaybackResult, SpeechError
 
@@ -75,9 +76,41 @@ class FakeTTS:
         return stream
 
 
+class FakeSink(AudioOutput):
+    """Real pinned public segment/event accounting with no audio device."""
+
+    def __init__(self) -> None:
+        super().__init__(label="synthetic", capabilities=AudioOutputCapabilities(pause=False))
+        self.baseline_gate: asyncio.Event | None = None
+        self.baseline_cancelled = False
+        self.baseline_failure = False
+
+    async def capture_frame(self, audio: rtc.AudioFrame) -> None:
+        await super().capture_frame(audio)
+
+    def flush(self) -> None:
+        super().flush()
+
+    def clear_buffer(self) -> None:
+        self.flush()
+
+    async def wait_for_playout(self) -> PlaybackFinishedEvent:
+        try:
+            if self.baseline_failure:
+                raise RuntimeError(PRIVATE)
+            if self.baseline_gate is not None:
+                await self.baseline_gate.wait()
+            return await super().wait_for_playout()
+        except asyncio.CancelledError:
+            self.baseline_cancelled = True
+            raise
+
+
 class FakeOutput:
-    audio: object | None = object()
     audio_enabled = True
+
+    def __init__(self) -> None:
+        self.audio: FakeSink | None = FakeSink()
 
 
 class FakeHandle:
@@ -90,6 +123,8 @@ class FakeHandle:
         self.failure: BaseException | None = None
         self.force_interrupts: list[bool] = []
         self.interrupt_failure = False
+        self.sink = session.output.audio
+        self.emit_finish = True
 
     def done(self) -> bool:
         return self.done_event.is_set()
@@ -110,10 +145,20 @@ class FakeHandle:
         return self
 
     def finish(self, spoken: str) -> None:
+        if self.started and self.emit_finish and self.sink is not None:
+            self.sink.flush()
+            self.sink.on_playback_finished(playback_position=1.0, interrupted=self.interrupted)
         if spoken:
-            metrics: llm.MetricsReport = {"started_speaking_at": 1.0} if self.started else {}
+            metrics: llm.MetricsReport = (
+                {"started_speaking_at": 1.0, "stopped_speaking_at": 2.0} if self.started else {}
+            )
             self.chat_items.append(
-                llm.ChatMessage(role="assistant", content=[spoken], metrics=metrics)
+                llm.ChatMessage(
+                    role="assistant",
+                    content=[spoken],
+                    metrics=metrics,
+                    interrupted=self.interrupted,
+                )
             )
             self.session.captions.append(spoken)
         self.session.agent_state = "listening"
@@ -171,6 +216,8 @@ class FakeSession:
                 audio.data[0] = 999
         self.handle.started = True
         self.current_speech = self.handle
+        assert self.handle.sink is not None
+        await self.handle.sink.capture_frame(frame())
         self.agent_state = "speaking"
         if emit_event:
             for callback in tuple(self.callbacks):
@@ -189,6 +236,14 @@ def assert_private_error(error: BaseException) -> None:
     assert error.__context__ is None
 
 
+def assert_listeners_removed(session: FakeSession) -> None:
+    assert session.callbacks == []
+    sink = session.handle.sink if session.handle else session.output.audio
+    assert sink is not None
+    # Test-only inspection: production relies solely on public event APIs.
+    assert not sink._events.get("playback_finished")
+
+
 def test_public_sdk_signature_contract_is_the_inspected_pinned_shape() -> None:
     say = inspect.signature(AgentSession.say).parameters
     assert {"text", "audio", "allow_interruptions", "add_to_chat_ctx"} <= say.keys()
@@ -197,6 +252,11 @@ def test_public_sdk_signature_contract_is_the_inspected_pinned_shape() -> None:
     assert {"text", "conn_options"} <= inspect.signature(tts.TTS.synthesize).parameters.keys()
     assert isinstance(AgentSession.current_speech, property)
     assert isinstance(AgentSession.tts, property)
+    assert isinstance(AudioOutput.captured_playout_segments, property)
+    assert inspect.iscoroutinefunction(AudioOutput.wait_for_playout)
+    assert {"playback_position", "interrupted", "synchronized_transcript"} <= (
+        inspect.signature(AudioOutput.on_playback_finished).parameters.keys()
+    )
 
 
 def test_prepared_audio_is_reused_exactly_with_fresh_mutable_replay_frames() -> None:
@@ -228,7 +288,8 @@ def test_prepared_audio_is_reused_exactly_with_fresh_mutable_replay_frames() -> 
             await heard.wait()
             session.handle.finish(TEXT)
             result = await delivery
-            assert result == PlaybackResult(True, True, TEXT)
+            assert result == PlaybackResult(True, True, TEXT, "sdk_complete")
+            assert_listeners_removed(session)
         assert session.audio_packets == [original, original]
         assert session.captions == [TEXT, TEXT]
         assert session.flags == (True, True)
@@ -261,9 +322,10 @@ def test_interruption_reports_only_actual_started_and_sdk_spoken_text(started_fi
         result = await delivery
         assert result.started is started_first
         assert not result.completed
+        assert result.evidence == ("sdk_partial" if started_first else "not_started")
         assert result.spoken_text == (session.partial_text if started_first else "")
         assert callback.is_set() is started_first
-        assert session.callbacks == []
+        assert_listeners_removed(session)
         assert session.handle is not None and session.handle.force_interrupts == [True]
         assert session.captions == ([session.partial_text] if started_first else [])
 
@@ -290,9 +352,11 @@ def test_natural_speech_uses_session_tts_path_not_the_prepared_bank_cache() -> N
             calls == 1
         )  # The public chat-item audio metric confirms an event missed by a consumer.
         assert result.completed and result.spoken_text == TEXT
+        assert result.evidence == "sdk_complete"
         assert session.audio is None
         assert session.tts is not None and not session.tts.calls
         assert speech.prepared_keys == ()
+        assert_listeners_removed(session)
 
     asyncio.run(scenario())
 
@@ -390,7 +454,7 @@ def test_playback_failures_are_safe_and_release_listener_and_handle(failure: str
             await delivery
         assert error.value.code == "playback_failed"
         assert_private_error(error.value)
-        assert not session.callbacks
+        assert_listeners_removed(session)
         assert session.handle is None or session.handle.done()
 
     asyncio.run(scenario())
@@ -411,7 +475,8 @@ def test_canceling_the_play_task_stops_queued_speech_without_a_fake_start() -> N
             await delivery
         assert_private_error(error.value)
         assert session.handle is not None and session.handle.interrupted
-        assert session.callbacks == [] and session.captions == []
+        assert_listeners_removed(session)
+        assert session.captions == []
 
     asyncio.run(scenario())
 
@@ -456,7 +521,7 @@ def test_close_releases_playback_even_when_start_observer_is_pending() -> None:
         assert delivery.done()
         with pytest.raises(asyncio.CancelledError):
             await delivery
-        assert session.callbacks == []
+        assert_listeners_removed(session)
         assert speech.prepared_audio_bytes == 0
         assert not speech.prepared_keys
 
@@ -487,7 +552,7 @@ def test_failed_stop_still_releases_owned_play_task_and_reports_safe_cleanup_err
         assert delivery.done()
         with pytest.raises(asyncio.CancelledError):
             await delivery
-        assert session.callbacks == []
+        assert_listeners_removed(session)
         assert speech.prepared_audio_bytes == 0
 
     asyncio.run(scenario())
@@ -543,9 +608,226 @@ def test_text_only_or_disabled_audio_cannot_report_audio_delivery(unavailable: s
 def test_result_repr_hides_content_and_is_immutable() -> None:
     result = PlaybackResult(True, False, PRIVATE)
     assert PRIVATE not in repr(result)
+    assert result.evidence == "unknown"
     attribute = "spoken_text"
     with pytest.raises(FrozenInstanceError):
         setattr(result, attribute, "changed")
+
+
+@pytest.mark.parametrize("with_sink_event", [False, True])
+def test_done_handle_after_started_generation_failure_is_not_complete_evidence(
+    with_sink_event: bool,
+) -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = port(session)
+        heard = asyncio.Event()
+
+        async def started() -> None:
+            heard.set()
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        await session.start()
+        await heard.wait()
+        assert session.handle is not None
+        # Pinned say-task failure can mark the handle done without setting its
+        # exception or committing chat text, even after some audio drained.
+        session.handle.emit_finish = with_sink_event
+        session.handle.finish("")
+        result = await delivery
+        assert session.handle.done() and session.handle.exception() is None
+        assert result.started and result.completed and result.spoken_text == ""
+        assert result.evidence == "unknown"
+        assert_listeners_removed(session)
+
+    asyncio.run(scenario())
+
+
+def test_interrupted_full_forwarded_chat_is_partial_without_a_word_claim() -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        session.partial_text = TEXT
+        speech = port(session)
+        heard = asyncio.Event()
+
+        async def started() -> None:
+            heard.set()
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        await session.start()
+        await heard.wait()
+        await speech.cancel()
+        result = await delivery
+        assert result.spoken_text == TEXT  # Legacy SDK text is deliberately unchanged.
+        assert result.evidence == "sdk_partial" and not result.completed
+        assert_listeners_removed(session)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing_event",
+        "wrong_handle",
+        "wrong_sink",
+        "unrelated_sink",
+        "stale_event",
+        "duplicate_event",
+        "extra_segment",
+        "prior_pending_segment",
+        "blocked_baseline",
+        "failed_baseline",
+        "disabled_audio",
+        "interruption_disagrees",
+        "malformed_event",
+    ],
+)
+def test_missing_or_ambiguous_sink_evidence_stays_unknown(
+    case: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        sink = session.output.audio
+        assert sink is not None
+        if case == "prior_pending_segment":
+            await sink.capture_frame(frame())
+            sink.flush()
+        if case == "blocked_baseline":
+            sink.baseline_gate = asyncio.Event()
+        sink.baseline_failure = case == "failed_baseline"
+        speech = port(session)
+        heard = asyncio.Event()
+
+        async def started() -> None:
+            heard.set()
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        if case == "stale_event":
+            sink.emit("playback_finished", PlaybackFinishedEvent(1.0, False))
+        await session.start()
+        await heard.wait()
+        assert session.handle is not None
+        if case in ("missing_event", "unrelated_sink"):
+            session.handle.emit_finish = False
+        if case == "wrong_handle":
+            session.current_speech = FakeHandle(session)
+        if case == "wrong_sink":
+            session.output.audio = FakeSink()
+        if case == "unrelated_sink":
+            FakeSink().emit("playback_finished", PlaybackFinishedEvent(1.0, False))
+        if case == "duplicate_event":
+            sink.emit("playback_finished", PlaybackFinishedEvent(1.0, False))
+        if case == "extra_segment":
+            sink.flush()
+            await sink.capture_frame(frame())
+        if case == "disabled_audio":
+            session.output.audio_enabled = False
+        if case in ("interruption_disagrees", "malformed_event"):
+            session.handle.emit_finish = False
+            sink.emit(
+                "playback_finished",
+                PlaybackFinishedEvent(1.0, True) if case == "interruption_disagrees" else object(),
+            )
+        session.handle.finish(TEXT)
+        result = await delivery
+        assert result.completed and result.spoken_text == TEXT
+        assert result.evidence == "unknown"
+        assert_listeners_removed(session)
+        if case == "blocked_baseline":
+            assert sink.baseline_cancelled
+
+    asyncio.run(scenario())
+    assert PRIVATE not in caplog.text
+
+
+@pytest.mark.parametrize("position", [0.0, -1.0, float("nan"), float("inf"), True, "1"])
+def test_only_finite_positive_numeric_playout_position_is_evidence(position: object) -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = port(session)
+        heard = asyncio.Event()
+
+        async def started() -> None:
+            heard.set()
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        await session.start()
+        await heard.wait()
+        assert session.handle is not None and session.handle.sink is not None
+        session.handle.emit_finish = False
+        malformed: Any = position
+        session.handle.sink.emit("playback_finished", PlaybackFinishedEvent(malformed, False))
+        session.handle.finish(TEXT)
+        assert (await delivery).evidence == "unknown"
+        assert_listeners_removed(session)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "case", ["wrong_text", "extra_item", "user_role", "interrupted", "missing_stop", "bad_stop"]
+)
+def test_complete_evidence_requires_one_exact_successful_assistant_commit(case: str) -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = port(session)
+
+        async def started() -> None:
+            pass
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        await session.start()
+        assert session.handle is not None
+        session.handle.finish(TEXT)
+        message = session.handle.chat_items[0]
+        assert isinstance(message, llm.ChatMessage)
+        if case == "wrong_text":
+            message.content = ["Different synthetic wording."]
+        elif case == "extra_item":
+            session.handle.chat_items.append(llm.ChatMessage(role="assistant", content=[TEXT]))
+        elif case == "user_role":
+            message.role = "user"
+        elif case == "interrupted":
+            message.interrupted = True
+        elif case == "missing_stop":
+            message.metrics.pop("stopped_speaking_at")
+        else:
+            message.metrics["stopped_speaking_at"] = float("nan")
+        result = await delivery
+        assert result.completed and result.evidence == "unknown"
+        assert_listeners_removed(session)
+
+    asyncio.run(scenario())
+
+
+def test_positive_sink_event_without_started_evidence_cannot_be_not_started() -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = port(session)
+
+        async def started() -> None:
+            raise AssertionError("No matching start observation")
+
+        delivery = asyncio.create_task(speech.play(TEXT, on_started=started))
+        await session.created.wait()
+        assert session.handle is not None and session.handle.sink is not None
+        sink = session.handle.sink
+        await sink.capture_frame(frame())
+        sink.flush()
+        sink.on_playback_finished(playback_position=1.0, interrupted=False)
+        session.handle.finish("")
+        result = await delivery
+        assert not result.started and result.evidence == "unknown"
+        assert_listeners_removed(session)
+
+    asyncio.run(scenario())
 
 
 def test_prevoice_recovery_discards_frames_from_superseded_request(
