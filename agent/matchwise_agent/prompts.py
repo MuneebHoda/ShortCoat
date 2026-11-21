@@ -10,13 +10,17 @@ import json
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from html import escape
-from typing import Literal, NoReturn, Protocol
+from re import fullmatch, split
+from typing import Literal, NoReturn, Protocol, cast
+from unicodedata import category
 
 from livekit.agents import llm
 from matchwise_core.instructions import CoreInstructions, SpecialtyPack
 from matchwise_core.instructions.models import ProgramType
-from matchwise_core.selection import InterviewStyle, LiveItem, LivePlan, NaturalItem
+from matchwise_core.schemas.cv import CvSchemaError, ReviewedCvProfile
+from matchwise_core.selection import InterviewStyle, LiveItem, LivePlan, NaturalItem, ScriptedItem
 
+from .control import OutputGuard
 from .live_llm import LiveInterviewLLM
 from .privacy import sdk_log_guard
 from .state import Action, ActionKind, InterviewState, transition
@@ -93,6 +97,276 @@ class ConversationTurn:
             or (self.item_id is not None and type(self.item_id) is not str)
         ):
             raise PromptError("invalid_history")
+
+
+DirectorMove = Literal["next_question", "follow_up"]
+DirectorSource = tuple[int, str, int, int]
+
+
+def _director_require(condition: bool) -> None:
+    if not condition:
+        _raise_safe(PromptError("invalid_director_contract"))
+
+
+def _director_id(value: object) -> bool:
+    return type(value) is str and fullmatch(r"[A-Za-z0-9_-]{1,128}", value) is not None
+
+
+def _director_text(value: object, limit: int) -> bool:
+    return (
+        type(value) is str
+        and len(value) <= limit
+        and not any(category(char) in ("Cc", "Cs") and char not in "\n\t" for char in value)
+    )
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DirectorStamp:
+    note_id: int
+    authorization_revision: int
+    question_output_token: int
+    answer_serial: int
+    parent_item_id: str
+    transcript_revision: int
+    eligible_revision: int
+    captured_answer: str
+    final: bool
+    source: DirectorSource | None = None
+
+    def __post_init__(self) -> None:
+        counts = (
+            self.note_id,
+            self.authorization_revision,
+            self.question_output_token,
+            self.answer_serial,
+            self.transcript_revision,
+            self.eligible_revision,
+        )
+        _director_require(all(type(value) is int and value >= 0 for value in counts))
+        _director_require(self.question_output_token > 0 and self.answer_serial > 0)
+        _director_require(_director_id(self.parent_item_id) and type(self.final) is bool)
+        _director_require(_director_text(self.captured_answer, 16000))
+        source = self.source
+        _director_require(
+            source is None
+            or (
+                type(source) is tuple
+                and len(source) == 4
+                and _director_id(source[1])
+                and all(
+                    type(value) is int and value >= 0 for value in (source[0], source[2], source[3])
+                )
+                and 0 < source[3] - source[2] <= 500
+            )
+        )
+
+    @property
+    def identity(self) -> tuple[object, ...]:
+        """Stable answer/request authority; deliberately excludes speech cancellation epochs."""
+        return (
+            self.note_id,
+            self.authorization_revision,
+            self.question_output_token,
+            self.answer_serial,
+            self.parent_item_id,
+            self.eligible_revision,
+            self.source,
+        )
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DirectorAuthority:
+    allowed_moves: tuple[DirectorMove, ...]
+    parent_item_id: str
+    next_items: tuple[ScriptedItem, ...]
+    facts: tuple[tuple[str, str], ...]
+    follow_ups_remaining: int
+    eligible_revision: int
+    history: tuple[ConversationTurn, ...] = ()
+
+    def __post_init__(self) -> None:
+        _director_require(
+            type(self.allowed_moves) is tuple
+            and all(
+                type(move) is str and move in ("next_question", "follow_up")
+                for move in self.allowed_moves
+            )
+        )
+        _director_require(len(set(self.allowed_moves)) == len(self.allowed_moves))
+        _director_require(_director_id(self.parent_item_id))
+        _director_require(
+            type(self.follow_ups_remaining) is int and 0 <= self.follow_ups_remaining <= 2
+        )
+        _director_require(type(self.eligible_revision) is int and self.eligible_revision >= 0)
+        _director_require(
+            type(self.next_items) is tuple
+            and all(
+                type(item) is ScriptedItem
+                and _director_id(item.id)
+                and item.block == "competency"
+                and item.delivery == "scripted"
+                and _director_text(item.stem, 600)
+                and bool(item.stem.strip())
+                and type(item.probes) is tuple
+                and all(type(probe) is str for probe in item.probes)
+                and (item.behavioral_followup is None or type(item.behavioral_followup) is str)
+                for item in self.next_items
+            )
+        )
+        _director_require(len({item.id for item in self.next_items}) == len(self.next_items))
+        _director_require(
+            type(self.facts) is tuple
+            and len(self.facts) <= 8
+            and all(
+                type(fact) is tuple
+                and len(fact) == 2
+                and _director_id(fact[0])
+                and _director_text(fact[1], 1500)
+                and bool(fact[1].strip())
+                for fact in self.facts
+            )
+        )
+        _director_require(
+            len({fact[0] for fact in self.facts}) == len(self.facts)
+            and sum(len(fact[1]) for fact in self.facts) <= 1500
+        )
+        _director_require(
+            type(self.history) is tuple
+            and all(type(turn) is ConversationTurn for turn in self.history)
+        )
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DirectorCandidate:
+    """Validated proposal, never a state commit or a semantic-grounding certificate."""
+
+    move: DirectorMove
+    item: str
+    cv: tuple[str, ...]
+    hook: str
+    ask: str
+    stamp: DirectorStamp
+    question: str
+
+
+def project_director_facts(context: StudentContext) -> tuple[tuple[str, str], ...]:
+    """Project retained reviewed IDs/text only; omit whole over-budget highlights."""
+    _director_require(type(context) is StudentContext)
+    if not context.applicant_summary:
+        return ()
+    profile = None
+    try:
+        profile = ReviewedCvProfile.parse(context.applicant_summary)
+    except CvSchemaError:
+        pass
+    if profile is None:
+        _raise_safe(PromptError("invalid_director_profile"))
+    facts: list[tuple[str, str]] = []
+    remaining = 1500
+    for point in profile.talking_points:
+        if len(facts) < 8 and len(point.text) <= remaining:
+            facts.append((point.id, point.text))
+            remaining -= len(point.text)
+    return tuple(facts)
+
+
+def _director_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate_director_field")
+    return result
+
+
+def validate_director_note(
+    raw: str,
+    *,
+    authority: DirectorAuthority,
+    input_stamp: DirectorStamp,
+    current_stamp: DirectorStamp,
+    guard: OutputGuard,
+) -> DirectorCandidate:
+    """Validate one complete reply against live code authority without mutation or I/O."""
+    _director_require(
+        type(authority) is DirectorAuthority
+        and type(input_stamp) is DirectorStamp
+        and type(current_stamp) is DirectorStamp
+        and isinstance(guard, OutputGuard)
+    )
+    _director_require(
+        input_stamp.identity == current_stamp.identity
+        and input_stamp.transcript_revision <= current_stamp.transcript_revision
+        and input_stamp.captured_answer == current_stamp.captured_answer
+        and (not input_stamp.final or current_stamp.final)
+    )
+    _director_require(
+        authority.parent_item_id == input_stamp.parent_item_id
+        and authority.eligible_revision == input_stamp.eligible_revision
+    )
+    if input_stamp.source is not None:
+        index, source_item, start, end = input_stamp.source
+        _director_require(index < len(authority.history))
+        turn = authority.history[index]
+        _director_require(
+            turn.role == "user" and turn.item_id == source_item and end <= len(turn.text)
+        )
+    parsed: object = None
+    try:
+        if type(raw) is str and len(raw) <= 16384 and len(raw.encode("utf-8")) <= 16384:
+            parsed = json.loads(raw, object_pairs_hook=_director_pairs)
+    except (ValueError, UnicodeError, RecursionError):
+        pass
+    raw = ""
+    _director_require(type(parsed) is dict)
+    values = cast(dict[str, object], parsed)
+    _director_require(set(values) == {"move", "item", "cv", "hook", "ask"})
+    move, item, cv, hook, ask = (values[key] for key in ("move", "item", "cv", "hook", "ask"))
+    _director_require(type(move) is str and move in authority.allowed_moves and _director_id(item))
+    _director_require(type(cv) is list and len(cv) <= 2 and all(_director_id(v) for v in cv))
+    fact_ids = cast(list[str], cv)
+    _director_require(
+        len(set(fact_ids)) == len(fact_ids)
+        and set(fact_ids) <= {fact[0] for fact in authority.facts}
+    )
+    _director_require(_director_text(hook, 160) and _director_text(ask, 600))
+    hook, ask = cast(str, hook), cast(str, ask)
+    _director_require(
+        len(hook.split()) <= 10
+        and (not hook or guard.allows(hook))
+        and guard.allows(ask)
+        and not any(char in hook + ask for char in "`*#")
+    )
+    if move == "next_question":
+        offered = next((value for value in authority.next_items if value.id == item), None)
+        _director_require(offered is not None and ask == offered.stem)
+    else:
+        _director_require(item == authority.parent_item_id and authority.follow_ups_remaining > 0)
+        _director_require(
+            ask.endswith("?")
+            and ask.count("?") == 1
+            and 1 <= len([part for part in split(r"[.!?]+", ask) if part.strip()]) <= 2
+        )
+    return DirectorCandidate(
+        cast(DirectorMove, move), cast(str, item), tuple(fact_ids), hook, ask, input_stamp, ask
+    )
+
+
+def final_note_is_current(
+    candidate: DirectorCandidate,
+    *,
+    current_stamp: DirectorStamp,
+    final_answer: str,
+) -> bool:
+    """Freshness only, not field authorization; caller must revalidate authority before delivery."""
+    return (
+        type(candidate) is DirectorCandidate
+        and type(candidate.stamp) is DirectorStamp
+        and type(current_stamp) is DirectorStamp
+        and type(final_answer) is str
+        and current_stamp.final
+        and candidate.stamp.identity == current_stamp.identity
+        and candidate.stamp.transcript_revision <= current_stamp.transcript_revision
+        and candidate.stamp.captured_answer == current_stamp.captured_answer == final_answer
+    )
 
 
 @dataclass(frozen=True, slots=True, repr=False)
