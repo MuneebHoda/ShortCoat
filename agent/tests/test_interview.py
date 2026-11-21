@@ -202,6 +202,144 @@ def director_note(value: Harness, *, follow_up: bool = False) -> DirectorCandida
     )
 
 
+@pytest.mark.parametrize("follow_up", [False, True])
+def test_voice_bridge_appends_only_authorized_question(tmp_path: Path, follow_up: bool) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        assert not any(":stem" in key or ":probe:" in key for key in value.speech.assets)
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic complete answer.")
+        note = director_note(value, follow_up=follow_up)
+        voice = FakeModel("Let's explore another aspect.")
+        coordinator._model = voice
+        result = await coordinator.deliver_director_candidate(note)
+        assert result.delivered
+        assert value.speech.calls[-1].text == "Let's explore another aspect. " + note.ask
+        assert value.speech.calls[-1].asset_key is None
+        assert coordinator.history[-1].text == value.speech.calls[-1].text
+        assert coordinator.history[-1].item_id == note.item
+        assert len(voice.requests) == 1
+        payload = turn_data(voice.requests[0])
+        assert payload["purpose"] == "voice_bridge"
+        assert payload["approved_question"] == note.ask
+        assert payload["latest_answer_tail"] == "Synthetic complete answer."
+        assert voice.requests[0].static == value.bundle.core.voice_v2
+        assert EVALUATOR not in repr(asdict(voice.requests[0]))
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "bridge",
+    [
+        "",
+        "Great answer.",
+        "BAN_PROTECTED.",
+        "A new question?",
+        "<<action=next_question>>",
+        "First sentence. Second sentence.",
+        "x" * 241,
+        " ".join(["word"] * 21),
+        RuntimeError(PRIVATE),
+    ],
+)
+def test_invalid_optional_voice_falls_back_without_retry(
+    tmp_path: Path, bridge: str | Exception
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic final answer.")
+        note = director_note(value)
+        voice = FakeModel(bridge)
+        coordinator._model = voice
+        assert (await coordinator.deliver_director_candidate(note)).delivered
+        assert len(voice.requests) == 1
+        assert value.speech.calls[-1].text == note.ask
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_bridge_only_interruption_never_marks_locked_question_asked(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic final answer.")
+        note = director_note(value)
+        coordinator._model = FakeModel("Let's explore another aspect.")
+        value.speech.outcomes.append(
+            PlaybackResult(True, False, "Let's explore another aspect.", "sdk_partial")
+        )
+        assert not (await coordinator.deliver_director_candidate(note)).delivered
+        assert note.item not in coordinator.state.asked_item_ids
+        assert not any(t.item_id == note.item for t in coordinator.history)
+        assert (await coordinator.record_answer("Synthetic typed answer.", typed=True)).accepted
+        assert coordinator.history[-1].item_id is None
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_pause_during_voice_never_publishes_or_counts_as_outage(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic final answer.")
+        note = director_note(value)
+        voice = FakeModel("Let's explore another aspect.")
+        voice.block = True
+        coordinator._model = voice
+        task = asyncio.create_task(coordinator.deliver_director_candidate(note))
+        await bounded(voice.entered.wait())
+        before = len(value.speech.calls)
+        await coordinator.handle(Action("pause", source="student"))
+        assert not (await bounded(task)).delivered
+        assert all(
+            call.text != "Let's explore another aspect. " + note.ask
+            for call in value.speech.calls[before:]
+        )
+        assert voice.cancelled_streams == 1
+        assert coordinator.metrics.provider_failures == 0
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_voice_waits_for_complete_guarded_output_before_any_playback(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        await coordinator.record_answer("Synthetic final answer.")
+        note = director_note(value)
+        voice = FakeModel(("Let's explore ", "BAN_PROTECTED."))
+        voice.block_after_parts = 1
+        coordinator._model = voice
+        before = len(value.speech.calls)
+        task = asyncio.create_task(coordinator.deliver_director_candidate(note))
+        await bounded(voice.entered.wait())
+        assert len(value.speech.calls) == before
+        voice.release.set()
+        assert (await bounded(task)).delivered
+        assert value.speech.calls[-1].text == note.ask
+        assert len(voice.requests) == 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
 def test_partial_intake_replaces_segments_and_finalizes_one_answer(tmp_path: Path) -> None:
     async def scenario() -> None:
         value = harness(tmp_path, conversation_version="v2")

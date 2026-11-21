@@ -29,6 +29,7 @@ from matchwise_agent.prompts import (
     StudentContext,
     build_director_prompt,
     build_prompt,
+    build_voice_prompt,
     final_note_is_current,
     project_director_facts,
     validate_director_note,
@@ -939,6 +940,38 @@ def reviewed_profile(points: list[dict[str, str]]) -> str:
             "talkingPoints": points,
         }
     )
+
+
+def test_voice_projection_contains_only_resolved_selected_facts_and_bounded_context(
+    director_inputs: DirectorInputs, prompt_inputs: Inputs
+) -> None:
+    authority, stamp, guard = director_inputs
+    stamp = replace(stamp, source=(0, "TEAM-1", 0, 20))
+    candidate = director_candidate((authority, stamp, guard), director_json(cv=["point_9"]))
+    context = StudentContext(
+        applicant_summary=reviewed_profile(
+            [
+                {"id": "point_2", "text": "Unselected highlight", "why": PRIVATE},
+                {"id": "point_9", "text": "Synthetic research", "why": PRIVATE},
+            ]
+        ),
+        personal_statement=PRIVATE,
+        program_notes=PRIVATE,
+    )
+    history = authority.history + tuple(
+        ConversationTurn("user", "x" * 1000, item_id="PROF-1") for _ in range(5)
+    )
+    prompt = build_voice_prompt(prompt_inputs[0].core, candidate, context, history)
+    data = turn_data(prompt)
+    assert data["resolved_facts"] == ["Synthetic research"]
+    assert data["earlier_excerpt"] == authority.history[0].text[:20]
+    assert len(data["recent_exchanges"]) == 4
+    assert all(len(turn["text"]) == 500 for turn in data["recent_exchanges"])
+    assert prompt.conversation == ()
+    assert PRIVATE not in prompt.turn
+    assert "Unselected highlight" not in prompt.turn
+    assert "Synthetic topic" not in prompt.turn
+    assert "point_9" not in prompt.turn
 
 
 def test_director_facts_keep_retained_ids_and_whole_text_without_exposing_other_fields() -> None:

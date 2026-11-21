@@ -43,9 +43,11 @@ from .prompts import (
     StudentContext,
     build_director_prompt,
     build_prompt,
+    build_voice_prompt,
     final_note_is_current,
     project_director_facts,
     validate_director_note,
+    validate_voice_bridge,
 )
 from .speech import LiveKitSpeech, SpeechPort
 from .state import Action, Clock, InterviewState, Transition, start_interview, transition
@@ -757,7 +759,9 @@ class InterviewCoordinator:
             commands,
             "question",
             text,
-            f"{item.id}:stem" if isinstance(item, ScriptedItem) else None,
+            f"{item.id}:stem"
+            if isinstance(item, ScriptedItem) and candidate.conversation_version == "v1"
+            else None,
             item.id,
         )
 
@@ -880,7 +884,7 @@ class InterviewCoordinator:
         try:
             assets: dict[str, str] = {}
             for item in self._items.values():
-                if isinstance(item, ScriptedItem):
+                if isinstance(item, ScriptedItem) and self._state.conversation_version == "v1":
                     assets[f"{item.id}:stem"] = item.stem
                     for n, probe in enumerate(item.probes, 1):
                         assets[f"{item.id}:probe:{n}"] = probe
@@ -978,6 +982,10 @@ class InterviewCoordinator:
             ).state
 
     async def _deliver(self, choice: _Choice, epoch: int) -> bool:
+        if self._state.conversation_version == "v2" and choice.mode == "question":
+            choice = replace(choice, asset_key=None)
+            if choice.director_candidate is not None:
+                choice = await self._voice_choice(choice, epoch)
         self._guard.validate_fixed(choice.text)
         delivery = _Delivery(choice, epoch)
         self._delivery = delivery
@@ -1109,6 +1117,49 @@ class InterviewCoordinator:
             raise
         finally:
             self._delivery = None
+
+    async def _voice_choice(self, choice: _Choice, epoch: int) -> _Choice:
+        """One owned, fully buffered optional bridge; no retry or partial speech."""
+        note = choice.director_candidate
+        assert note is not None and self._context is not None
+        stream = None
+        text = ""
+        try:
+            # A stubborn cancelled Director retains ownership: do not overlap it.
+            self._reap_director()
+            if self._director_task is not None:
+                return choice
+            prompt = build_voice_prompt(self._core, note, self._context, self._history)
+            self._count("model_calls")
+            async with asyncio.timeout(_MODEL_SECONDS) as budget:
+                stream = self._model.stream(prompt)
+                try:
+                    async for chunk in stream:
+                        if type(chunk) is not str or len(text) + len(chunk) > 240:
+                            raise PromptError("invalid_voice_bridge")
+                        text += chunk
+                finally:
+                    close = getattr(stream, "aclose", None)
+                    if close is not None:
+                        await close()
+                    stream = None
+            task = asyncio.current_task()
+            if budget.expired():
+                raise TimeoutError
+            if task is None or task.cancelling():
+                raise asyncio.CancelledError
+            utterance = validate_voice_bridge(text, question=choice.text, guard=self._guard)
+            if self._closed or epoch != self._epoch:
+                raise asyncio.CancelledError
+            return replace(choice, text=utterance)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Voice has no decision authority. The validated question is the
+            # non-assumptive fallback; rejected text never reaches speech.
+            return choice
+        finally:
+            text = ""
 
     def _fixed_choice(self, key: str, *, ack_id: int | None = None) -> _Choice:
         text = self._assets[key]
