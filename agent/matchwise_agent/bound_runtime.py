@@ -3,13 +3,15 @@
 import asyncio
 import random
 import time
+from collections.abc import Callable
 from contextlib import AsyncExitStack
 
-from livekit.agents import AutoSubscribe, JobContext
+from livekit.agents import AgentSession, AutoSubscribe, JobContext
 from livekit.agents.voice.events import (
     AgentStateChangedEvent,
     CloseEvent,
     ErrorEvent,
+    UserInputTranscribedEvent,
     UserStateChangedEvent,
 )
 from matchwise_core.instructions import InstructionSets
@@ -47,6 +49,20 @@ from .web_client import AgentWebClient, BoundLifecycleClient
 class MonotonicClock:
     def now(self) -> float:
         return time.monotonic()
+
+
+def _bind_director_input(
+    session: AgentSession[None], runtime: InterviewRuntime
+) -> Callable[[], None]:
+    if runtime.coordinator.state.conversation_version != "v2":
+        return lambda: None
+
+    def received(event: UserInputTranscribedEvent) -> None:
+        # Session room options already bind the microphone to the authenticated student.
+        runtime.coordinator.ingest_director_transcript(event.transcript, is_final=event.is_final)
+
+    session.on("user_input_transcribed", received)
+    return lambda: session.off("user_input_transcribed", received)
 
 
 async def _finish_report(runtime: InterviewRuntime, report: LiveReportStep) -> None:
@@ -187,6 +203,7 @@ async def run_bound_session(
                 report_consumer=report,
                 observer=timing,
             )
+            resources.callback(_bind_director_input(session, runtime))
             if isinstance(runtime.transport, LiveKitControlTransport):
                 report.attach(runtime.transport)
             # Remove the handoff copy; the coordinator owns its approved live projection.
