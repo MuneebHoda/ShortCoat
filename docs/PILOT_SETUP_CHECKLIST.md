@@ -1,5 +1,10 @@
 # Pilot setup checklist (voice-only Internal Medicine pilot)
 
+**#147 preparation notice:** the offline v2 section below does not authorize any
+environment change or live execution. Historical statements such as “not on main”
+in this release checklist must be rechecked against the selected revision and
+actual deployed services. Do not treat them as a current readiness audit.
+
 **Who runs this:** Taha, or an operator Taha names. Coding agents never hold these
 credentials, never provision accounts and never publish or deploy.
 **Authority:** this list is derived from the code at the #48 branch (settings
@@ -234,3 +239,85 @@ EOF
 | 7 | Soniox capacity answer and retention terms (dates) | | |
 | 8 | Anthropic spend cap, retention arrangement, geography, tier | | |
 | 9 | Privacy notice approval (date, approver) | | |
+
+## Issue 147: offline feature-gate preparation
+
+**Documentation/test plan only; no feature gate implemented or enabled here.**
+Based on main `d2fdef6`. The #146 policy proposal is present, but its presence or
+merge does not approve its wording, implement a distress response or permit v2.
+
+### Inspected selection path
+
+`agent/matchwise_agent/bound_runtime.py` constructs the hosted runtime through
+`room_controls.create_bound_runtime()`. That factory constructs the coordinator
+without selecting a conversation version. `InterviewCoordinator` defaults to
+`v1`; explicit v2 construction is exercised in offline tests. The hosted input
+binding checks the resulting version before attaching Director input.
+
+This is not an operational v2 launch switch. Do not invent an environment key or
+assume passing a browser/room value selects an authorized engine. A future
+approved implementation must define the selection source, trusted authorization,
+validation and rollout boundary before adding configuration.
+
+### Proposed implementation/test scope for later approval
+
+Candidate files to review, not permission to change them in this preparation:
+`agent/matchwise_agent/config.py`, `bound_runtime.py`, `room_controls.py`, and
+their existing tests. Touch shared settings or release allowlists only if the
+reviewed design requires them and that scope is approved separately.
+
+| Proposed offline test | Expected contract, subject to approval |
+| --- | --- |
+| Missing selection / current launch | v1 remains the default |
+| Explicit v1 | Existing v1 behavior and one coordinator/state instance |
+| Unknown/malformed selection | No silent v2 activation; fixed configuration error or documented v1 fallback |
+| Unauthorized v2 (including production without independent approval) | v2 cannot start; no provider fallback or weakened auth |
+| Approved synthetic v2 selection | Exactly one v2 coordinator with validated shortlists and correct input binding |
+| Untrusted client/room/version metadata | Cannot override trusted selection/authorization |
+| Missing prerequisites or invalid shortlists | No partially initialized v2 session, content leak or stray provider call |
+| Resume/reconnect | Existing session engine and state remain consistent |
+| Rollback to v1 | Future sessions select v1; no mid-session engine mutation |
+| Observability | Only a non-content engine/version indicator; no new analytics subsystem |
+| Both engines | Existing privacy guards, evidence attribution, cleanup and control tests pass |
+
+Keep these as a plan until the #146 prerequisite and exact launch contract are
+approved. Do not weaken tests, add magic approval flags or equate an environment
+variable with human safety authorization.
+
+### Operator preflight after approval — not executed
+
+1. Reconcile the reviewed revision with #138–#146, #139 benchmark evidence and
+   report/CV integration; retain #49 as the overarching pilot QA checklist.
+2. Obtain recorded #146 decisions, exact messaging, contextual concern-to-control
+   design, implementation evidence, verified resources and human safety review.
+3. Select one reviewed web/agent revision and verify deployed artifact identities
+   and instruction version. GitHub CI or a local checkout alone is insufficient.
+4. Confirm private development/restricted staging boundaries and a dedicated
+   external staging PostgreSQL database, never demo/production. Use existing
+   read-only verification only when separately authorized. Any schema upgrade
+   requires explicit migration approval; do not run step 5 merely to prepare v2.
+5. Verify required secret **names/presence**, exact approved origin, provider
+   workspace/project separation and privacy/retention settings privately.
+   Do not reveal values or copy credentials across environments.
+6. Review the explicit synthetic v2 selection and rollback procedure. Keep v1
+   default and preserve in-flight sessions. Do not change actual configuration
+   during checklist preparation.
+7. Obtain per-run human authorization for vendor use, spend, duration, operator
+   and any outage exercise. Run the v2 addendum in
+   [Live Smoke Test](LIVE_SMOKE_TEST.md#8-proposed-v2-acceptance-addendum-147-blocked-pending-prerequisites)
+   only after prerequisites pass.
+8. Collect sanitized measurements and independent qualitative review. Any
+   missing mandatory metric or case is BLOCKED, not a passed pilot.
+
+### Current preparation evidence
+
+| Area | Status established by this change |
+| --- | --- |
+| Hosted selection | Inspected code defaults to v1; v2 launch contract remains to be approved/implemented |
+| Safety | Proposal only; implementation/release prerequisites remain open |
+| Runtime/feature tests | Existing tests located; proposed gate matrix above has not been implemented |
+| Services / staging schema / credentials | Not inspected or changed by this work |
+| Live audio, 15/30-minute runs, concurrency, PDF | NOT RUN; no authorization consumed |
+| Latency / quality | No measured result claimed |
+| Survey | Deferred; no schema, UI, migration or retention change |
+| Release | No deployment, activation or merge authorization; #147 remains open |

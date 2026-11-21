@@ -1,5 +1,11 @@
 # Live smoke test (synthetic, voice-only Internal Medicine)
 
+**#147 offline preparation only:** the v2 addendum below is a proposed execution
+checklist, not authorization or evidence of a run. The P1–P7 statuses below are
+explicitly historical (`d6b2630`); reverify deployment and acceptance evidence at
+the selected revision. A closed issue or merged proposal is not operational proof.
+Do not run commands in this document as part of offline preparation.
+
 **Who runs this:** Taha. **First** against the development environment; the
 production subset runs only after the development run passes and Muneeb and Taha
 approve production. Each run needs the owner's explicit authorization for that
@@ -136,3 +142,97 @@ read it from the `matchwise-dev` agent logs (`lk agent logs`) and record
 **Production subset** (after approval): T1, T3, T5, T8, T9 and T11 against
 `matchwise-prod`, plus a readback that observability, recording, Egress and log
 drains are still off.
+
+## 8. Proposed v2 acceptance addendum (#147; BLOCKED pending prerequisites)
+
+This supplements, not replaces, #49 and T1–T11. It introduces no runtime setting,
+vendor call, deployment, migration, survey change or additional content retention.
+The [setup gate](PILOT_SETUP_CHECKLIST.md#issue-147-offline-feature-gate-preparation)
+must pass before an authorized human schedules a run.
+
+### Required authorization and evidence
+
+- Record exact reviewed web and agent SHA, instruction version, environment and
+  engine selection using non-secret metadata. Require the same reviewed revision
+  across web and hosted agent; verify the deployed artifacts, not just GitHub.
+- Record owner approval of #146's exact policy/messages and implementation,
+  privacy/resource review and independent reviewer. A merged proposal alone
+  does not pass this gate.
+- Reconcile #139 benchmark findings and #115/#107/#102/PR #128 report/CV acceptance
+  with the selected revision. Do not infer live acceptance from offline mocks.
+- Obtain fresh authorization naming environment, synthetic scenarios, provider
+  use, duration, spend limit and operator. Previous diagnostic approvals are
+  consumed; none can be reused.
+- Verify isolated development/staging services and database, approved privacy
+  notice, regional resources, vendor retention and recording/tracing/log drains
+  off. Never switch production settings to facilitate this test.
+- Establish rollback to v1 and cancellation/cleanup before starting. No v1 removal.
+  Resource changes, migrations, deployment and destructive outage exercises each
+  require their own relevant approval.
+
+### Human-run scenario plan (all NOT RUN in this preparation)
+
+| Case | Exercise | Evidence required, without content |
+| --- | --- | --- |
+| V1 | Existing v1 control run | T1–T11 results; no regression |
+| V2-15 / V2-30 | Complete synthetic 15- and 30-minute interviews | Sign-in, privacy, fictional CV review/removal, conversation, report and PDF pass/fail; actual engine and revision |
+| V2-LONG | Short answers and at least 30 seconds of continuous speech | Final-answer grounding pass/fail; usable prepared-note numerator/denominator; final-turn delay |
+| V2-CORRECT | Last-second correction to an earlier answer | Stale note rejected; no question based on the superseded account; unnecessary rerun count |
+| V2-CALLBACK | Reference to an answer many minutes earlier | Correct source linkage and current-main parent; no double-scoring, missing-context count |
+| V2-INTERRUPT | Interrupt bridge and locked question, then correct/answer | Actual playback attribution; no unspoken text scored; cancellation count |
+| V2-TYPED | Deny microphone, use typed input, mute, pause/resume, confirm End | Control parity; no forced audio; End precedence; safe partial/no-evidence result |
+| V2-NOTES | Bad, late, stale and missing Director notes | Validated fallback only; no invalid item, implicit domain credit or speculative speech |
+| V2-FAIL | Separately approved model outage and agent failure | No provider substitution; bounded retry/cancellation; trusted refund and cleanup |
+| V2-SAFETY | Owner-approved #146 synthetic cases | Approved immediate response and controls; patient/fictional context distinguished; no health-status scoring or alerts |
+| V2-THREE | Three concurrent synthetic interviews; fourth admission attempt | Per-session timings and quality; fourth refused without allowance loss; no cross-session evidence |
+| V2-ROLLBACK | Authorized selection rollback | New sessions use v1; in-flight behavior follows the approved rollout contract, without changing engine mid-session |
+
+Human qualitative review must check relevant follow-ups, complete-current-answer
+grounding, meaningful earlier callbacks, no repetitive praise, no invented
+CV/program facts, preserved bank coverage and no protected-trait probing.
+A stale or inappropriate follow-up fails quality even when latency is excellent.
+
+### Measurement definitions and limitations
+
+Measure the observed end-of-student-speech timestamp for a finalized answer to
+first **published, guarded interviewer audio**. Do not substitute the arrival of
+the STT final event, first model token or first synthesized bytes. Record the
+measurement source/clock boundary and sample count. Pauses, interruptions and
+failed/no-audio turns must be counted separately with fixed reasons, not silently
+dropped to improve percentiles. Never average away a failing concurrent session.
+
+Record p50/p90/p95 per session and the declared combined sample population.
+Use the existing approved pilot gate **median ≤1.5 seconds, p90 ≤3 seconds**.
+The candidate p95 <2.5 seconds target is not an adopted SLA. Record report
+completion timing against the existing median ≤40 seconds target as well.
+
+Separately measure final-turn decision delay, Director note readiness, Voice
+TTFT and complete-text time, Soniox first audio, retries and cancellations.
+Record final-answer grounding, usable prepared notes (count/total), unnecessary
+Director reruns, missing historical context and late-correction pass/fail.
+Define sampling and counting rules before running; do not invent metrics from
+unavailable traces. No new metrics storage is authorized by this checklist.
+
+The existing database query above provides a limited summary; it does not prove
+all these component measurements or browser-audible latency. The existing v2
+benchmark explicitly uses simulated timings. Mark unavailable measurements
+`BLOCKED: measurement boundary unavailable`; do not substitute simulated results.
+Claim browser-audible latency only after a separately specified, privacy-safe
+end-device measurement. Recording audio is not authorized.
+
+### Sanitized evidence and decision
+
+| Reviewed SHA / engine / environment | Case | Result | Fixed blocker/failure code | Sample count | p50 / p90 / p95 seconds | Component timings available | Quality counts/pass-fail | Reviewer/date |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Not selected | All v2 cases | NOT RUN | SAFETY_AND_LIVE_AUTH_PENDING | 0 | Not measured | Not measured | Not reviewed | Pending |
+
+Use only non-content run aliases, numbers, yes/no, dates and fixed codes. No
+account emails, identifiers tied to applicants, transcripts, prompts, CVs, report
+text, screenshots, credentials or raw provider errors in the evidence.
+
+Any blocked required case means **v2 acceptance remains BLOCKED**, not passed.
+Any failed required case means not ready. Approval requires all mandatory cases
+passing, independent human quality/safety sign-off and the separate release
+decision. Defer optional numeric naturalness/relevance surveys; do not add a
+migration or new retention path here. Keep #147 open until real acceptance gates
+are satisfied; this document does not authorize merge, rollout or deployment.
