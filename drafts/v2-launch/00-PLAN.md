@@ -7,9 +7,9 @@ delivered a document. The real work to finish them is in the drafts below.
 | File | What it is |
 | --- | --- |
 | `01-APPROVAL-distress-wording.md` | Exact D1 to D6 wording and the six policy decisions for Taha to approve |
-| `issue-A-distress-implementation.md` | Draft issue: build the approved distress response |
-| `issue-B-v2-engine-switch.md` | Draft issue: a safe, default-v1 way to select v2, with rollback |
-| `issue-C-live-speech-timing.md` | Draft issue: measure real response speed, v1 first, then v2 |
+| `issue-A-distress-implementation.md` | Posted as #173: build the approved distress response |
+| `issue-B-v2-engine-switch.md` | Posted as #174: a safe, default-v1 way to select v2, with rollback |
+| `issue-C-live-speech-timing.md` | Posted as #175: measure real response speed, v1 first, then v2 |
 
 ## Order of work
 
@@ -61,4 +61,4 @@ C1 (v1 baseline timing) can run any time once authorized. It does not wait for A
 
 1. Taha reviews and signs `01-APPROVAL-distress-wording.md`.
 2. Muneeb picks the selection option in Issue B.
-3. Post Issues A, B and C on GitHub as `status:backlog` once you are happy with the drafts.
+3. Issues A, B and C are posted as #173, #174 and #175 (status:backlog).
