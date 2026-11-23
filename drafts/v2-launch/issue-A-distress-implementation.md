@@ -9,7 +9,7 @@
 > actually satisfied." This issue carries that remaining work.
 >
 > **Approval sheet (exact D1 to D6 wording, six decisions, owner directions of 2026-11-23):**
-> [`drafts/v2-launch/01-APPROVAL-distress-wording.md`](https://github.com/MuneebHoda/ShortCoat/blob/claude/determined-hawking-r3tci2/drafts/v2-launch/01-APPROVAL-distress-wording.md) on branch `claude/determined-hawking-r3tci2`. Sign-off is still pending.
+> [`drafts/v2-launch/01-APPROVAL-distress-wording.md`](https://github.com/MuneebHoda/ShortCoat/blob/claude/determined-hawking-r3tci2/drafts/v2-launch/01-APPROVAL-distress-wording.md) on branch `claude/determined-hawking-r3tci2`. All items decided in chat 2026-11-23; approver identity still to be confirmed on the record.
 
 ---
 
@@ -28,10 +28,11 @@ All tests use fake clocks, mocked STT/TTS/model transports, fictional text and t
 **Trigger rule (owner direction 2026-11-23): explicit statements only.** Flag only when the student explicitly says, about themselves, that they intend to harm themselves or that they cannot go on / cannot continue. Never infer from tone, tiredness, stressful stories, patient cases, quotes or hypotheticals. Ambiguous statements are not flagged.
 
 - [ ] A stressful past rotation, a negation, a quoted patient ("the patient said he wanted to hurt himself"), a hypothetical and general tiredness do **not** trigger anything. The interview continues normally.
-- [ ] Ambiguous statements do **not** trigger anything. No clarifying question is asked (D2 is removed unless the owner reinstates it).
-- [ ] An explicit first-person "I can't go on / I can't continue" during a main question, follow-up or bridge cancels ordinary output, freezes active time, invalidates stale Director work, and shows D1 with End available.
+- [ ] Ambiguous statements do **not** trigger anything. No clarifying question is asked (D2 removed, approved 2026-11-23).
+- [ ] An explicit first-person "I can't go on / I can't continue" during a main question, follow-up or bridge cancels ordinary output, freezes active time, invalidates stale Director work, and shows D1 with Resume and End available.
 - [ ] Synthetic false-positive suite: a fixed set of non-explicit and third-party cases produces zero triggers.
-- [ ] Explicit immediate first-person danger shows D3 together with the approved general support banner before anything ordinary continues. Never postponed to the report.
+- [ ] Explicit immediate first-person danger shows the approved D3 (one message; no separate banner, no helplines) before anything ordinary continues. Never postponed to the report.
+- [ ] **Manual Resume after D3 (owner direction 2026-11-23):** Resume and End are both available after D3. Resume needs no reason or correction, never certifies the student as safe, and a further explicit statement after resuming shows D3 again.
 - [ ] A correction shows D4, offers explicit Resume/End, keeps no label, and gives no credit for an unspoken question.
 - [ ] Silence after D1 or D3 stays paused. No automatic resume. Existing timeout and cleanup apply.
 - [ ] Pause at 299.999s and at exactly 300s keeps the existing boundary. A repeated Pause does not extend it.
@@ -51,7 +52,7 @@ All tests use fake clocks, mocked STT/TTS/model transports, fictional text and t
 The minimum of the following, with the exact file list confirmed in the design review before coding:
 - `agent/matchwise_agent/control.py`, `interview.py`, `state.py` and their tests in `agent/tests/`.
 - The location for approved safety copy chosen in the design review. It must **not** be `instruction-sets/**`.
-- The client files that show the paused safety message and the general support banner, named in the design review, with their tests.
+- The client files that show the paused safety messages (D1, D3, D4, D5), named in the design review, with their tests.
 
 ### Prohibited changes
 
@@ -76,11 +77,11 @@ All exact-head CI jobs green. Independent human behavior review of the approved 
 ### Dependencies and approval
 
 Work may not start until all of these exist:
-1. Signed approval sheet: Taha's decisions and approved wording against `d2fdef6`.
+1. Approval sheet: every decision and all wording were decided in chat on 2026-11-23 (decisions 2 and 6 approved; 1, 3, 4, 5 revised; D1, D4, D5, D6 approved; D3 revised; D2 removed). The approver's identity still needs to be confirmed on the record.
 2. Approved design for the **concern-to-control signal** (where it comes from, inputs, allowed values, validation) that implements the explicit-only rule. It still needs a context check rather than a keyword list, because patient quotes use the same words. If it needs a Director schema or protected-prompt change, that needs its own explicit authorization first. Record the explicit-only reading of FR-31 in `docs/DECISIONS.md`.
 3. Approved design for the narrow paused-message path and the safety-dialogue evidence boundary.
 4. Privacy determination and protected-area approval for the developer review log (logging/audit controls are protected under `AGENTS.md`). If not approved, ship without it.
-5. Owner approval of the exact general support banner wording. Record the generic-only decision (a deliberate deviation from the proposal's verified-resource recommendation) in `docs/DECISIONS.md`.
+5. Done 2026-11-23: D3 approved as one short message carrying general guidance, with no helplines. Record the deliberate deviations from the proposal (explicit-only trigger, generic-only guidance, manual Resume after D3) in `docs/DECISIONS.md`.
 6. Privacy determination on whether the notice needs a new version.
 7. Muneeb's review of the implementation scope.
 
