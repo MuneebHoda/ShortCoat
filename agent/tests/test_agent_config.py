@@ -206,3 +206,32 @@ def test_agent_configuration_failure_never_includes_supplied_secret_value(
     assert canary not in repr(error)
     assert canary not in diagnostic
     assert canary not in caplog.text
+
+
+def test_conversation_engine_defaults_to_v1_and_only_accepts_known_values() -> None:
+    # #174: a missing setting is today's launch; nothing but an exact value enables v2.
+    assert AgentSettings.from_environment(MOCK_ENV).conversation_engine == "v1"
+    for value in ("v1", "v2"):
+        settings = AgentSettings.from_environment(MOCK_ENV | {"CONVERSATION_ENGINE": value})
+        assert settings.conversation_engine == value
+    for value in ("V2", "v3", "2", " v2", "true"):
+        with pytest.raises(ConfigurationError) as caught:
+            AgentSettings.from_environment(MOCK_ENV | {"CONVERSATION_ENGINE": value})
+        assert (caught.value.setting, caught.value.code) == ("CONVERSATION_ENGINE", "invalid_value")
+    settings = AgentSettings.from_environment(MOCK_ENV)
+    with pytest.raises(ValidationError):
+        settings.conversation_engine = "v2"
+
+
+@pytest.mark.parametrize("run_mode", ["development", "production"])
+def test_production_refuses_v2_without_a_separate_release_change(run_mode: str) -> None:
+    env = LIVE_ENV | {
+        "APP_ENV": "production",
+        "AGENT_RUN_MODE": run_mode,
+        "CONVERSATION_ENGINE": "v2",
+    }
+    with pytest.raises(ConfigurationError) as caught:
+        AgentSettings.from_environment(env)
+    assert (caught.value.setting, caught.value.code) == ("CONVERSATION_ENGINE", "unsafe_mode")
+    production = AgentSettings.from_environment(env | {"CONVERSATION_ENGINE": "v1"})
+    assert production.conversation_engine == "v1"

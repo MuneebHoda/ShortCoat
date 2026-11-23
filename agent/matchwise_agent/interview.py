@@ -1649,6 +1649,8 @@ def coordinator_from_session(
     red_flag_id: str | None = None,
     red_flag_wording: str | None = None,
     provider_recovery: bool = False,
+    conversation_version: Literal["v1", "v2"] = "v1",
+    shortlists: ShortlistResult | None = None,
 ) -> InterviewCoordinator:
     """Borrow verified #28 providers; use only with the structured, automatic-LLM-off host."""
     model = session.llm
@@ -1667,4 +1669,6 @@ def coordinator_from_session(
         red_flag_id=red_flag_id,
         red_flag_wording=red_flag_wording,
         provider_recovery=provider_recovery,
+        conversation_version=conversation_version,
+        shortlists=shortlists,
     )

@@ -1,6 +1,8 @@
 """Authenticated-context startup failure cleanup with explicit synthetic HTTP settings."""
 
 import asyncio
+import json
+import random
 from contextlib import AsyncExitStack
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,19 +11,28 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+from interview_fakes import FakeModel, FakeSpeech
 from live_fixtures import make_instructions
 from livekit.agents import AgentSession, JobContext
 from livekit.agents.voice.events import SessionUsageUpdatedEvent, UserInputTranscribedEvent
-from matchwise_agent import bound_runtime
+from matchwise_agent import bound_runtime, room_controls
 from matchwise_agent.config import AgentSettings
-from matchwise_agent.controls import InterviewRuntime, LifecycleSink
+from matchwise_agent.controls import ControlError, InterviewRuntime, LifecycleSink
+from matchwise_agent.interview import InterviewCoordinator
 from matchwise_agent.report_pipeline import LiveReportStep
 from matchwise_agent.runtime import AudioRuntimeError
 from matchwise_agent.web_client import AgentWebClient
-from matchwise_core.interview_contracts import ContextDispatch
+from matchwise_core.instructions import InstructionSets
+from matchwise_core.interview_contracts import (
+    PRIVATE_HANDOFF_MAX_BYTES,
+    ContextDispatch,
+    ContextEnvelope,
+    ContractError,
+)
 from pydantic import SecretStr
+from state_fixtures import FakeClock
 from test_audio_runtime import ENV
-from test_controls import make_runtime, ready, request
+from test_controls import Lifecycle, Transport, make_runtime, ready, request
 from test_interview import harness, reach
 from test_room_controls import context
 from test_usage import sdk_usage
@@ -137,14 +148,21 @@ def test_bound_start_failure_posts_trusted_end_and_never_replays_context(
 
 
 @pytest.mark.parametrize(
-    "failed_progress,cleanup_timeout", [(False, False), (True, False), (False, True)]
+    "failed_progress,cleanup_timeout,engine",
+    [(False, False, None), (True, False, "v1"), (False, True, None), (False, False, "v2")],
 )
 def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     failed_progress: bool,
     cleanup_timeout: bool,
+    engine: str | None,
 ) -> None:
+    settings = AgentSettings.from_environment(
+        ENV if engine is None else ENV | {"CONVERSATION_ENGINE": engine}
+    )
+
     async def scenario() -> None:
         h = make_runtime(tmp_path / "runtime")
         envelope = context(tmp_path / "envelope", h.runtime.interview_id)
@@ -190,6 +208,8 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
             lifecycle = cast(LifecycleSink, kwargs["lifecycle"])
             # #115: the development and production paths both pass the report step.
             assert isinstance(kwargs["report_consumer"], LiveReportStep)
+            # #174: only the worker setting picks the engine; a missing one is v1.
+            assert kwargs["conversation_version"] == (engine or "v1")
 
             class SlowFinalProgress:
                 async def progress(self, event: Any, elapsed: float) -> None:
@@ -279,12 +299,14 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
         if cleanup_timeout:
             with pytest.raises(AudioRuntimeError, match="cleanup_failed"):
                 await bound_runtime.run_bound_session(
-                    cast(JobContext, ctx), AgentSettings.from_environment(ENV), instructions, client
+                    cast(JobContext, ctx), settings, instructions, client
                 )
         else:
             await bound_runtime.run_bound_session(
-                cast(JobContext, ctx), AgentSettings.from_environment(ENV), instructions, client
+                cast(JobContext, ctx), settings, instructions, client
             )
+        # The harness runtime is v1; the indicator reports the engine actually built.
+        assert '{"conversationEngine": "v1", "event": "engine"}' in capsys.readouterr().out
         assert observed == [
             "final_progress",
             "end",
@@ -422,3 +444,117 @@ def test_bound_cleanup_reaches_providers_and_client_after_runtime_close_failure(
         assert closed == ["providers"] and client._client.is_closed
 
     asyncio.run(scenario())
+
+
+def _engine_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+    envelope: ContextEnvelope,
+    instructions: InstructionSets,
+    model: FakeModel,
+    borrowed: list[str],
+    **kwargs: Any,
+) -> InterviewRuntime:
+    def borrow(
+        session: object, bundle: InstructionSets, selection: Any, **values: Any
+    ) -> InterviewCoordinator:
+        borrowed.append(values["conversation_version"])
+        return InterviewCoordinator(bundle, selection, model=model, speech=FakeSpeech(), **values)
+
+    class BoundTransport(Transport):
+        def __init__(self, *args: object) -> None:
+            super().__init__()
+
+        def bind(self, runtime: object) -> None:
+            pass
+
+    monkeypatch.setattr(room_controls, "coordinator_from_session", borrow)
+    monkeypatch.setattr(room_controls, "LiveKitControlTransport", BoundTransport)
+    return room_controls.create_bound_runtime(
+        envelope,
+        instructions,
+        room=cast(Any, object()),
+        session=cast(Any, object()),
+        clock=FakeClock(),
+        rng=random.Random(7),
+        lifecycle=Lifecycle(),
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("version", [None, "v1", "v2"])
+def test_engine_selection_builds_one_coordinator_and_keeps_it_across_reconnect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str | None
+) -> None:
+    async def scenario() -> None:
+        instructions = make_instructions(tmp_path / "instructions")
+        envelope = context(tmp_path / "envelope", uuid4()).model_copy(
+            update={"previous_item_ids": ("PROF-1",)}
+        )
+        model, borrowed = FakeModel(), list[str]()
+        runtime = _engine_runtime(
+            monkeypatch,
+            envelope,
+            instructions,
+            model,
+            borrowed,
+            **({} if version is None else {"conversation_version": version}),
+        )
+        expected = version or "v1"
+        assert borrowed == [expected]
+        state = runtime.coordinator.state
+        assert state.conversation_version == expected
+        if expected == "v1":
+            assert state.shortlist_domains == () and runtime.coordinator._shortlists is None
+        else:
+            domains = dict(state.shortlist_domains)
+            assert tuple(domains) == ("PROF", "TEAM", "SELF")
+            # The server-sent history is honored: fresh PROF items exist, so no repeat.
+            assert "PROF-1" not in domains["PROF"] and len(domains["PROF"]) >= 2
+        assert not model.requests
+        before = runtime.coordinator.state.shortlist_domains
+        await runtime.coordinator.prepare()
+        await runtime.respond()
+        await runtime.participant_disconnected(runtime.student_identity)
+        await runtime.participant_connected(runtime.student_identity)
+        assert runtime.coordinator.state.conversation_version == expected
+        assert runtime.coordinator.state.shortlist_domains == before
+        assert borrowed == [expected]
+        await runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_invalid_v2_prerequisites_start_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    # The synthetic bank lacks enough REAS/LEAD items for 30-minute v2 shortlists.
+    instructions = make_instructions(tmp_path / "instructions")
+    envelope = context(tmp_path / "envelope", uuid4()).model_copy(update={"target_minutes": 30})
+    model, borrowed = FakeModel(), list[str]()
+    with pytest.raises(ControlError, match="invalid_message") as caught:
+        _engine_runtime(
+            monkeypatch, envelope, instructions, model, borrowed, conversation_version=version
+        )
+    assert borrowed == [] and not model.requests
+    assert caught.value.__context__ is None and caught.value.__cause__ is None
+    traceback = caught.value.__traceback__
+    while traceback is not None:
+        if traceback.tb_frame.f_code.co_name == "create_bound_runtime":
+            assert traceback.tb_frame.f_locals["shortlists"] is None
+        traceback = traceback.tb_next
+
+
+def test_untrusted_metadata_cannot_carry_an_engine(tmp_path: Path) -> None:
+    envelope = context(tmp_path, uuid4())
+    for name in ("conversationVersion", "conversationEngine"):
+        raw = json.loads(envelope.model_dump_json(by_alias=True)) | {name: "v2"}
+        with pytest.raises(ContractError):
+            ContextEnvelope.from_json(json.dumps(raw), max_bytes=PRIVATE_HANDOFF_MAX_BYTES)
+        dispatch = json.loads(
+            ContextDispatch(interview_id=envelope.interview_id, ticket="a" * 43).model_dump_json(
+                by_alias=True
+            )
+        ) | {name: "v2"}
+        with pytest.raises(ContractError):
+            ContextDispatch.from_json(json.dumps(dispatch))
