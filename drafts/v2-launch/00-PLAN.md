@@ -18,7 +18,7 @@ Step 1  Taha signs approval sheet ───────────────�
 Step 2  Design reviews (in parallel):             │
           A: concern signal + paused message path │
           B: selection option (1 or 2)            │
-          A: regional resource record + owner     │
+          A: support banner wording               │
           Privacy determination                   │
                                                   ▼
 Step 3  Build A  ───────────┐      Build B (can run alongside A, v2 stays off)
@@ -51,8 +51,8 @@ C1 (v1 baseline timing) can run any time once authorized. It does not wait for A
    The owner direction of 2026-11-23 (explicit first-person statements only, no
    inference) makes this much smaller, but it still needs a context check so that
    patient quotes and hypotheticals do not trigger it.
-2. **Regional resources.** None are verified. If they cannot be verified in time,
-   the fallback is a pilot limited to one approved region.
+2. ~~**Regional resources.**~~ Removed by owner direction 2026-11-23: a general
+   support banner replaces country-specific helplines, so there is no list to verify.
 3. **Timing capture.** It is not yet confirmed that the current latency capture
    records the right moment (first published audio). C1 will show this early,
    which is a good reason to run C1 soon.

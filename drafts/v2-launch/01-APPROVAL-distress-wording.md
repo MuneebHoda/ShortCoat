@@ -53,12 +53,26 @@ respond to. An explicit "I can't go on" about the student themselves gets D1 ins
 > end this interview at any time.
 
 Rules attached to D3 in the proposal:
-- Approved, region-specific resources must appear at the same time as D3, not only in a report.
+- ~~Approved, region-specific resources must appear at the same time as D3, not only in a report.~~
+  **Direction 2026-11-23:** no country-specific resources. The general support banner below appears at the same time as D3 instead.
 - No unverified phone number, campus office or contact may be inserted.
 - It must never claim that anyone has been alerted or is watching the session.
 - It must never ask about methods, access to means, diagnosis, medication or health history.
 
 Note: "ShortCoat" matches the name students currently see in the app header and PDF.
+
+- [ ] Approve as written
+- [ ] Revise. Revised wording: ______________________________________________
+
+### Support banner (new, shown with D3)
+**Direction 2026-11-23.** Replaces country-specific helplines. No phone numbers,
+links or named services, so nothing can be wrong for the student's country, and the
+student is never asked where they are. Proposed wording, drafted from the owner's
+direction and not yet approved:
+
+> Your mental health matters. If you are in danger or thinking about harming
+> yourself, please contact your local emergency services or the relevant
+> authorities in your country.
 
 - [ ] Approve as written
 - [ ] Revise. Revised wording: ______________________________________________
@@ -105,7 +119,7 @@ Recommended choices are copied from section 4 of the proposal. All are currently
 | 2 | Ordinary distress | Pause immediately, show D1, explicit Resume/End. Never auto-resume or ask for health details. | [ ] Approve [ ] Revise [ ] Reject |
 | 3 | Immediate danger | Cancel ordinary speech and planning, pause, deliver D3 with verified resources. Recommend ending practice without locking out End or help. Same-session resume only after the student corrects a mistaken interpretation; otherwise end this practice session. | [ ] Approve [ ] Revise [ ] Reject |
 | 4 | Admin signal | No alert channel or new safety analytics, even content-free. Nothing disclosed to staff. | [ ] Approve [x] Revise (content-free developer log, see below) [ ] Reject |
-| 5 | Regional resources | Owner-maintained allowlist from official sources. Student self-selects region, no inferred location. Generic D3 when region is unknown. | [ ] Approve [ ] Revise [ ] Reject. Maintainer: ________ Reviewer: ________ (pending) |
+| 5 | Regional resources | Owner-maintained allowlist from official sources. Student self-selects region, no inferred location. Generic D3 when region is unknown. | [ ] Approve [x] Revise (no country-specific resources; general support banner only, see below) [ ] Reject |
 | 6 | Controls, report and allowance | Typed and voice behave the same. Confirmed End always wins. Keep the five-minute pause limit and existing accounting. Neutral partial or no-evidence outcome. | [ ] Approve [ ] Revise [ ] Reject |
 
 Notes on revisions: see "Directions recorded 2026-11-23" below.
@@ -146,7 +160,15 @@ inappropriately. Proposed limits so this stays within the privacy rules:
 - Logging and audit controls are a protected area under `AGENTS.md`, and this is new
   processing, so it needs the privacy determination (Part 3, item 3) before it is built.
 
-**Decision 5: Names still needed.** See the explanation in Part 3, item 2.
+**Decision 5: Revise. No country-specific resources.**
+- No helpline numbers, links or named services are shown, to avoid showing wrong or
+  outdated information for a student's country.
+- D3 is shown together with the general support banner (Part 1). No region question,
+  no location detection.
+- No maintainer or reviewer is needed, because there is no resource list to keep up to date.
+- Note for the record: the proposal said generic guidance is "not a replacement" for
+  verified resources. Choosing generic-only is a deliberate owner deviation from that
+  recommendation and should be noted in `docs/DECISIONS.md` alongside decision 1.
 
 ---
 
@@ -158,21 +180,9 @@ These stay open even if you approve everything above. Each one blocks release.
    no approved "concern" signal. Someone has to design where that signal comes from
    and you or Muneeb have to approve that design. The proposal forbids adding a new
    model call, provider, monitoring service or keyword-only detector for this.
-2. **Verified regional resources.** No crisis contact has been verified yet. Each
-   supported region needs: official service name, phone/URL, eligibility, hours,
-   source URL, verification date, named maintainer, named approver, next review date.
-
-   What the two roles mean in plain terms: when D3 shows, the student also sees a
-   real crisis line for their country (for example a national helpline number).
-   Those numbers change, close or move.
-   - **Maintainer:** the person who looks up the official number for each country you
-     support, writes down where it came from, and re-checks it before each release
-     and at least monthly while the app is live.
-   - **Reviewer:** a second person who checks the maintainer's list (number dials the
-     right service, link opens the right page) before it ships.
-   These can be anyone on the team; they do not need to be developers. The easiest
-   start is to pick the one country the first pilot covers and verify only that one.
-   Maintainer: __________ Reviewer: __________ First pilot country: __________
+2. ~~**Verified regional resources.**~~ **Resolved by direction 2026-11-23:** no
+   country-specific resources; general support banner only (Part 1). The banner
+   wording still needs approval.
 3. **Privacy determination.** Whether the safety UI or any new processing needs a
    new version of the approved privacy notice.
 4. **Showing a message while paused.** Today, pausing blocks all interviewer speech.
@@ -189,6 +199,6 @@ These stay open even if you approve everything above. Each one blocks release.
 | Taha: decisions and D1 to D6 | __________ (date) |
 | Muneeb: review | __________ (date) |
 | Privacy determination | __________ |
-| Verified resource record | __________ |
+| Support banner wording | __________ |
 | Implementation scope approval | __________ |
 | Pilot / release approval | __________ |
