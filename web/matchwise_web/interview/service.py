@@ -75,6 +75,7 @@ def _envelope(value: PreparedContext, job_id: str) -> ContextEnvelope:
         red_flag_id=value.red_flag_id,
         evaluator_inputs=value.evaluator_inputs,
         red_flag_wording=value.red_flag_wording,
+        previous_item_ids=value.previous_item_ids,
     )
 
 
@@ -156,11 +157,12 @@ class InterviewService:
             if not 0 <= len(reviewed.application_items) <= 3:
                 # Recheck after the claim: removals may race the reservation await.
                 raise InterviewError("incompatible")
+            previous_item_ids = await self.allowance.previous_item_ids(owner.user_id)
             selection = select_questions(
                 self.instructions.specialties[request.specialty],
                 self.instructions.core,
                 styles=request.styles,
-                previous_item_ids=await self.allowance.previous_item_ids(owner.user_id),
+                previous_item_ids=previous_item_ids,
                 rng=self._rng,
             )
             project_live_plan(
@@ -195,6 +197,7 @@ class InterviewService:
                 reviewed.evaluator_inputs,
                 reviewed.session_key,
                 reviewed.red_flag_wording,
+                previous_item_ids,
             )
             # Validate private data before reservation progresses to external dispatch.
             validated = _envelope(prepared, "unassigned")

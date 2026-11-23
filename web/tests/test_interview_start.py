@@ -31,9 +31,13 @@ SERVICE_HEADERS = {"Authorization": "Bearer synthetic-service-secret"}
 ENV = {"MOCK_MODE": "true", "AGENT_SHARED_SECRET": "synthetic-service-secret"}
 
 
-def test_start_and_context_are_separate_private_boundaries(tmp_path: Path) -> None:
+@pytest.mark.parametrize("history", [(), ("PROF-1", "TEAM-2")])
+def test_start_and_context_are_separate_private_boundaries(
+    tmp_path: Path, history: tuple[str, ...]
+) -> None:
     async def scenario() -> None:
         service, allowance, dispatch, _, _ = make_service(tmp_path)
+        allowance.previous = history
         result = await service.start(OWNER, start_request())
         public = result.model_dump_json(by_alias=True)
         ticket = dispatch.tickets[result.interview_id]
@@ -47,6 +51,8 @@ def test_start_and_context_are_separate_private_boundaries(tmp_path: Path) -> No
         )
         context = await service.consume(request)
         assert context.selection.random_item_ids == allowance.draws[result.interview_id]
+        # The agent receives exactly the history the server drew with (#177).
+        assert context.previous_item_ids == history
         assert context.context.applicant_summary == ""
         assert context.application_items == ()
         assert context.student_identity == result.student_identity
