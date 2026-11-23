@@ -48,6 +48,9 @@ C1 (v1 baseline timing) can run any time once authorized. It does not wait for A
 1. **Concern signal design (Issue A).** The proposal calls this "unresolved and
    release-blocking." It may need a Director schema change, which touches protected
    prompt docs and needs its own approval. This is the step most likely to slip.
+   The owner direction of 2026-11-23 (explicit first-person statements only, no
+   inference) makes this much smaller, but it still needs a context check so that
+   patient quotes and hypotheticals do not trigger it.
 2. **Regional resources.** None are verified. If they cannot be verified in time,
    the fallback is a pilot limited to one approved region.
 3. **Timing capture.** It is not yet confirmed that the current latency capture

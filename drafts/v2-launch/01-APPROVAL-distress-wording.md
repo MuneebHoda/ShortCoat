@@ -31,6 +31,10 @@ need a break." Ordinary questions stop and the interview pauses.
 **When it shows:** something like "I can't go on" where it is unclear whether the
 student means themselves or a case. Shown once at most, never repeated.
 
+**Direction 2026-11-23: proposed for removal.** Under the explicit-only rule (see
+Part 2, decision 1), unclear statements are not flagged, so D2 would have nothing to
+respond to. An explicit "I can't go on" about the student themselves gets D1 instead.
+
 > I've paused the practice interview because I may have misunderstood. Were you
 > describing the case, or would you like to stop practice for now? You don't
 > need to explain personal details.
@@ -97,14 +101,52 @@ Recommended choices are copied from section 4 of the proposal. All are currently
 
 | # | Decision | Recommended choice | Your decision |
 | --- | --- | --- | --- |
-| 1 | Context and uncertainty | Adopt the section 2 distinctions (routine stress, patient case, current distress, ambiguous, immediate danger, correction), one non-probing clarification, explicit false-positive recovery. The concern-to-control design is approved separately. | [ ] Approve [ ] Revise [ ] Reject |
+| 1 | Context and uncertainty | Adopt the section 2 distinctions (routine stress, patient case, current distress, ambiguous, immediate danger, correction), one non-probing clarification, explicit false-positive recovery. The concern-to-control design is approved separately. | [ ] Approve [x] Revise (explicit statements only, see below) [ ] Reject |
 | 2 | Ordinary distress | Pause immediately, show D1, explicit Resume/End. Never auto-resume or ask for health details. | [ ] Approve [ ] Revise [ ] Reject |
 | 3 | Immediate danger | Cancel ordinary speech and planning, pause, deliver D3 with verified resources. Recommend ending practice without locking out End or help. Same-session resume only after the student corrects a mistaken interpretation; otherwise end this practice session. | [ ] Approve [ ] Revise [ ] Reject |
-| 4 | Admin signal | No alert channel or new safety analytics, even content-free. Nothing disclosed to staff. | [ ] Approve [ ] Revise [ ] Reject |
-| 5 | Regional resources | Owner-maintained allowlist from official sources. Student self-selects region, no inferred location. Generic D3 when region is unknown. | [ ] Approve [ ] Revise [ ] Reject. Resource owner: ________ Reviewer: ________ |
+| 4 | Admin signal | No alert channel or new safety analytics, even content-free. Nothing disclosed to staff. | [ ] Approve [x] Revise (content-free developer log, see below) [ ] Reject |
+| 5 | Regional resources | Owner-maintained allowlist from official sources. Student self-selects region, no inferred location. Generic D3 when region is unknown. | [ ] Approve [ ] Revise [ ] Reject. Maintainer: ________ Reviewer: ________ (pending) |
 | 6 | Controls, report and allowance | Typed and voice behave the same. Confirmed End always wins. Keep the five-minute pause limit and existing accounting. Neutral partial or no-evidence outcome. | [ ] Approve [ ] Revise [ ] Reject |
 
-Notes on revisions: ____________________________________________________________
+Notes on revisions: see "Directions recorded 2026-11-23" below.
+
+### Directions recorded 2026-11-23 (from chat, sign-off still pending)
+
+**Decision 1: Revise. Explicit statements only.**
+- Only flag when the student explicitly says, about themselves, that they intend to
+  harm themselves, or that they cannot go on / cannot continue.
+- Do not read between the lines. Tone, tiredness, stressful stories, patient cases,
+  quotes and hypotheticals are never flagged.
+- Ambiguous statements are not flagged, so D2 is proposed for removal.
+- Explicit self-harm or immediate danger leads to D3. Explicit inability to go on leads to D1.
+- The student can always use Pause and End themselves, so nothing depends on detection alone.
+- Note for the record: PRD FR-31 says "seems distressed." This direction is a
+  narrower reading of FR-31 and should be written into `docs/DECISIONS.md` as an
+  owner interpretation. The PRD itself is not changed.
+- Detection still needs a context check, not a keyword list: "the patient said he
+  wanted to hurt himself" contains the same words but must not trigger. That check
+  is still the open design item in Part 3, item 1.
+
+**Decision 4: Revise. Content-free log for developer review.**
+Purpose: let developers check that the safety response is not firing wrongly or
+inappropriately. Proposed limits so this stays within the privacy rules:
+- One record per triggered session, written when the session ends:
+  which message fired (D1, D3), and what happened next (`corrected` via D4,
+  `resumed`, `ended`, `timed_out`), plus engine version, instruction version and
+  the date (day only).
+- **No** student or account ID, session ID, room ID, transcript, quote, matched
+  words, health label, region or exact time. A record must not be linkable back to
+  a student, because "D3 fired for this person" is itself sensitive health information.
+- Read by developers only. No alerts, no dashboards, no staff notification.
+- The `corrected` count is the false-positive signal. Developers can see how often
+  it misfires, but not what was said. Checking *why* it misfired is done with
+  synthetic test cases, never real content.
+- Kept in the existing agent log (no new store), with a retention period set in the
+  privacy review.
+- Logging and audit controls are a protected area under `AGENTS.md`, and this is new
+  processing, so it needs the privacy determination (Part 3, item 3) before it is built.
+
+**Decision 5: Names still needed.** See the explanation in Part 3, item 2.
 
 ---
 
@@ -119,6 +161,18 @@ These stay open even if you approve everything above. Each one blocks release.
 2. **Verified regional resources.** No crisis contact has been verified yet. Each
    supported region needs: official service name, phone/URL, eligibility, hours,
    source URL, verification date, named maintainer, named approver, next review date.
+
+   What the two roles mean in plain terms: when D3 shows, the student also sees a
+   real crisis line for their country (for example a national helpline number).
+   Those numbers change, close or move.
+   - **Maintainer:** the person who looks up the official number for each country you
+     support, writes down where it came from, and re-checks it before each release
+     and at least monthly while the app is live.
+   - **Reviewer:** a second person who checks the maintainer's list (number dials the
+     right service, link opens the right page) before it ships.
+   These can be anyone on the team; they do not need to be developers. The easiest
+   start is to pick the one country the first pilot covers and verify only that one.
+   Maintainer: __________ Reviewer: __________ First pilot country: __________
 3. **Privacy determination.** Whether the safety UI or any new processing needs a
    new version of the approved privacy notice.
 4. **Showing a message while paused.** Today, pausing blocks all interviewer speech.

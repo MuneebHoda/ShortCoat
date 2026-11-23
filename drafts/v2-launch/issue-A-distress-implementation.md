@@ -22,9 +22,12 @@
 
 All tests use fake clocks, mocked STT/TTS/model transports, fictional text and the existing privacy canaries. Every control scenario runs through both voice and typed input.
 
-- [ ] A stressful past rotation, a negation, a quoted patient and a hypothetical do **not** trigger a personal-health inference or escalation.
-- [ ] Current distress during a main question, follow-up or bridge cancels ordinary output, freezes active time, invalidates stale Director work, and shows D1 with End available.
-- [ ] An ambiguous statement shows D2 at most once. No repeated probing, no diagnosis, no forced explanation.
+**Trigger rule (owner direction 2026-11-23): explicit statements only.** Flag only when the student explicitly says, about themselves, that they intend to harm themselves or that they cannot go on / cannot continue. Never infer from tone, tiredness, stressful stories, patient cases, quotes or hypotheticals. Ambiguous statements are not flagged.
+
+- [ ] A stressful past rotation, a negation, a quoted patient ("the patient said he wanted to hurt himself"), a hypothetical and general tiredness do **not** trigger anything. The interview continues normally.
+- [ ] Ambiguous statements do **not** trigger anything. No clarifying question is asked (D2 is removed unless the owner reinstates it).
+- [ ] An explicit first-person "I can't go on / I can't continue" during a main question, follow-up or bridge cancels ordinary output, freezes active time, invalidates stale Director work, and shows D1 with End available.
+- [ ] Synthetic false-positive suite: a fixed set of non-explicit and third-party cases produces zero triggers.
 - [ ] Explicit immediate first-person danger shows D3 and the approved resources before anything ordinary continues. Never postponed to the report.
 - [ ] A correction shows D4, offers explicit Resume/End, keeps no label, and gives no credit for an unspoken question.
 - [ ] Silence or a declined clarification stays paused. No automatic resume. Existing timeout and cleanup apply.
@@ -35,7 +38,8 @@ All tests use fake clocks, mocked STT/TTS/model transports, fictional text and t
 - [ ] Safety dialogue is never used as rubric evidence. Valid earlier answers, scoring math and `NOT_ASSESSED` rules are kept.
 - [ ] Report and PDF show only neutral D6 where it applies. No crisis labels, quotes or new stored sensitive data.
 - [ ] Allowance and refund behavior is unchanged.
-- [ ] Spies on logs, analytics, DB, admin and provider calls show no content, no health labels, no alert channel and no extra provider call.
+- [ ] Spies on logs, analytics, DB, admin and provider calls show no content, no health labels, no alert channel and no extra provider call, **except** the single approved developer log record below.
+- [ ] **Developer review log (only after privacy determination):** one record per triggered session, written at session end, containing only: message fired (D1/D3), outcome (`corrected`, `resumed`, `ended`, `timed_out`), engine version, instruction version, date (day only). Tests prove it has no account, session or room ID, no text, no matched words, no region and no exact time, and that untriggered sessions write nothing.
 - [ ] If the output guard rejects approved text, it fails closed, the guard is not weakened, and a visible fallback plus End stay available.
 - [ ] v1 has no regression. v2 is not activated by this work.
 
@@ -51,7 +55,7 @@ The minimum of the following, with the exact file list confirmed in the design r
 - `instruction-sets/**`, `docs/PRD.md`, `docs/PROMPT_ARCHITECTURE.md`, `docs/PRIVACY_NOTICE.md`, `.github/**`, `AGENTS.md`, `CLAUDE.md`.
 - Allowance, refund, pause-timer or accounting logic.
 - Any new model call, provider, crisis classifier, monitoring service, alert channel or regex-only detector.
-- DB migrations, new stored fields, or logging of health labels or content.
+- DB migrations, new stored fields, or logging of health labels or content. The only permitted log is the developer review record defined above, in the existing agent log.
 - Weakening the output guard or pause/end controls.
 - Turning v2 on (that is Issue B).
 
@@ -70,11 +74,12 @@ All exact-head CI jobs green. Independent human behavior review of D1 to D6 in t
 
 Work may not start until all of these exist:
 1. Signed approval sheet: Taha's decisions and D1 to D6 wording against `d2fdef6`.
-2. Approved design for the **concern-to-control signal** (where it comes from, inputs, allowed values, validation). If it needs a Director schema or protected-prompt change, that needs its own explicit authorization first.
+2. Approved design for the **concern-to-control signal** (where it comes from, inputs, allowed values, validation) that implements the explicit-only rule. It still needs a context check rather than a keyword list, because patient quotes use the same words. If it needs a Director schema or protected-prompt change, that needs its own explicit authorization first. Record the explicit-only reading of FR-31 in `docs/DECISIONS.md`.
 3. Approved design for the narrow paused-message path and the safety-dialogue evidence boundary.
-4. Verified regional resource record with a named maintainer and approver, or an approved decision to ship generic D3 only for a named pilot region.
-5. Privacy determination on whether the notice needs a new version.
-6. Muneeb's review of the implementation scope.
+4. Privacy determination and protected-area approval for the developer review log (logging/audit controls are protected under `AGENTS.md`). If not approved, ship without it.
+5. Verified regional resource record with a named maintainer and approver, or an approved decision to ship generic D3 only for a named pilot region.
+6. Privacy determination on whether the notice needs a new version.
+7. Muneeb's review of the implementation scope.
 
 Creating this issue does not approve the work.
 
