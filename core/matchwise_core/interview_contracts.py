@@ -342,8 +342,6 @@ class ContextEnvelope(WireModel):
     red_flag_id: Annotated[str, Field(max_length=64)] | None = Field(default=None, repr=False)
     red_flag_wording: PrivateText | None = Field(default=None, repr=False)
     evaluator_inputs: EvaluatorInputs | None = Field(default=None, repr=False)
-    # Same history the server drew with; v2 shortlists need it for the repeat rule (#177).
-    previous_item_ids: Annotated[tuple[ItemIdentifier, ...], Field(max_length=64)] = ()
 
     @model_validator(mode="after")
     def binding(self) -> Self:
