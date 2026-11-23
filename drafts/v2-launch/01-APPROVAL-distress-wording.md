@@ -74,7 +74,9 @@ direction and not yet approved:
 > yourself, please contact your local emergency services or the relevant
 > authorities in your country.
 
-- [ ] Approve as written
+**Direction 2026-11-23: wording approved as written in chat. Shown with D3 only, not with D1.** Formal sign-off below still pending.
+
+- [x] Approve as written
 - [ ] Revise. Revised wording: ______________________________________________
 
 ### D4: False-positive correction
@@ -199,6 +201,6 @@ These stay open even if you approve everything above. Each one blocks release.
 | Taha: decisions and D1 to D6 | __________ (date) |
 | Muneeb: review | __________ (date) |
 | Privacy determination | __________ |
-| Support banner wording | __________ |
+| Support banner wording | Approved in chat 2026-11-23 (D3 only); signature pending |
 | Implementation scope approval | __________ |
 | Pilot / release approval | __________ |
