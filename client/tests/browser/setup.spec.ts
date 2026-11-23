@@ -154,84 +154,112 @@ test("unavailable specialties stay visible and disabled while synthetic Surgery 
   ).toHaveCount(0);
 });
 
-test("local changes and submit make no content request, storage write or media request", async ({
-  page,
-}) => {
-  // This privacy test does not assert 3D rendering; see graphics.ts.
-  await useStaticGraphics(page);
-  await openSetup(page);
-  // Finish the optional first-party graphics bootstrap before measuring interactions.
-  const presence = page.locator(".setup-summary .voice-presence");
-  await presence.scrollIntoViewIfNeeded();
-  await expect(presence).toHaveAttribute("data-renderer", /ready|fallback/);
-  const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.url()));
-  await page.evaluate(() => {
-    const probe = { operations: [] as string[] };
-    Object.defineProperty(window, "setupPrivacyProbe", { value: probe });
-    const blocked = (operation: string): never => {
-      probe.operations.push(operation);
-      throw new Error("Synthetic setup boundary violation.");
-    };
-    Storage.prototype.setItem = () => blocked("storage");
-    IDBFactory.prototype.open = () => blocked("indexeddb");
-    window.fetch = () => blocked("fetch");
-    XMLHttpRequest.prototype.send = () => blocked("xhr");
-    Object.defineProperty(navigator, "sendBeacon", {
-      value: () => blocked("beacon"),
+for (const viewport of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "tablet", width: 768, height: 1024 },
+  { name: "phone", width: 390, height: 844 },
+]) {
+  test(`local changes and submit make no content request, storage write or media request on ${viewport.name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
     });
-    navigator.mediaDevices.getUserMedia = () => blocked("media");
+    // This privacy test does not assert 3D rendering; see graphics.ts.
+    await useStaticGraphics(page);
+    await openSetup(page);
+    // Finish the optional first-party graphics bootstrap before measuring interactions.
+    const presence = page.locator(".setup-summary .voice-presence");
+    await presence.scrollIntoViewIfNeeded();
+    await expect(presence).toHaveAttribute("data-renderer", /ready|fallback/);
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await page.evaluate(() => {
+      const probe = { operations: [] as string[] };
+      Object.defineProperty(window, "setupPrivacyProbe", { value: probe });
+      const blocked = (operation: string): never => {
+        probe.operations.push(operation);
+        throw new Error("Synthetic setup boundary violation.");
+      };
+      Storage.prototype.setItem = () => blocked("storage");
+      IDBFactory.prototype.open = () => blocked("indexeddb");
+      window.fetch = () => blocked("fetch");
+      XMLHttpRequest.prototype.send = () => blocked("xhr");
+      Object.defineProperty(navigator, "sendBeacon", {
+        value: () => blocked("beacon"),
+      });
+      navigator.mediaDevices.getUserMedia = () => blocked("media");
+    });
+    const initialUrl = page.url();
+    await page
+      .getByRole("radio", { name: "General Surgery", exact: true })
+      .check();
+    await page.getByRole("button", { name: "Continue to format" }).click();
+    await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
+    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    const summary = page.getByRole("complementary", {
+      name: "Your session summary",
+    });
+    const detailsToggle = summary.getByRole("button", {
+      name: "Show session details",
+      exact: true,
+    });
+    if (await detailsToggle.isVisible()) {
+      await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+      await detailsToggle.click();
+      await expect(
+        summary.getByRole("button", {
+          name: "Hide session details",
+          exact: true,
+        }),
+      ).toHaveAttribute("aria-expanded", "true");
+    }
+    await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(
+      0,
+    );
+    await page.getByRole("radio", { name: "5", exact: true }).check();
+    await expect(summary.getByText("5 of 5", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Leave unanswered" }).click();
+    await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(summary).not.toContainText("Not answered");
+    await page.getByRole("button", { name: "Preview my setup" }).click();
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
+      "Nothing has been saved or started.",
+    );
+    expect(requests).toEqual([]);
+    expect(page.url()).toBe(initialUrl);
+    const snapshot = await page.evaluate(() => ({
+      operations: (
+        window as unknown as { setupPrivacyProbe: { operations: string[] } }
+      ).setupPrivacyProbe.operations,
+      local: { ...localStorage },
+      session: { ...sessionStorage },
+      cookies: document.cookie,
+    }));
+    expect(snapshot).toEqual({
+      operations: [],
+      local: {},
+      session: {},
+      cookies: "",
+    });
+    await expect(page.locator("video, audio, iframe")).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("radio", { name: "Internal Medicine", exact: true }),
+    ).toBeChecked();
+    await page.getByRole("button", { name: "Continue to format" }).click();
+    await expect(
+      page.getByRole("radio", { name: "15 minutes", exact: true }),
+    ).toBeChecked();
+    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await expect(
+      page.getByRole("radio", { name: "5", exact: true }),
+    ).not.toBeChecked();
   });
-  const initialUrl = page.url();
-  await page
-    .getByRole("radio", { name: "General Surgery", exact: true })
-    .check();
-  await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
-  const summary = page.getByRole("complementary", {
-    name: "Your session summary",
-  });
-  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
-  await page.getByRole("radio", { name: "5", exact: true }).check();
-  await expect(summary.getByText("5 of 5", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Leave unanswered" }).click();
-  await expect(summary.getByText("Confidence", { exact: true })).toHaveCount(0);
-  await expect(summary).not.toContainText("Not answered");
-  await page.getByRole("button", { name: "Preview my setup" }).click();
-  await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "Nothing has been saved or started.",
-  );
-  expect(requests).toEqual([]);
-  expect(page.url()).toBe(initialUrl);
-  const snapshot = await page.evaluate(() => ({
-    operations: (
-      window as unknown as { setupPrivacyProbe: { operations: string[] } }
-    ).setupPrivacyProbe.operations,
-    local: { ...localStorage },
-    session: { ...sessionStorage },
-    cookies: document.cookie,
-  }));
-  expect(snapshot).toEqual({
-    operations: [],
-    local: {},
-    session: {},
-    cookies: "",
-  });
-  await expect(page.locator("video, audio, iframe")).toHaveCount(0);
-  await page.reload();
-  await expect(
-    page.getByRole("radio", { name: "Internal Medicine", exact: true }),
-  ).toBeChecked();
-  await page.getByRole("button", { name: "Continue to format" }).click();
-  await expect(
-    page.getByRole("radio", { name: "15 minutes", exact: true }),
-  ).toBeChecked();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
-  await expect(
-    page.getByRole("radio", { name: "5", exact: true }),
-  ).not.toBeChecked();
-});
+}
 
 for (const viewport of [
   { name: "small phone", width: 320, height: 740 },
