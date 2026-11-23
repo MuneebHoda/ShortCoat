@@ -1,0 +1,85 @@
+# DRAFT ISSUE A
+
+**Title:** [v2][HIGH RISK] Implement the owner-approved distress response (follow-up to #146)
+
+**Labels:** `type:agent-task`, `component:agent`, `priority:P1`, `risk:high`, `risk:privacy`, `status:backlog`
+
+> #146 was closed when the proposal doc merged (PR #166), but the proposal itself
+> says "Keep #146 open until its implementation and acceptance requirements are
+> actually satisfied." This issue carries that remaining work.
+
+---
+
+### Requirement reference
+
+- PRD FR-28 to FR-32, especially **FR-31** ("If the student seems distressed, pauses the interview and offers to end it"), and FR-71 (output guard on every spoken reply).
+- `docs/DISTRESS_RESPONSE_POLICY_PROPOSAL.md` at `d2fdef6`, sections 2 to 7, **only as approved** in the signed approval sheet.
+- `docs/PROMPT_ARCHITECTURE.md` section 4 (safety prerequisite).
+- `docs/PRIVACY_NOTICE.md` approved version 1.
+- `AGENTS.md` privacy and safety invariants.
+
+### Acceptance criteria
+
+All tests use fake clocks, mocked STT/TTS/model transports, fictional text and the existing privacy canaries. Every control scenario runs through both voice and typed input.
+
+- [ ] A stressful past rotation, a negation, a quoted patient and a hypothetical do **not** trigger a personal-health inference or escalation.
+- [ ] Current distress during a main question, follow-up or bridge cancels ordinary output, freezes active time, invalidates stale Director work, and shows D1 with End available.
+- [ ] An ambiguous statement shows D2 at most once. No repeated probing, no diagnosis, no forced explanation.
+- [ ] Explicit immediate first-person danger shows D3 and the approved resources before anything ordinary continues. Never postponed to the report.
+- [ ] A correction shows D4, offers explicit Resume/End, keeps no label, and gives no credit for an unspoken question.
+- [ ] Silence or a declined clarification stays paused. No automatic resume. Existing timeout and cleanup apply.
+- [ ] Pause at 299.999s and at exactly 300s keeps the existing boundary. A repeated Pause does not extend it.
+- [ ] Confirmed End beats detection, TTS and report generation. No late audio, extra model call, revived session or duplicate accounting.
+- [ ] Mute, typed-only, TTS failure, reconnect and disconnect all keep a visible response and control parity. No microphone needed.
+- [ ] Unknown or unsupported region shows generic copy. No made-up contact, no location inference, no automatic data disclosure.
+- [ ] Safety dialogue is never used as rubric evidence. Valid earlier answers, scoring math and `NOT_ASSESSED` rules are kept.
+- [ ] Report and PDF show only neutral D6 where it applies. No crisis labels, quotes or new stored sensitive data.
+- [ ] Allowance and refund behavior is unchanged.
+- [ ] Spies on logs, analytics, DB, admin and provider calls show no content, no health labels, no alert channel and no extra provider call.
+- [ ] If the output guard rejects approved text, it fails closed, the guard is not weakened, and a visible fallback plus End stay available.
+- [ ] v1 has no regression. v2 is not activated by this work.
+
+### Allowed scope
+
+The minimum of the following, with the exact file list confirmed in the design review before coding:
+- `agent/matchwise_agent/control.py`, `interview.py`, `state.py` and their tests in `agent/tests/`.
+- The location for approved safety copy chosen in the design review. It must **not** be `instruction-sets/**`.
+- The client files that show the paused safety message and the resource panel, named in the design review, with their tests.
+
+### Prohibited changes
+
+- `instruction-sets/**`, `docs/PRD.md`, `docs/PROMPT_ARCHITECTURE.md`, `docs/PRIVACY_NOTICE.md`, `.github/**`, `AGENTS.md`, `CLAUDE.md`.
+- Allowance, refund, pause-timer or accounting logic.
+- Any new model call, provider, crisis classifier, monitoring service, alert channel or regex-only detector.
+- DB migrations, new stored fields, or logging of health labels or content.
+- Weakening the output guard or pause/end controls.
+- Turning v2 on (that is Issue B).
+
+### Required verification
+
+```
+uv run --all-packages --locked ruff check core web agent scripts tests
+uv run --all-packages --locked ruff format --check core web agent scripts tests
+uv run --all-packages --locked mypy core web agent scripts tests
+uv run --all-packages --locked pytest --cov --cov-report=term-missing
+```
+In `client/`: `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run build`.
+All exact-head CI jobs green. Independent human behavior review of D1 to D6 in the running app. CI alone cannot approve clinical wording or resources.
+
+### Dependencies and approval
+
+Work may not start until all of these exist:
+1. Signed approval sheet: Taha's decisions and D1 to D6 wording against `d2fdef6`.
+2. Approved design for the **concern-to-control signal** (where it comes from, inputs, allowed values, validation). If it needs a Director schema or protected-prompt change, that needs its own explicit authorization first.
+3. Approved design for the narrow paused-message path and the safety-dialogue evidence boundary.
+4. Verified regional resource record with a named maintainer and approver, or an approved decision to ship generic D3 only for a named pilot region.
+5. Privacy determination on whether the notice needs a new version.
+6. Muneeb's review of the implementation scope.
+
+Creating this issue does not approve the work.
+
+### Stop conditions
+
+Stop and report if: a needed contract is still missing; the work needs a protected path; privacy impact is unclear; the change will not fit one reviewable PR (in that case split signal design from implementation); or the same error fails two repair attempts. Draft PR only. No agent merge or deploy.
+
+- [x] This issue contains no credentials or real applicant material.
