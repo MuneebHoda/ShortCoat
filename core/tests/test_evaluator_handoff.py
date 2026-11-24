@@ -109,3 +109,17 @@ def test_original_representations_are_private_and_metadata_survives(tmp_path: Pa
     value = envelope(tmp_path, evaluator_inputs=originals, application_items=(item,))
     assert marker not in repr(value) + repr(originals) + str(originals)
     assert value.application_items[0].domains == ("APP",)
+
+
+@pytest.mark.parametrize("history", [["PROF-1", "not an id"], ["PROF-1"] * 65, "PROF-1", [1]])
+def test_previous_item_ids_are_bounded_question_identifiers(
+    tmp_path: Path, history: object
+) -> None:
+    raw = json.loads(envelope(tmp_path).model_dump_json(by_alias=True))
+    assert raw["previousItemIds"] == []
+    raw["previousItemIds"] = history
+    with pytest.raises(ContractError):
+        ContextEnvelope.from_json(json.dumps(raw), max_bytes=PRIVATE_HANDOFF_MAX_BYTES)
+    raw["previousItemIds"] = ["PROF-1", "OPT-ETHICS-2"]
+    result = ContextEnvelope.from_json(json.dumps(raw), max_bytes=PRIVATE_HANDOFF_MAX_BYTES)
+    assert result.previous_item_ids == ("PROF-1", "OPT-ETHICS-2")

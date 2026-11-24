@@ -1,6 +1,7 @@
 """Explicit authenticated-context entry point using the existing audio providers."""
 
 import asyncio
+import json
 import random
 import time
 from collections.abc import Callable
@@ -202,7 +203,11 @@ async def run_bound_session(
                 lifecycle=lifecycle,
                 report_consumer=report,
                 observer=timing,
+                conversation_version=settings.conversation_engine,
             )
+            # Fixed values only: which engine this session runs, for rollout checks.
+            engine = runtime.coordinator.state.conversation_version
+            print(json.dumps({"event": "engine", "conversationEngine": engine}, sort_keys=True))
             resources.callback(_bind_director_input(session, runtime))
             if isinstance(runtime.transport, LiveKitControlTransport):
                 report.attach(runtime.transport)

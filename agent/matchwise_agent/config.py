@@ -38,9 +38,16 @@ class AgentSettings(RuntimeSettings):
     no_answer_nudge_seconds: float = Field(default=20, gt=0, allow_inf_nan=False)
     ack_probability: float = Field(default=0.3, ge=0, le=1, allow_inf_nan=False)
     report_delivery_timeout_seconds: float = Field(default=180, gt=0, allow_inf_nan=False)
+    # Worker-level engine (#174): read once at start, so rollback is a setting change
+    # plus restart and running sessions keep theirs. Never from browser/room metadata.
+    conversation_engine: Literal["v1", "v2"] = "v1"
 
     @model_validator(mode="after")
     def check_agent(self) -> Self:
+        # Lifting this needs a separately approved release change; a setting is not
+        # a human safety approval (#174).
+        if self.conversation_engine == "v2" and self.app_env == "production":
+            raise ConfigurationError("CONVERSATION_ENGINE", "unsafe_mode")
         if self.agent_run_mode == "production":
             # Production is only the hosted, audio-only, non-mock interview worker.
             if self.app_env != "production":

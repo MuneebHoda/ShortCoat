@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import Any, Literal
 
 from livekit import rtc
 from livekit.agents import AgentSession, room_io
@@ -18,7 +18,7 @@ from matchwise_core.interview_contracts import (
     TypedInput,
 )
 from matchwise_core.report.delivery import REPORT_ACK_METHOD, REPORT_TOPIC, ReportAckResult
-from matchwise_core.selection import RandomSource
+from matchwise_core.selection import RandomSource, ShortlistResult, select_shortlists
 
 from .controls import ControlError, InterviewRuntime, LifecycleSink, TimingObserver
 from .interview import InterviewCoordinator, coordinator_from_session
@@ -294,14 +294,28 @@ def create_bound_runtime(
     lifecycle: LifecycleSink,
     report_consumer: ReportConsumer | None = None,
     observer: TimingObserver | None = None,
+    conversation_version: Literal["v1", "v2"] = "v1",
 ) -> InterviewRuntime:
     runtime: InterviewRuntime | None = None
     coordinator: InterviewCoordinator | None = None
+    shortlists: ShortlistResult | None = None
     code: ErrorCode = "invalid_message"
     failed = cancelled = False
     try:
         if context.instruction_version != instructions.instruction_version:
             raise ControlError("incompatible")
+        if conversation_version == "v2":
+            # Before any provider is borrowed: an invalid shortlist starts nothing.
+            shortlists = select_shortlists(
+                instructions.specialties["internal-medicine"],
+                instructions.core,
+                target_minutes=context.target_minutes,
+                styles=context.context.styles,
+                previous_item_ids=context.previous_item_ids,
+                rng=rng,
+            )
+        elif conversation_version != "v1":
+            raise ControlError("invalid_message")
         coordinator = coordinator_from_session(
             session,
             instructions,
@@ -314,6 +328,8 @@ def create_bound_runtime(
             red_flag_id=context.red_flag_id,
             red_flag_wording=context.red_flag_wording,
             provider_recovery=True,
+            conversation_version=conversation_version,
+            shortlists=shortlists,
         )
         transport = LiveKitControlTransport(
             room, session, context.model_copy(update={"evaluator_inputs": None})
@@ -344,6 +360,7 @@ def create_bound_runtime(
                 coordinator._clear_private()
         # A failed construction must not retain the original-document envelope.
         del context
+        shortlists = None
     if cancelled:
         raise asyncio.CancelledError("interview_control: construction_cancelled")
     raise ControlError(code)
