@@ -56,9 +56,9 @@
     "vitest": "5.1.0"
   },
   "overrides": {
-    "minimatch": "11.0.4",
+    "minimatch": "11.0.8",
     "@livekit/throws-transformer": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     }
   }
 }
