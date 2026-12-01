@@ -204,10 +204,11 @@ lk --project matchwise-prod --config "$prod_config" agent deploy \
   "$HOME/shortcoat-deploy/agent-$reviewed_sha/context"
 lk --project matchwise-prod --config "$prod_config" agent versions \
   --attribute "git_commit=$reviewed_sha" --attribute "instruction_version=$instruction_version"
-lk --project matchwise-prod --config "$prod_config" agent status --deployment production
+lk --project matchwise-prod --config "$prod_config" agent status
 ```
 
-[LiveKit deploy CLI](https://docs.livekit.io/reference/developer-tools/livekit-cli/agent/deployment/#deploy).
+Check the `production` row. The command syntax was checked with LiveKit CLI
+2.20.1. [LiveKit deploy CLI](https://docs.livekit.io/reference/developer-tools/livekit-cli/agent/deployment/#deploy).
 
 Rolling deploy: new instances take new sessions once their health check passes
 (up to 5 minutes); old instances drain active sessions for up to 1 hour. In
@@ -247,7 +248,7 @@ update just the selector on the existing production agent:
 prod_config="$HOME/shortcoat-deploy/livekit.matchwise-prod.toml"
 lk --project matchwise-prod --config "$prod_config" agent update-secrets \
   --secrets CONVERSATION_ENGINE=v1
-lk --project matchwise-prod --config "$prod_config" agent status --deployment production
+lk --project matchwise-prod --config "$prod_config" agent status
 ```
 
 The setting takes effect on newly started workers. Verify the existing engine

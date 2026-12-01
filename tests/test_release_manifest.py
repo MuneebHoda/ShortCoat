@@ -282,6 +282,19 @@ def test_recorded_owner_decisions_clear_only_their_own_blockers(
     assert json.loads(capsys.readouterr().out)["ready"] is False
 
 
+def test_staging_preflight_reports_ready_after_all_reviewed_blockers_clear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    monkeypatch.setattr(preflight, "STAGING_BLOCKERS", ())
+    monkeypatch.setattr(
+        "sys.argv", ["command", "--release", str(root), "--expected-sha", "a" * 40, "--staging"]
+    )
+    assert preflight.main() == 0
+    assert json.loads(capsys.readouterr().out) == {"ready": True, "blockers": []}
+
+
 def test_live_web_profile_is_one_uvicorn_worker_without_migrations_or_agent(
     tmp_path: Path,
 ) -> None:
