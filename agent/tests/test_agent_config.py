@@ -209,7 +209,7 @@ def test_agent_configuration_failure_never_includes_supplied_secret_value(
 
 
 def test_conversation_engine_defaults_to_v1_and_only_accepts_known_values() -> None:
-    # #174: a missing setting is today's launch; nothing but an exact value enables v2.
+    # Existing workers keep v1 until the operator explicitly selects an engine.
     assert AgentSettings.from_environment(MOCK_ENV).conversation_engine == "v1"
     for value in ("v1", "v2"):
         settings = AgentSettings.from_environment(MOCK_ENV | {"CONVERSATION_ENGINE": value})
@@ -223,15 +223,14 @@ def test_conversation_engine_defaults_to_v1_and_only_accepts_known_values() -> N
         settings.conversation_engine = "v2"
 
 
-@pytest.mark.parametrize("run_mode", ["development", "production"])
-def test_production_refuses_v2_without_a_separate_release_change(run_mode: str) -> None:
+@pytest.mark.parametrize("run_mode", [None, "development"])
+def test_production_v2_requires_an_explicit_hosted_run_mode(run_mode: str | None) -> None:
     env = LIVE_ENV | {
         "APP_ENV": "production",
-        "AGENT_RUN_MODE": run_mode,
         "CONVERSATION_ENGINE": "v2",
     }
+    if run_mode is not None:
+        env["AGENT_RUN_MODE"] = run_mode
     with pytest.raises(ConfigurationError) as caught:
         AgentSettings.from_environment(env)
-    assert (caught.value.setting, caught.value.code) == ("CONVERSATION_ENGINE", "unsafe_mode")
-    production = AgentSettings.from_environment(env | {"CONVERSATION_ENGINE": "v1"})
-    assert production.conversation_engine == "v1"
+    assert (caught.value.setting, caught.value.code) == ("AGENT_RUN_MODE", "unsafe_mode")

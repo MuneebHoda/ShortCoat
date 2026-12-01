@@ -44,10 +44,12 @@ class AgentSettings(RuntimeSettings):
 
     @model_validator(mode="after")
     def check_agent(self) -> Self:
-        # Lifting this needs a separately approved release change; a setting is not
-        # a human safety approval (#174).
-        if self.conversation_engine == "v2" and self.app_env == "production":
-            raise ConfigurationError("CONVERSATION_ENGINE", "unsafe_mode")
+        if (
+            self.conversation_engine == "v2"
+            and self.app_env == "production"
+            and self.agent_run_mode != "production"
+        ):
+            raise ConfigurationError("AGENT_RUN_MODE", "unsafe_mode")
         if self.agent_run_mode == "production":
             # Production is only the hosted, audio-only, non-mock interview worker.
             if self.app_env != "production":

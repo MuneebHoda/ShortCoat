@@ -6,20 +6,24 @@
 # here. Decision D4: Alembic is the only schema authority; migrations run by hand
 # while drained, never in build or run. Replit managed schema publishing stays off.
 #
-# Build: produce the private release bundle from the reviewed SHA (this builds the
-# client with the pinned Node/npm and refuses other tool versions or a dirty tree),
-# install its hashed runtime requirements, then verify and install the wheels.
+# Build: bootstrap the release tools from the lock, build the private release
+# bundle from the reviewed SHA, and install it into a separate runtime venv.
 # Run: the web-only live profile starts exactly one `uvicorn ... --workers 1`
 # bound to 0.0.0.0:5000 with the web secret allowlist, exposes /api/health and
 # exits 2 while docs/RELEASE_RUNBOOK.md section 1 has open blocker codes.
 #
-# Replace REVIEWED_40_CHARACTER_SHA and /approved/python only through the release
-# checklist. The pinned uv 0.13.7, Node 24.15.0 and npm 11.12.1 must be on PATH in
-# the build (docs/PILOT_SETUP_CHECKLIST.md step 1).
+# Replace every REVIEWED_40_CHARACTER_SHA with the same full SHA from the release
+# checklist. Use Python 3.12, uv 0.13.7, Node 24.15.0 and npm 11.12.1 on PATH.
 [deployment]
 deploymentTarget = "vm"
-build = ["sh", "-c", "python -B -m scripts.release.build --sha REVIEWED_40_CHARACTER_SHA --output generated-artifacts/candidate && uv pip install --python /approved/python --require-hashes -r generated-artifacts/candidate/release/runtime-requirements.txt && /approved/python -B -m scripts.release.install --release generated-artifacts/candidate/release --expected-sha REVIEWED_40_CHARACTER_SHA --python /approved/python"]
-run = ["/approved/python", "-B", "-m", "scripts.release.run", "--release", "generated-artifacts/candidate/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging", "--port", "5000"]
+build = ["sh", "-ec", '''
+sha=REVIEWED_40_CHARACTER_SHA
+output="generated-artifacts/web-$sha"
+uv run --python 3.12 --locked --no-dev --package matchwise-core python -B -m scripts.release.build --sha "$sha" --output "$output"
+uv venv --python .venv/bin/python "$output/python"
+uv run --python 3.12 --locked --no-dev --package matchwise-core python -B -m scripts.release.install --release "$output/release" --expected-sha "$sha" --python "$PWD/$output/python/bin/python"
+''']
+run = ["generated-artifacts/web-REVIEWED_40_CHARACTER_SHA/python/bin/python", "-B", "-m", "scripts.release.run", "--release", "generated-artifacts/web-REVIEWED_40_CHARACTER_SHA/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging", "--port", "5000"]
 
 # Only the web port is externally mapped. Health: GET /api/health.
 [[ports]]

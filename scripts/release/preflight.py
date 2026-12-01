@@ -88,8 +88,8 @@ def main() -> int:
             # Option A: the agent artifact is a LiveKit build staged from the same SHA.
             check_agent_build(current, load_build(args.agent_build))
         if args.staging:
-            print(json.dumps({"ready": False, "blockers": STAGING_BLOCKERS}))
-            return 2
+            print(json.dumps({"ready": not STAGING_BLOCKERS, "blockers": STAGING_BLOCKERS}))
+            return 2 if STAGING_BLOCKERS else 0
     except (ReleaseError, OSError, ValueError):
         print("release: preflight_failed")
         return 1

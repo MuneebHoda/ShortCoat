@@ -10,7 +10,7 @@ from livekit.protocol import agent, agent_dispatch
 from matchwise_web.config import WebSettings
 from matchwise_web.interview.livekit import LiveKitDispatch
 from matchwise_web.interview.ports import InterviewError, InterviewRecord
-from test_web_development_audio import DEV_ENV, FakeLiveKitClient
+from test_web_development_audio import DEV_ENV, PRODUCTION_ENV, FakeLiveKitClient
 
 
 @pytest.mark.parametrize("failure", ["create_room", "create_dispatch", "close"])
@@ -46,20 +46,33 @@ def test_cancellation_does_not_lose_created_room_or_dispatch(stage: str) -> None
     asyncio.run(scenario())
 
 
-def test_dispatch_metadata_and_browser_grants_keep_private_context_separate() -> None:
+@pytest.mark.parametrize(
+    ("environment", "deployment", "target"),
+    [
+        (DEV_ENV, "shortcoat-dev", "shortcoat-dev"),
+        (PRODUCTION_ENV, "staging", "staging"),
+        (PRODUCTION_ENV, "production", ""),
+    ],
+)
+def test_dispatch_targets_worker_and_keeps_private_context_separate(
+    environment: dict[str, str], deployment: str, target: str
+) -> None:
     async def scenario() -> None:
         client = FakeLiveKitClient()
-        settings = WebSettings.from_environment(DEV_ENV)
+        settings = WebSettings.from_environment(
+            environment | {"LIVEKIT_AGENT_DEPLOYMENT": deployment}
+        )
         service = LiveKitDispatch(settings, lambda settings: client)
         interview_id = uuid4()
         ticket = "x" * 43
         result = await service.create(interview_id, ticket)
+        assert client.dispatches[0].deployment == target
         assert json.loads(client.dispatches[0].metadata) == {
             "interviewId": str(interview_id),
             "ticket": ticket,
         }
         claims = api.TokenVerifier(
-            DEV_ENV["LIVEKIT_API_KEY"], DEV_ENV["LIVEKIT_API_SECRET"]
+            environment["LIVEKIT_API_KEY"], environment["LIVEKIT_API_SECRET"]
         ).verify(result.participant_token)
         assert claims.identity == f"student-{interview_id}"
         assert claims.metadata == "" and claims.attributes == {} and claims.room_config is None

@@ -34,6 +34,7 @@ from state_fixtures import FakeClock
 from test_audio_runtime import ENV
 from test_controls import Lifecycle, Transport, make_runtime, ready, request
 from test_interview import harness, reach
+from test_production_runtime import PRODUCTION_ENV
 from test_room_controls import context
 from test_usage import sdk_usage
 
@@ -148,8 +149,15 @@ def test_bound_start_failure_posts_trusted_end_and_never_replays_context(
 
 
 @pytest.mark.parametrize(
-    "failed_progress,cleanup_timeout,engine",
-    [(False, False, None), (True, False, "v1"), (False, True, None), (False, False, "v2")],
+    "failed_progress,cleanup_timeout,engine,hosted",
+    [
+        (False, False, None, False),
+        (True, False, "v1", False),
+        (False, True, None, False),
+        (False, False, "v2", False),
+        (False, False, "v1", True),
+        (False, False, "v2", True),
+    ],
 )
 def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
     tmp_path: Path,
@@ -158,9 +166,11 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
     failed_progress: bool,
     cleanup_timeout: bool,
     engine: str | None,
+    hosted: bool,
 ) -> None:
+    env = PRODUCTION_ENV if hosted else ENV
     settings = AgentSettings.from_environment(
-        ENV if engine is None else ENV | {"CONVERSATION_ENGINE": engine}
+        env if engine is None else env | {"CONVERSATION_ENGINE": engine}
     )
 
     async def scenario() -> None:

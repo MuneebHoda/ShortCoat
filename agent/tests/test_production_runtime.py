@@ -89,8 +89,9 @@ def test_production_settings_are_explicit_and_validated() -> None:
 
 
 @pytest.mark.parametrize("name", REQUIRED)
-def test_missing_required_secret_fails_closed_without_values(name: str) -> None:
-    environment = dict(PRODUCTION_ENV)
+@pytest.mark.parametrize("engine", ["v1", "v2"])
+def test_missing_required_secret_fails_closed_without_values(name: str, engine: str) -> None:
+    environment = PRODUCTION_ENV | {"CONVERSATION_ENGINE": engine}
     del environment[name]
     with pytest.raises(ConfigurationError) as captured:
         AgentSettings.from_environment(environment)
@@ -111,11 +112,12 @@ def test_missing_required_secret_fails_closed_without_values(name: str) -> None:
         ({"AGENT_RUN_MODE": "staging"}, "AGENT_RUN_MODE", "invalid_value"),
     ],
 )
+@pytest.mark.parametrize("engine", ["v1", "v2"])
 def test_unsafe_production_settings_fail_with_fixed_codes(
-    changes: dict[str, str], setting: str, code: str
+    changes: dict[str, str], setting: str, code: str, engine: str
 ) -> None:
     with pytest.raises(ConfigurationError) as captured:
-        production(**changes)
+        production(CONVERSATION_ENGINE=engine, **changes)
     assert (captured.value.setting, captured.value.code) == (setting, code)
     assert PRIVATE not in str(captured.value)
 
@@ -283,9 +285,15 @@ def test_unsupported_commands_fail_closed(
     assert started == []
 
 
-def test_production_start_command_reaches_serve(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("engine", [None, "v1", "v2"])
+def test_production_start_command_reaches_serve(
+    monkeypatch: pytest.MonkeyPatch, engine: str | None
+) -> None:
     for key, value in PRODUCTION_ENV.items():
         monkeypatch.setenv(key, value)
+    monkeypatch.delenv("CONVERSATION_ENGINE", raising=False)
+    if engine is not None:
+        monkeypatch.setenv("CONVERSATION_ENGINE", engine)
     seen: list[AgentSettings] = []
 
     async def fake_serve(settings: AgentSettings) -> None:
@@ -295,3 +303,4 @@ def test_production_start_command_reaches_serve(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(sys, "argv", ["matchwise_agent.main", "start"])
     main.main()
     assert [settings.agent_run_mode for settings in seen] == ["production"]
+    assert seen[0].conversation_engine == (engine or "v1")
