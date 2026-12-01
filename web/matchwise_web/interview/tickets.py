@@ -25,7 +25,6 @@ class PreparedContext:
     evaluator_inputs: EvaluatorInputs | None = None
     session_key: str | None = None
     red_flag_wording: str | None = None
-    previous_item_ids: tuple[str, ...] = ()
 
 
 @dataclass(slots=True, repr=False)

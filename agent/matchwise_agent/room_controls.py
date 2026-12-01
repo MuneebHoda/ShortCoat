@@ -311,7 +311,6 @@ def create_bound_runtime(
                 instructions.core,
                 target_minutes=context.target_minutes,
                 styles=context.context.styles,
-                previous_item_ids=context.previous_item_ids,
                 rng=rng,
             )
         elif conversation_version != "v1":

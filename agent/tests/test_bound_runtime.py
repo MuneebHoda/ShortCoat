@@ -487,9 +487,7 @@ def test_engine_selection_builds_one_coordinator_and_keeps_it_across_reconnect(
 ) -> None:
     async def scenario() -> None:
         instructions = make_instructions(tmp_path / "instructions")
-        envelope = context(tmp_path / "envelope", uuid4()).model_copy(
-            update={"previous_item_ids": ("PROF-1",)}
-        )
+        envelope = context(tmp_path / "envelope", uuid4())
         model, borrowed = FakeModel(), list[str]()
         runtime = _engine_runtime(
             monkeypatch,
@@ -508,8 +506,8 @@ def test_engine_selection_builds_one_coordinator_and_keeps_it_across_reconnect(
         else:
             domains = dict(state.shortlist_domains)
             assert tuple(domains) == ("PROF", "TEAM", "SELF")
-            # The server-sent history is honored: fresh PROF items exist, so no repeat.
-            assert "PROF-1" not in domains["PROF"] and len(domains["PROF"]) >= 2
+            # No prior-interview history in v2 (2026-11-23): repeats are acceptable.
+            assert len(domains["PROF"]) >= 2
         assert not model.requests
         before = runtime.coordinator.state.shortlist_domains
         await runtime.coordinator.prepare()
