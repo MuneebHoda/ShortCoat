@@ -5,12 +5,9 @@ it with identifiers, hashes, links and yes/no results only. Never paste
 secrets, connection strings, applicant content, transcripts, reports or
 faculty pack text.
 
-**This checklist does not claim release readiness.** Blockers B2 (hosting) and
-B4 (schema authority) were cleared by owner decisions D1 and D4 on 2026-11-12;
-B1, B3, B5, B6 and B7 in [runbook section 1](RELEASE_RUNBOOK.md#1-release-blockers)
-are open, and the pilot QA and signoff items owned by #49 are pending. A
-completed checklist is evidence for the owner's decision, not the decision
-itself.
+**V2 is the production release target.** [Runbook section 1](RELEASE_RUNBOOK.md#1-release-blockers)
+tracks the remaining deployment, privacy and acceptance gates. The owner
+reviews the completed record to authorize release.
 
 Companion documents:
 
@@ -36,6 +33,9 @@ Companion documents:
 | Manifest: tool versions (python, uv, node, npm) | |
 | Agent artifact identity under Option A: `agent-build.json` from `scripts.release.agent_image stage` (Git SHA, `instruction_version`, `context_sha256`), `preflight --agent-build` result, and the LiveKit version ID whose `git_commit` and `instruction_version` attributes match ([LiveKit deploy](LIVEKIT_DEPLOY.md) steps 4 and 7) | Available after #106 (PR #108) and PR #110 |
 | Web and agent built from the **same** reviewed SHA (record both; runbook 5.2) | |
+| Worker engine and rollback readback | V2 selected for release. Record V2 and V1 synthetic session indicators. |
+| V2 safety, clinical and privacy acceptance (#173) | |
+| Isolated real-provider acceptance and timings (#175) | |
 | Hosting option (runbook section 4) | **Option A, decided by Taha 2026-11-12 (D1)** |
 | Release and rollback order (runbook section 5) | **Decided by Taha 2026-11-12 (D3, resolves OD-11)**; pause and count code pending |
 | Schema authority | **Alembic only, decided by Taha 2026-11-12 (D4)**; Replit managed schema publishing off |
@@ -51,12 +51,12 @@ Companion documents:
 - [ ] Fresh-clone reproducibility: two independent builds produce identical
       `release.tar` SHA-256 and manifests (runbook section 6).
 - [ ] `scripts.release.preflight` passes integrity for the candidate.
-- [ ] `preflight --peer` passes for the web and agent artifacts of this release.
+- [ ] `preflight --agent-build` passes for the web and hosted worker context.
 - [ ] `scripts.release.smoke` passes (offline, mock settings, no worker).
 - [ ] `scripts.release.rollback` rehearsal passes against the recorded rollback
       target, when one exists.
-- [ ] `preflight --staging` reports no blockers. **It exits 2 while B1, B3, B5
-      or B6 is open.**
+- [ ] `preflight --staging` reports no blockers. **It exits 2 while B1, B5 or
+      B6 is open.**
 - [ ] Disposable migration and downgrade rehearsal passes on Linux with
       PostgreSQL: `pytest tests/test_release_database.py`.
 
@@ -69,7 +69,7 @@ Companion documents:
 | Release blockers keep staging closed | `tests/test_release_manifest.py::test_staging_blockers_name_every_unresolved_release_decision`, `::test_recorded_owner_decisions_clear_only_their_own_blockers` | Added by #48 |
 | Live web profile is one process, no migration, no agent; unsafe settings refused | `tests/test_release_manifest.py::test_live_web_profile_is_one_uvicorn_worker_without_migrations_or_agent`, `::test_live_web_profile_refuses_unsafe_settings`, `::test_replit_reference_configuration_is_web_only_without_migrations` | Added by #48 |
 | Bundled worker is development-only (D1) | `tests/test_release_manifest.py::test_bundled_worker_environment_is_development_only` | Added by #48 |
-| Production student journey, privacy acknowledgement and live report composition (runbook B6 items 3 to 5) | Separate approved issues (not yet filed) | **Missing on `main`** |
+| Production student journey, privacy acknowledgement and live report composition | #114 and #115 bound runtime and report pipeline tests | Merged. Hosted acceptance pending. |
 | Provisioning readback (Replit, secrets, database, LiveKit, Soniox, Anthropic, privacy notice) | [Pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 10 table | **Pending** |
 | Version and protocol mismatch refuse release or rollback | `tests/test_release_manifest.py::test_rollback_rejects_incompatible_contracts` | On `main`; CI |
 | Cross-layer privacy regression gate | [Privacy verification (#46)](PRIVACY_VERIFICATION.md) | Merged; Linux/PostgreSQL run and provider readback **pending** |

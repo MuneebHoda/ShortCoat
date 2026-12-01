@@ -29,7 +29,7 @@ from matchwise_core.report.evaluation import ReportEvaluator
 from matchwise_core.report.prompts import EvaluatorPrompts
 from report_fakes import ANSWER, EvaluationProvider, synthesis_candidate
 from state_fixtures import FakeClock
-from test_report_evaluation_adapter import _snapshot
+from test_report_evaluation_adapter import _snapshot, _v2_snapshot
 
 
 @pytest.fixture(autouse=True)
@@ -101,13 +101,14 @@ def make_step(
 async def run(
     tmp_path: Path,
     *,
+    v2: bool = False,
     adjust: Callable[[TerminalSnapshot], TerminalSnapshot] = lambda value: value,
     configure: Callable[[EvaluationProvider], None] = lambda provider: None,
     present: bool = True,
     auto_ack: bool = True,
     factory: Callable[[EvaluationProvider, EvaluatorPrompts], ReportEvaluator] | None = None,
 ) -> tuple[LiveReportStep, Channel, EvaluationProvider, list[SignalCode], PostInterviewLease]:
-    snapshot, prompts = await _snapshot(tmp_path)
+    snapshot, prompts = await (_v2_snapshot(tmp_path) if v2 else _snapshot(tmp_path))
     snapshot = adjust(snapshot)
     provider = EvaluationProvider(prompts)
     configure(provider)
@@ -150,11 +151,14 @@ def assert_numbers_only(step: LiveReportStep) -> None:
         ("error", "technical_failure", "partial"),
     ],
 )
+@pytest.mark.parametrize("v2", [False, True])
 def test_every_ending_is_evaluated_validated_and_delivered(
-    tmp_path: Path, reason: str, code: str | None, status: str
+    tmp_path: Path, reason: str, code: str | None, status: str, v2: bool
 ) -> None:
     async def scenario() -> None:
-        step, channel, provider, signals, lease = await run(tmp_path, adjust=ended(reason, code))
+        step, channel, provider, signals, lease = await run(
+            tmp_path, adjust=ended(reason, code), v2=v2
+        )
         assert [envelope.status for envelope in channel.sent] == [status]
         assert channel.sent[0].transcript and channel.sent[0].report is not None
         assert [ack.code for ack in channel.acks] == ["accepted"]

@@ -1,6 +1,10 @@
 # Release runbook: coordinated web and agent releases (#48)
 
 **Status: not release-ready. Nothing in this document authorizes a deployment.**
+V2 Referee–Director–Voice is the production target ([#191](https://github.com/MuneebHoda/ShortCoat/issues/191)).
+V1 is the engine rollback. Complete the safety, privacy and live acceptance below
+before production activation.
+
 Owner approval to implement #48 was relayed to the coding agent on 2026-11-11.
 On 2026-11-12 the owner (Taha Nasim) recorded decisions D1 to D6 in
 [decisions](DECISIONS.md#release-and-pilot-operations): hosting Option A,
@@ -27,8 +31,9 @@ depends on code that is not merged yet, it says so.
 
 ## 1. Release blockers
 
-Every open row must be cleared, with recorded evidence, before any staging or
-production session. The staging preflight
+Clear every open row with recorded evidence before production activation or use
+of the restricted Replit publish profile. The isolated development smoke in #175
+supplies evidence for these gates. The staging preflight
 (`python -B -m scripts.release.preflight ... --staging`) and the live web
 profile (`scripts.release.run --profile staging`) report the open codes and
 exit 2. A code is removed only by a reviewed change, once its decision is
@@ -43,32 +48,35 @@ through.
 | B4 | Schema authority. | (cleared) | **Decided 2026-11-12: Alembic only (D4), external staging PostgreSQL.** | Provisioning and schema verification remain pending. Replit Publish does not migrate the external database; do not assume managed schema publishing can be disabled for a Replit-managed database. |
 | B5 | **Private access unverified:** Reserved VM private access, tester access and denial of anonymous users. | `private_staging_permissions_unverified` | Open | Operator readback recorded per the [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 2. |
 | B6 | **Privacy and end-to-end gates incomplete.** See the list below this table. | `privacy_and_end_to_end_release_gates_incomplete` | Open | Every item below evidenced in the [release checklist](RELEASE_CHECKLIST.md). |
-| B7 | **Pilot QA and signoff (#49) not done.** | (not a preflight code; tracked by #49) | Open | #49, including the [live smoke test](LIVE_SMOKE_TEST.md) results. |
+| B7 | **V2 acceptance and release sign-off.** | Owner release decision | Open | Complete #173 and #175, then sign the [release checklist](RELEASE_CHECKLIST.md). |
 
-B6 covers these items. The last three are product gaps found on `main` at
-`d6b2630`, not paperwork:
+B6 covers these items:
 
-1. #46 Linux/PostgreSQL run and provider retention readback (LiveKit, Soniox,
-   Anthropic), recorded per [privacy verification](PRIVACY_VERIFICATION.md).
-2. #47's partial end-to-end harness (PR #104) is merged; integrated acceptance
-   remains incomplete.
-3. **Privacy acknowledgement implementation (#114).** Wording/version 1 is
-   approved in that issue, but the production client still
-   routes `/privacy` and `/setup/documents` to `PrivacyHoldView`
-   (`client/src/App.tsx`), which states that interview access is on hold.
-4. **Production student journey wired.** The integrated setup, CV review,
-   device check and interview flow (`SetupJourney`) mounts only when
-   `import.meta.env.DEV` is true in mock mode (`client/src/App.tsx`). A
-   production build shows preview pages for CV review.
-5. **Live report composition.** The production agent path
-   (`run_bound_session` in `agent/matchwise_agent/bound_runtime.py`) creates
-   the runtime without a `report_consumer`, so no report is generated in a real
-   session. `EvaluationConsumer` in `agent/matchwise_agent/report_evaluation.py`
-   exists but is not composed into that path.
+1. Run the Linux/PostgreSQL privacy checks and record LiveKit, Soniox and Anthropic
+   retention and recording readback per [privacy verification](PRIVACY_VERIFICATION.md).
+2. Verify #114's production privacy acknowledgement, authenticated journey and
+   CV review with fictional applicants. Verify valid responses from the existing
+   compact CV and report-judgment JSON-text provider paths. See the
+   [CV contract](CV_PROVIDER_COMPATIBILITY.md) and
+   [report contract](SYNTHESIS_PROVIDER_COMPATIBILITY.md).
+3. Verify #115's bound evaluator, report delivery and PDF with V2 evidence.
+   Capture real timings, corrections, interruptions, contextual follow-ups,
+   progression, concurrency, refunds and rollback in
+   [#175](https://github.com/MuneebHoda/ShortCoat/issues/175).
+4. Record approved distress wording, trigger, paused controls, evidence handling
+   and privacy determination. Complete implementation and independent review in
+   [#173](https://github.com/MuneebHoda/ShortCoat/issues/173).
 
-Items 3 and 4 are approved under #114; item 5 is approved under #115. Until they merge, the
-[live smoke test](LIVE_SMOKE_TEST.md) records the affected steps as BLOCKED,
-not failed.
+### V2 issue review
+
+| Items | Code or evidence on the candidate | Release work |
+| --- | --- | --- |
+| #138, #140–#145, #153, #155, #156, #161 | Referee, Director, Voice, public transcript input, guarded playback and report input use the shared bound session. | Exercise the whole path with real providers under #175. |
+| #169 | Delivery metrics filter to eligible answer turns. | Confirm interruption, correction and report behavior under #175. |
+| #174, #177 | The worker supplies engine selection. The owner decision excludes V2 prior-question history. | Verify startup selection and rollback under #175. |
+| #139, #147, #175 | Offline benchmark and acceptance plan. | Measure published guarded audio and report latency, record the clock and the sample set, and verify provider compatibility, concurrency and refunds. |
+| #146, #173 | Policy and wording record. The live distress trigger and pause response are missing. | Complete #173 and record clinical and privacy acceptance. |
+| FR-22 and FR-26 | V2 uses code-owned progression after the applicant-question block and has no natural-language end request path. The explicit End control works. | Restore guarded program-question coaching and voice-requested end confirmation, then verify with spoken and typed input. |
 
 ## 2. Production target and current state
 
@@ -84,6 +92,9 @@ Technical Specification 19.2 and 19.3 and decision D1:
   with the `lk` CLI. Separate `matchwise-dev` (test data only) and
   `matchwise-prod` (observability, recording, Egress and log drains off)
   projects.
+- **Conversation engine:** explicitly set `CONVERSATION_ENGINE=v2` on the
+  hosted worker with the production app and run modes. Workers read the setting
+  at startup and use it for each bound interview.
 - **Specialties:** production loads exactly `("internal-medicine",)` (D2).
 - **Concurrency:** `MAX_CONCURRENT_INTERVIEWS=3` (D5).
 - The #93 web-plus-worker bundle is a local development and testing tool only.
@@ -244,10 +255,10 @@ What is enforced, and what is an operator rule:
 
 ### 5.3 Release order (D3)
 
-Preconditions: every section 1 blocker cleared; both artifacts built from the
-same reviewed SHA; archive checksum recorded independently; `preflight --peer`
-passed; the previous known-good release recorded as the rollback target and
-verified against its recorded checksum.
+Clear section 1 and pass `preflight --agent-build` and `preflight --staging`.
+Build both artifacts from the reviewed SHA and record the archive checksum
+independently. Record the previous known-good release as the rollback target and
+verify its checksum.
 
 1. **Pause new starts.** An admin opens the admin dashboard's "Release
    admission" panel, chooses "Pause new interviews" and confirms. The pause is
@@ -270,25 +281,31 @@ verified against its recorded checksum.
    process start. Replit managed schema publishing stays off.
 4. **Deploy the agent** for the reviewed SHA with the
    [LiveKit deploy procedure](LIVEKIT_DEPLOY.md) (PR #110): stage the context,
-   run `preflight --agent-build`, `lk agent deploy` with the `git_commit` and
-   `instruction_version` attributes, then confirm with
-   `lk agent versions --attribute ...` that the production version matches.
+   run `preflight --agent-build`, then `lk agent deploy` with
+   `CONVERSATION_ENGINE=v2` and the `git_commit` and `instruction_version`
+   attributes. Read back the active version and health.
 5. **Deploy the web** for the same SHA (Replit Publish of the web-only
-   configuration). Its readiness is the go-live point; its restart purges any
-   tickets created during the gap.
-6. **Run the synthetic smoke** ([live smoke test](LIVE_SMOKE_TEST.md), the
-   production subset) with synthetic accounts and made-up CVs only, and confirm
-   no new instruction-mismatch analytics events since step 4.
+   configuration in section 6.1). The persistent admission pause stays in force.
+6. **Verify while paused.** Check web health, the published revision, the exact
+   HTTPS origin, the paused start response, access controls and both worker
+   identity attributes. Review the signed isolated V2 smoke results and the #173
+   safety evidence before reopening.
 7. **Reopen.** In the same panel choose "Reopen new interviews" and confirm,
-   then check that `GET /api/admin/admission` reports `"paused": false`. The
-   pause persists across the web restart in step 5, so admission stays closed
-   until this step.
+   then check that `GET /api/admin/admission` reports `"paused": false`. Run
+   the authorized synthetic production smoke after this owner-approved
+   step, check for instruction-mismatch events and pause again if it fails.
 
 Agent before web: any start in the gap fails closed the same way in either
 order (section 5.1). Making the web the last deploy gives one go-live moment
 and clears gap tickets with a refund on graceful shutdown.
 
 ### 5.4 Rollback order (D3)
+
+For an engine-only rollback, pause and drain. Set `CONVERSATION_ENGINE=v1`
+using the [LiveKit procedure](LIVEKIT_DEPLOY.md#9-roll-back), verify worker
+health and reopen on owner approval. Run an authorized synthetic interview to
+confirm new sessions log V1 on the same SHA. The same Replit release serves both
+engines.
 
 Rollback follows the same order: pause, drain, schema check, agent, web,
 smoke, reopen.
@@ -371,6 +388,24 @@ python -B -m scripts.release.preflight --release "$PWD/generated-artifacts/candi
   paths and long exact pack lines in `client/dist` (`check_public_assets`). The
   confidential packs ship only in the private `release.tar`.
 
+### 6.1 Replit publishing
+
+1. In the existing authorized Replit workspace, fetch from GitHub and use the
+   reviewed, merged SHA. Verify `git rev-parse HEAD` and a clean checkout.
+2. Copy the `[deployment]` and web port mapping from
+   [the Replit template](../packaging/replit-staging.toml.example) into the
+   publishing configuration and replace every `REVIEWED_40_CHARACTER_SHA`
+   with that SHA. Select **Reserved VM**, **Web server**, port **5000 → 80**.
+   Use a single VM. The build needs Git metadata and the pinned toolchain.
+3. Check the published app's secret names, project and database identity. Keep
+   its external Neon database, private access and approved origin. Check the
+   existing Neon schema read-only and keep managed schema publishing off.
+4. After the release gates and agent readback pass, publish. Confirm the build
+   used the reviewed SHA, the Run command is using its runtime venv,
+   `GET /api/health` returns 200 and admission is still paused.
+   [Replit deployment types](https://docs.replit.com/features/publishing/deployment-types),
+   [Replit app configuration](https://docs.replit.com/features/project-setup/configuration).
+
 ## 7. Environments, secrets and required settings
 
 - **Separate projects and secrets.** Development and production use separate
@@ -390,6 +425,13 @@ python -B -m scripts.release.preflight --release "$PWD/generated-artifacts/candi
   integration (#41) is approved. Production configuration already rejects mock
   mode, development audio and the debug and development surfaces; see the
   checklist for the tests.
+- **V2 provider settings.** Use Soniox `stt-rt-v6` and `tts-rt-v2` with the
+  approved voice, and the configured Anthropic Haiku 5.5 live and Sonnet 5.5
+  report models. Check account entitlement, rate limits, retention and synthetic
+  output in the target environments.
+  [Soniox STT](https://docs.soniox.com/stt/models),
+  [Soniox TTS](https://docs.soniox.com/tts/models),
+  [Anthropic model lifecycle](https://platform.claude.com/docs/en/about-claude/model-deprecations).
 - **Recording and observability.** Off for real students (FR-66, spec 10.3):
   per-session `record=False` in code and project observability off in
   `matchwise-prod`. The code-side controls are tested; the account readback is

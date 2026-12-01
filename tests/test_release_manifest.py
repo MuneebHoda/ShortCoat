@@ -347,13 +347,23 @@ def test_replit_reference_configuration_is_web_only_without_migrations() -> None
     deployment = tomllib.loads(path.read_text())
     run_argv = deployment["deployment"]["run"]
     build_argv = deployment["deployment"]["build"]
+    sha = "REVIEWED_40_CHARACTER_SHA"
+    output = f"generated-artifacts/web-{sha}"
+    assert deployment["deployment"]["deploymentTarget"] == "vm"
+    assert run_argv[0] == f"{output}/python/bin/python"
+    assert run_argv[run_argv.index("--release") + 1] == f"{output}/release"
+    assert run_argv[run_argv.index("--expected-sha") + 1] == sha
     assert run_argv[run_argv.index("--profile") + 1] == "staging"
     assert run_argv[run_argv.index("-m") + 1] == "scripts.release.run"
+    assert build_argv[:2] == ["sh", "-ec"]
+    assert f"sha={sha}\n" in build_argv[2]
+    assert 'scripts.release.build --sha "$sha" --output "$output"' in build_argv[2]
+    assert '--expected-sha "$sha" --python "$PWD/$output/python/bin/python"' in build_argv[2]
     commands = " ".join(build_argv + run_argv)
     # D4: no schema mutation at build or start. D1: no agent worker on the VM.
     for forbidden in ("alembic", "upgrade head", "matchwise_agent", "--workers"):
         assert forbidden not in commands
-    assert [port["localPort"] for port in deployment["ports"]] == [5000]
+    assert deployment["ports"] == [{"localPort": 5000, "externalPort": 80}]
 
 
 def test_bundled_worker_environment_is_development_only() -> None:

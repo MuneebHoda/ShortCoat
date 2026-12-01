@@ -104,6 +104,7 @@ by LiveKit Cloud (empty for the production deployment); do not set it.
 
 ```text
 APP_ENV=production
+CONVERSATION_ENGINE=v2
 MOCK_MODE=false
 DEV_AUDIO_ENABLED=false
 AVATAR_MODE=none
@@ -122,7 +123,11 @@ LLM_REPORT_MODEL=claude-sonnet-5-5
 REPORT_DELIVERY_TIMEOUT_SECONDS=180
 ```
 
-`AGENT_RUN_MODE=production` is fixed in the image. Secret values can be at most
+`AGENT_RUN_MODE=production` is fixed in the image. Set `CONVERSATION_ENGINE=v2`
+for the accepted production release and `v1` for the isolated baseline or engine
+rollback. The app and run modes select the hosted runtime in both environments.
+Use the separate development project and its own secrets for synthetic acceptance.
+Secret values can be at most
 16 KB and cannot be read back; `lk agent secrets` lists names and dates only.
 Updating secrets restarts the agent (rolling).
 
@@ -175,8 +180,34 @@ only after approval.
 Stage the new reviewed SHA (step 4), then:
 
 ```bash
-lk --project matchwise-dev agent deploy --config "$HOME/shortcoat-deploy/livekit.matchwise-dev.toml" --no-default-attributes --attribute git_commit=REVIEWED_SHA --attribute instruction_version=INSTRUCTION_VERSION "$HOME/shortcoat-deploy/agent-NEW_SHA/context"
+lk --project matchwise-dev agent deploy --config "$HOME/shortcoat-deploy/livekit.matchwise-dev.toml" --secrets CONVERSATION_ENGINE=v2 --no-default-attributes --attribute git_commit=REVIEWED_SHA --attribute instruction_version=INSTRUCTION_VERSION "$HOME/shortcoat-deploy/agent-REVIEWED_SHA/context"
 ```
+
+For an existing production agent, use the recorded `git_sha` and
+`instruction_version` from step 4. The two projects have independent credentials.
+Pause and drain, then run the following only after #173, #175 and the release
+checklist are accepted. Set the non-secret startup selectors on this deployment
+and preserve the stored provider and service credentials.
+
+```bash
+reviewed_sha=REVIEWED_SHA
+instruction_version=INSTRUCTION_VERSION
+prod_config="$HOME/shortcoat-deploy/livekit.matchwise-prod.toml"
+lk --project matchwise-prod --config "$prod_config" agent deploy \
+  --deployment production \
+  --secrets APP_ENV=production \
+  --secrets AGENT_RUN_MODE=production \
+  --secrets CONVERSATION_ENGINE=v2 \
+  --no-default-attributes \
+  --attribute "git_commit=$reviewed_sha" \
+  --attribute "instruction_version=$instruction_version" \
+  "$HOME/shortcoat-deploy/agent-$reviewed_sha/context"
+lk --project matchwise-prod --config "$prod_config" agent versions \
+  --attribute "git_commit=$reviewed_sha" --attribute "instruction_version=$instruction_version"
+lk --project matchwise-prod --config "$prod_config" agent status --deployment production
+```
+
+[LiveKit deploy CLI](https://docs.livekit.io/reference/developer-tools/livekit-cli/agent/deployment/#deploy).
 
 Rolling deploy: new instances take new sessions once their health check passes
 (up to 5 minutes); old instances drain active sessions for up to 1 hour. In
@@ -208,6 +239,21 @@ Use `--log-type build` for build logs. Logs show fixed codes only (for example
 into issues or PRs beyond those codes.
 
 ## 9. Roll back
+
+For an engine-only rollback on the same reviewed build, pause and drain, then
+update just the selector on the existing production agent:
+
+```bash
+prod_config="$HOME/shortcoat-deploy/livekit.matchwise-prod.toml"
+lk --project matchwise-prod --config "$prod_config" agent update-secrets \
+  --secrets CONVERSATION_ENGINE=v1
+lk --project matchwise-prod --config "$prod_config" agent status --deployment production
+```
+
+The setting takes effect on newly started workers. Verify the existing engine
+indicator reads `v1` in an approved new synthetic session. For a full rollback
+to a prior V1 build, restore the selector to `v1` before switching versions.
+[LiveKit secret updates](https://docs.livekit.io/deploy/agents/secrets/).
 
 Instant rollback needs a paid plan (Ship or higher). On the Build plan, redeploy
 the previous reviewed SHA with step 6 instead. Follow D3: pause, drain, roll back
