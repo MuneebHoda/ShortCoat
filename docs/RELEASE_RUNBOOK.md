@@ -400,6 +400,8 @@ python -B -m scripts.release.preflight --release "$PWD/generated-artifacts/candi
 3. Check the published app's secret names, project and database identity. Keep
    its external Neon database, private access and approved origin. Check the
    existing Neon schema read-only and keep managed schema publishing off.
+   Set the web's `LIVEKIT_AGENT_DEPLOYMENT=production` for the reserved worker.
+   Use the exact project and dispatch name from the LiveKit deployment.
 4. After the release gates and agent readback pass, publish. Confirm the build
    used the reviewed SHA, the Run command is using its runtime venv,
    `GET /api/health` returns 200 and admission is still paused.

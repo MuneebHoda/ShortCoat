@@ -279,10 +279,10 @@ verification for Taha" checks on PR #108):
 - The worker registers and passes its health check with the platform-injected
   variables left untouched (`lk agent status` healthy; no fixed error code in
   `lk agent logs`).
-- A web dispatch with `LIVEKIT_AGENT_DEPLOYMENT=production` on the web reaches the
-  hosted `production` deployment (the docs say to omit the field; the web cannot
-  send an empty value today). If it does not, stop: a scoped web/core change is
-  needed.
+- With `APP_ENV=production` and `LIVEKIT_AGENT_DEPLOYMENT=production`, the web
+  sends an empty wire deployment to the reserved hosted worker. Verify that a
+  synthetic web dispatch reaches that worker and consumes its bound ticket.
+  [LiveKit dispatch API](https://docs.livekit.io/reference/agents/agent-dispatch-service-api/).
 - A redeploy during a synthetic interview drains it instead of ending it.
 
 Never pass `--record` or use console or simulation commands against these

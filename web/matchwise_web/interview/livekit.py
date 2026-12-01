@@ -37,6 +37,10 @@ class LiveKitDispatch:
         failed = cancelled = False
         room_attempted = False
         response: DispatchResult | None = None
+        deployment = self.settings.livekit_agent_deployment
+        if self.settings.app_env == "production" and deployment == "production":
+            # An empty dispatch deployment targets LiveKit's reserved production worker.
+            deployment = ""
         try:
             client = self.factory(self.settings)
             room_attempted = True
@@ -56,7 +60,7 @@ class LiveKitDispatch:
                         metadata=ContextDispatch(
                             interview_id=interview_id, ticket=ticket
                         ).model_dump_json(by_alias=True),
-                        deployment=self.settings.livekit_agent_deployment,
+                        deployment=deployment,
                         restart_policy=api.JobRestartPolicy.JRP_NEVER,
                     )
                 ),
