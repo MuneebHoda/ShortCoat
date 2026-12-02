@@ -33,3 +33,4 @@ tmp/
 livekit.toml
 livekit.*.toml
 agent-secrets*.env
+/release-staging/

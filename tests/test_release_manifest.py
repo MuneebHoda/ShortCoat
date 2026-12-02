@@ -18,7 +18,7 @@ from scripts.release.common import ReleaseError, clean_environment, digest
 from scripts.release.install import install_commands, verify_installed
 from scripts.release.manifest import Manifest, compatible, payload_files, save_manifest, verify
 from scripts.release.smoke import unpack_wheels
-from scripts.release.supervisor import process_environment
+from scripts.release.supervisor import Child, process_environment
 
 
 def release(root: Path, sha: str = "a" * 40) -> Manifest:
@@ -322,6 +322,53 @@ def test_live_web_profile_is_one_uvicorn_worker_without_migrations_or_agent(
     assert sum(part == "matchwise_web.main:app" for part in argv) == 1
 
 
+_SYNTHETIC_ENV = {
+    "APP_ENV": "production",
+    "MOCK_MODE": "false",
+    "DEV_AUDIO_ENABLED": "false",
+    "AVATAR_MODE": "none",
+    "SHORTCOAT_PRIVATE_SYNTHETIC": "true",
+    "PILOT_ALLOWED_EMAILS": " Tester@example.test , second@example.invalid",
+    "ADMIN_EMAILS": "operator@example.test",
+}
+
+
+@pytest.mark.parametrize(
+    ("override", "starts"),
+    [
+        ({}, True),
+        ({"SHORTCOAT_PRIVATE_SYNTHETIC": ""}, False),
+        ({"PILOT_ALLOWED_EMAILS": "tester@example.test,student@example.com"}, False),
+        ({"PILOT_ALLOWED_EMAILS": ""}, False),
+        ({"ADMIN_EMAILS": "operator@example.com"}, False),
+        ({"DEV_AUDIO_ENABLED": "true"}, False),
+    ],
+)
+def test_synthetic_startup_with_open_acceptance_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: dict[str, str], starts: bool
+) -> None:
+    root = tmp_path / "release"
+    release(root)
+    assert preflight.STAGING_BLOCKERS
+    for key, value in (_SYNTHETIC_ENV | override).items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(run, "_verify_installed", lambda _: None)
+    children: list[Child] = []
+    monkeypatch.setattr(run, "supervise", lambda incoming, _: children.extend(incoming))
+    monkeypatch.setattr(
+        "sys.argv",
+        ["command", "--release", str(root), "--expected-sha", "a" * 40, "--profile", "synthetic"],
+    )
+    assert run.main() == (0 if starts else 1)
+    if starts:
+        assert len(children) == 1
+        invited = children[0].environment["PILOT_ALLOWED_EMAILS"]
+        assert invited == _SYNTHETIC_ENV["PILOT_ALLOWED_EMAILS"]
+        assert "SHORTCOAT_PRIVATE_SYNTHETIC" not in children[0].environment
+    else:
+        assert not children
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -361,20 +408,20 @@ def test_replit_reference_configuration_is_web_only_without_migrations() -> None
     run_argv = deployment["deployment"]["run"]
     build_argv = deployment["deployment"]["build"]
     sha = "REVIEWED_40_CHARACTER_SHA"
-    output = f"generated-artifacts/web-{sha}"
     assert deployment["deployment"]["deploymentTarget"] == "vm"
-    assert run_argv[0] == f"{output}/python/bin/python"
-    assert run_argv[run_argv.index("--release") + 1] == f"{output}/release"
-    assert run_argv[run_argv.index("--expected-sha") + 1] == sha
-    assert run_argv[run_argv.index("--profile") + 1] == "staging"
-    assert run_argv[run_argv.index("-m") + 1] == "scripts.release.run"
+    assert run_argv[:2] == ["sh", "-ec"]
+    assert "cd release-staging/installed" in run_argv[2]
+    assert f"--expected-sha {sha} --profile synthetic" in run_argv[2]
+    assert "-m scripts.release.run --release ." in run_argv[2]
     assert build_argv[:2] == ["sh", "-ec"]
     assert f"sha={sha}\n" in build_argv[2]
-    assert 'scripts.release.build --sha "$sha" --output "$output"' in build_argv[2]
-    assert '--expected-sha "$sha" --python "$PWD/$output/python/bin/python"' in build_argv[2]
+    assert "sha256sum -c SHA256SUMS" in build_argv[2]
+    assert "--require-hashes -r runtime-requirements.txt" in build_argv[2]
+    assert 'scripts.release.preflight --release . --expected-sha "$sha"' in build_argv[2]
+    assert 'scripts.release.install --release . --expected-sha "$sha"' in build_argv[2]
     commands = " ".join(build_argv + run_argv)
     # D4: no schema mutation at build or start. D1: no agent worker on the VM.
-    for forbidden in ("alembic", "upgrade head", "matchwise_agent", "--workers"):
+    for forbidden in ("git ", "scripts.release.build", "alembic", "matchwise_agent", "--workers"):
         assert forbidden not in commands
     assert deployment["ports"] == [{"localPort": 5000, "externalPort": 80}]
 
