@@ -1,4 +1,4 @@
-"""Start one verified web process. The live profile stays blocked until preflight clears.
+"""Start one verified web process; release acceptance and synthetic startup are separate.
 
 Decision D1 (docs/DECISIONS.md): the web API and built client run as one process on
 one Replit Reserved VM; the agent runs on LiveKit Cloud. No profile here starts an
@@ -7,6 +7,7 @@ agent worker or runs a database migration (decision D4: Alembic by hand, drained
 
 import argparse
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -63,6 +64,23 @@ def live_web_environment(source: Mapping[str, str]) -> dict[str, str]:
     return process_environment("web", dict(source))
 
 
+def synthetic_web_environment(source: Mapping[str, str]) -> dict[str, str]:
+    environment = live_web_environment(source)
+    # Replit enforces private ingress. This is an operator assertion, not evidence
+    # of a successful access readback, and it is never forwarded to the app.
+    if source.get("SHORTCOAT_PRIVATE_SYNTHETIC") != "true":
+        raise ReleaseError("private_synthetic_deployment_required")
+    for name in ("PILOT_ALLOWED_EMAILS", "ADMIN_EMAILS"):
+        emails = environment.get(name, "").split(",")
+        if not all(
+            len(email.strip()) <= 254
+            and re.fullmatch(r"[a-z0-9_.+\-]+@example\.(test|invalid)", email.strip().lower())
+            for email in emails
+        ):
+            raise ReleaseError("synthetic_accounts_required")
+    return environment
+
+
 def _ready(port: int) -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=0.5) as reply:
@@ -90,18 +108,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--expected-sha", required=True)
-    parser.add_argument("--profile", choices=["mock-web", "staging"], required=True)
+    parser.add_argument("--profile", choices=["mock-web", "staging", "synthetic"], required=True)
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     try:
         root = args.release.resolve()
         verify(root, args.expected_sha)
-        if args.profile == "staging":
+        if args.profile in {"staging", "synthetic"}:
             # Fixed blocker codes; cleared only by reviewed changes (runbook section 1).
-            if STAGING_BLOCKERS:
+            if args.profile == "staging" and STAGING_BLOCKERS:
                 print("release: staging_blocked " + ",".join(STAGING_BLOCKERS))
                 return 2
-            environment = live_web_environment(os.environ)
+            environment = (
+                synthetic_web_environment(os.environ)
+                if args.profile == "synthetic"
+                else live_web_environment(os.environ)
+            )
             _verify_installed(root)
             child = web_child(root, host="0.0.0.0", port=args.port, environment=environment)
         else:

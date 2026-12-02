@@ -6,24 +6,33 @@
 # here. Decision D4: Alembic is the only schema authority; migrations run by hand
 # while drained, never in build or run. Replit managed schema publishing stays off.
 #
-# Build: bootstrap the release tools from the lock, build the private release
-# bundle from the reviewed SHA, and install it into a separate runtime venv.
-# Run: the web-only live profile starts exactly one `uvicorn ... --workers 1`
-# bound to 0.0.0.0:5000 with the web secret allowlist, exposes /api/health and
-# exits 2 while docs/RELEASE_RUNBOOK.md section 1 has open blocker codes.
+# Build the bundle in the Git workspace first. Stage release.tar and SHA256SUMS
+# in release-staging/ (included in the publish snapshot); no Git is used below.
+# Run only on a private Replit deployment. The operator sets
+# SHORTCOAT_PRIVATE_SYNTHETIC=true only after configuring private ingress.
+# Use synthetic pilot/admin accounts; do not open admission to real students.
 #
 # Replace every REVIEWED_40_CHARACTER_SHA with the same full SHA from the release
-# checklist. Use Python 3.12, uv 0.13.7, Node 24.15.0 and npm 11.12.1 on PATH.
+# checklist. Use the bundle's Python 3.12 patch version and uv 0.13.7 on PATH.
 [deployment]
 deploymentTarget = "vm"
 build = ["sh", "-ec", '''
 sha=REVIEWED_40_CHARACTER_SHA
-output="generated-artifacts/web-$sha"
-uv run --python 3.12 --locked --no-dev --package matchwise-core python -B -m scripts.release.build --sha "$sha" --output "$output"
-uv venv --python .venv/bin/python "$output/python"
-uv run --python 3.12 --locked --no-dev --package matchwise-core python -B -m scripts.release.install --release "$output/release" --expected-sha "$sha" --python "$PWD/$output/python/bin/python"
+cd release-staging
+sha256sum -c SHA256SUMS
+mkdir -p installed
+tar -xf release.tar -C installed
+uv venv --python 3.12 python
+runtime="$PWD/python/bin/python"
+cd installed
+uv pip install --python "$runtime" --require-hashes -r runtime-requirements.txt
+"$runtime" -B -m scripts.release.preflight --release . --expected-sha "$sha"
+"$runtime" -B -m scripts.release.install --release . --expected-sha "$sha" --python "$runtime"
 ''']
-run = ["generated-artifacts/web-REVIEWED_40_CHARACTER_SHA/python/bin/python", "-B", "-m", "scripts.release.run", "--release", "generated-artifacts/web-REVIEWED_40_CHARACTER_SHA/release", "--expected-sha", "REVIEWED_40_CHARACTER_SHA", "--profile", "staging", "--port", "5000"]
+run = ["sh", "-ec", '''
+cd release-staging/installed
+exec ../python/bin/python -B -m scripts.release.run --release . --expected-sha REVIEWED_40_CHARACTER_SHA --profile synthetic --port 5000
+''']
 
 # Only the web port is externally mapped. Health: GET /api/health.
 [[ports]]

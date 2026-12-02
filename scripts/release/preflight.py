@@ -72,7 +72,7 @@ def main() -> int:
     parser.add_argument("--peer", type=Path)
     parser.add_argument("--peer-sha")
     parser.add_argument("--agent-build", type=Path)
-    parser.add_argument("--staging", action="store_true")
+    parser.add_argument("--staging", action="store_true", help="require acceptance evidence")
     args = parser.parse_args()
     try:
         current = verify(args.release, args.expected_sha)
