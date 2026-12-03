@@ -1,7 +1,10 @@
 """Agent settings validated without constructing or contacting vendor clients."""
 
+import os
 import re
+from collections.abc import Mapping
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from matchwise_core.config import ConfigurationError, OptionalSecret, RuntimeSettings
 from pydantic import Field, model_validator
@@ -41,6 +44,24 @@ class AgentSettings(RuntimeSettings):
     # Worker-level engine (#174): read once at start, so rollback is a setting change
     # plus restart and running sessions keep theirs. Never from browser/room metadata.
     conversation_engine: Literal["v1", "v2"] = "v1"
+
+    @classmethod
+    def from_environment(cls, environ: Mapping[str, str] | None = None) -> Self:
+        source = os.environ if environ is None else environ
+        endpoint = source.get("AGENT_LIVEKIT_WSS_URL")
+        if source.get("AGENT_RUN_MODE") != "production" or endpoint is None:
+            return super().from_environment(source)
+        # Cloud credentials must stay on LiveKit even when the injected URL is unusable.
+        try:
+            url = urlsplit(endpoint)
+            is_project_endpoint = url.scheme == "wss" and (url.hostname or "").endswith(
+                ".livekit.cloud"
+            )
+        except ValueError:
+            is_project_endpoint = False
+        if not is_project_endpoint:
+            raise ConfigurationError("AGENT_LIVEKIT_WSS_URL", "invalid_value")
+        return super().from_environment({**source, "LIVEKIT_URL": endpoint})
 
     @model_validator(mode="after")
     def check_agent(self) -> Self:

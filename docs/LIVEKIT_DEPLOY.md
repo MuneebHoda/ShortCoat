@@ -102,6 +102,11 @@ are listed in the [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 3b. Do
 Cloud provides them and the CLI skips them. `LIVEKIT_AGENT_DEPLOYMENT` is also set
 by LiveKit Cloud (empty for the production deployment); do not set it.
 
+If the hosted worker reports `LIVEKIT_URL: invalid_value`, set
+`AGENT_LIVEKIT_WSS_URL` to the exact `wss://` project URL from the LiveKit Cloud
+dashboard. The production worker validates that endpoint and uses the credentials
+provided by LiveKit.
+
 ```text
 APP_ENV=production
 CONVERSATION_ENGINE=v2

@@ -108,6 +108,22 @@ def test_missing_required_secret_fails_closed_without_values(name: str, engine: 
         ({"AVATAR_MODE": "boston_health_ai"}, "AVATAR_MODE", "unverified_contract"),
         ({"WEB_API_BASE_URL": "http://127.0.0.1:5000"}, "WEB_API_BASE_URL", "invalid_value"),
         ({"LIVEKIT_URL": "ws://synthetic.invalid"}, "LIVEKIT_URL", "invalid_value"),
+        (
+            {"AGENT_LIVEKIT_WSS_URL": "ws://synthetic.livekit.cloud"},
+            "AGENT_LIVEKIT_WSS_URL",
+            "invalid_value",
+        ),
+        (
+            {"AGENT_LIVEKIT_WSS_URL": "wss://synthetic.livekit.cloud.example.invalid"},
+            "AGENT_LIVEKIT_WSS_URL",
+            "invalid_value",
+        ),
+        ({"AGENT_LIVEKIT_WSS_URL": "wss://["}, "AGENT_LIVEKIT_WSS_URL", "invalid_value"),
+        (
+            {"AGENT_LIVEKIT_WSS_URL": "wss://synthetic.livekit.cloud?token=synthetic"},
+            "LIVEKIT_URL",
+            "invalid_value",
+        ),
         ({"LIVEKIT_AGENT_DEPLOYMENT": "-bad name-"}, "LIVEKIT_AGENT_DEPLOYMENT", "invalid_value"),
         ({"AGENT_RUN_MODE": "staging"}, "AGENT_RUN_MODE", "invalid_value"),
     ],
@@ -133,6 +149,32 @@ def test_development_keeps_rejecting_an_empty_deployment_name() -> None:
 def test_production_settings_never_satisfy_the_development_only_probe() -> None:
     with pytest.raises(runtime.AudioRuntimeError, match="disabled"):
         runtime.require_development_audio(production())
+
+
+def test_production_can_use_the_cloud_project_wss_endpoint(
+    monkeypatch: pytest.MonkeyPatch, no_network: None, no_providers: None
+) -> None:
+    endpoint = "wss://synthetic.livekit.cloud"
+    monkeypatch.setattr(main, "configure_sdk_privacy", lambda: None)
+    settings = production(
+        LIVEKIT_URL="ws://synthetic.invalid",
+        AGENT_LIVEKIT_WSS_URL=endpoint,
+    )
+    assert main.create_server(settings)._ws_url == endpoint
+
+
+def test_development_ignores_the_cloud_project_wss_endpoint() -> None:
+    settings = AgentSettings.from_environment(
+        PRODUCTION_ENV
+        | {
+            "APP_ENV": "development",
+            "AGENT_RUN_MODE": "development",
+            "LIVEKIT_URL": "ws://localhost:7880",
+            "AGENT_LIVEKIT_WSS_URL": "wss://synthetic.livekit.cloud",
+        }
+    )
+    assert settings.livekit_url is not None
+    assert settings.livekit_url.get_secret_value() == "ws://localhost:7880"
 
 
 def test_production_server_is_hosted_shape_with_unchanged_permissions(
