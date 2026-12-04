@@ -100,10 +100,10 @@ class Rooms(FakeLiveKitClient):
             agent_name="matchwise-interviewer",
             state=agent_dispatch.AgentDispatchState(
                 jobs=[
+                    # Hosted lookups put the room name only on the dispatch.
                     agent.Job(
                         id=f"job-{identifier}",
                         dispatch_id=dispatch_id,
-                        room=api.Room(name=room_name),
                         agent_name="matchwise-interviewer",
                         state=agent.JobState(participant_identity=f"agent-{identifier}"),
                     )

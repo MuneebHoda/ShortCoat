@@ -83,8 +83,23 @@ def test_dispatch_targets_worker_and_keeps_private_context_separate(
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("invalid", [None, "job", "room", "dispatch", "agent"])
-def test_binding_uses_trusted_dispatch_lookup(invalid: str | None) -> None:
+@pytest.mark.parametrize(
+    ("invalid", "include_job_room"),
+    [
+        (None, True),
+        (None, False),
+        ("dispatch_id", False),
+        ("dispatch_room", False),
+        ("dispatch_agent", False),
+        ("job_id", False),
+        ("job_dispatch", False),
+        ("job_agent", False),
+        ("identity", False),
+        ("job_room", True),
+        ("empty_job_room", True),
+    ],
+)
+def test_binding_uses_trusted_dispatch_lookup(invalid: str | None, include_job_room: bool) -> None:
     async def scenario() -> None:
         interview_id = uuid4()
         record = InterviewRecord(interview_id, "synthetic-owner", "test+12345678", "dispatch-1")
@@ -92,20 +107,25 @@ def test_binding_uses_trusted_dispatch_lookup(invalid: str | None) -> None:
         class LookupClient(FakeLiveKitClient):
             async def get_dispatch(self, dispatch_id: str, room_name: str) -> api.AgentDispatch:
                 assert dispatch_id == record.dispatch_id and room_name == record.room_name
+                job_room_name = {"job_room": "wrong", "empty_job_room": ""}.get(
+                    invalid or "", room_name
+                )
                 return api.AgentDispatch(
-                    id=dispatch_id,
-                    room=room_name,
-                    agent_name="matchwise-interviewer",
+                    id="wrong" if invalid == "dispatch_id" else dispatch_id,
+                    room="wrong" if invalid == "dispatch_room" else room_name,
+                    agent_name="wrong" if invalid == "dispatch_agent" else "matchwise-interviewer",
                     state=agent_dispatch.AgentDispatchState(
                         jobs=[
                             agent.Job(
-                                id="wrong" if invalid == "job" else "job-1",
-                                dispatch_id="wrong" if invalid == "dispatch" else dispatch_id,
-                                room=api.Room(name="wrong" if invalid == "room" else room_name),
-                                agent_name="matchwise-interviewer",
+                                id="wrong" if invalid == "job_id" else "job-1",
+                                dispatch_id="wrong" if invalid == "job_dispatch" else dispatch_id,
+                                room=api.Room(name=job_room_name) if include_job_room else None,
+                                agent_name=(
+                                    "wrong" if invalid == "job_agent" else "matchwise-interviewer"
+                                ),
                                 state=agent.JobState(
                                     participant_identity=(
-                                        "wrong" if invalid == "agent" else record.agent_identity
+                                        "wrong" if invalid == "identity" else record.agent_identity
                                     )
                                 ),
                             )

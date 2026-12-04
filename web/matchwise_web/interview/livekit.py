@@ -111,7 +111,8 @@ class LiveKitDispatch:
                     and any(
                         job.id == job_id
                         and job.dispatch_id == record.dispatch_id
-                        and job.room.name == record.room_name
+                        # Hosted lookups can omit the job room inside a bound dispatch.
+                        and (not job.HasField("room") or job.room.name == record.room_name)
                         and job.agent_name == self.settings.livekit_agent_name
                         and job.state.participant_identity == record.agent_identity
                         for job in value.state.jobs
