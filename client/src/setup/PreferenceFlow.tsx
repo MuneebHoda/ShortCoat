@@ -18,25 +18,24 @@ const panels = [
     title: "Choose your practice mix",
   },
   {
-    name: "Personalise",
+    name: "Optional details",
     title: "Add optional context",
   },
 ];
 
 export function SetupProgress({ step }: { step: number }) {
+  const current = step <= 3 ? 1 : step - 2;
   return (
     <ol className="journey-progress" aria-label="Interview setup progress">
-      {["Preferences", "Documents", "Review", "Device check", "Interview"].map(
-        (label, index) => (
-          <li
-            key={label}
-            aria-current={step === index + 1 ? "step" : undefined}
-          >
-            <span aria-hidden="true">{index === 4 ? "→" : index + 1}</span>
-            {label}
-          </li>
-        ),
-      )}
+      {["Setup", "Device check", "Interview"].map((label, index) => (
+        <li
+          key={label}
+          aria-current={current === index + 1 ? "step" : undefined}
+        >
+          <span aria-hidden="true">{index + 1}</span>
+          {label}
+        </li>
+      ))}
     </ol>
   );
 }
@@ -50,6 +49,9 @@ export function PreferenceFlow({
   validateFormat,
   completionLabel,
   backgroundExtra,
+  onStandard,
+  busy = false,
+  feedback,
 }: {
   background: ReactNode;
   format: ReactNode;
@@ -58,6 +60,9 @@ export function PreferenceFlow({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   validateFormat: () => boolean;
   completionLabel: string;
+  onStandard?: () => void;
+  busy?: boolean;
+  feedback?: ReactNode;
   /** Secondary content shown after the Background panel's primary action. */
   backgroundExtra?: ReactNode;
 }) {
@@ -74,64 +79,88 @@ export function PreferenceFlow({
       return;
     }
     event.preventDefault();
-    if (panel === 1 && !validateFormat()) return;
+    if (busy || (panel === 1 && !validateFormat())) return;
+    if (panel === 1 && onStandard) {
+      onStandard();
+      return;
+    }
     setPanel(panel + 1);
   }
+  const formatAction = onStandard
+    ? "Continue to device check"
+    : "Add optional details";
+  const action = ["Continue to format", formatAction, completionLabel][panel];
   return (
     <div className="preference-workspace">
       <form onSubmit={submit} className="journey-form preference-form">
-        <ol className="preference-tabs" aria-label="Preference sections">
-          {panels.map((item, index) => (
-            <li
-              key={item.name}
-              aria-current={panel === index ? "step" : undefined}
-            >
-              {index < panel ? (
-                <button
-                  type="button"
-                  onClick={() => setPanel(index)}
-                  aria-label={`Edit ${item.name.toLowerCase()}`}
-                >
-                  <span aria-hidden="true">✓</span>
-                  {item.name}
-                </button>
-              ) : (
-                <span className="preference-tab-label">
-                  <span aria-hidden="true">{index + 1}</span>
-                  {item.name}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-        <div className="preference-heading">
-          <h2 ref={heading} tabIndex={-1}>
-            {panels[panel]!.title}
-          </h2>
-        </div>
-        <div className="preference-fields" key={panel}>
-          {[background, format, personalise][panel]}
-        </div>
-        <div className="journey-actions preference-actions">
-          {panel > 0 && (
+        <fieldset
+          className="preference-controls"
+          disabled={busy}
+          aria-busy={busy}
+        >
+          <ol className="preference-tabs" aria-label="Preference sections">
+            {panels.map((item, index) => (
+              <li
+                key={item.name}
+                aria-current={panel === index ? "step" : undefined}
+              >
+                {index < panel ? (
+                  <button
+                    type="button"
+                    onClick={() => setPanel(index)}
+                    aria-label={`Edit ${item.name.toLowerCase()}`}
+                  >
+                    <span aria-hidden="true">✓</span>
+                    {item.name}
+                  </button>
+                ) : (
+                  <span className="preference-tab-label">
+                    <span aria-hidden="true">{index + 1}</span>
+                    {item.name}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+          <div className="preference-heading">
+            <h2 ref={heading} tabIndex={-1}>
+              {panels[panel]!.title}
+            </h2>
+          </div>
+          <div className="preference-fields" key={panel}>
+            {[background, format, personalise][panel]}
+          </div>
+          {feedback}
+          <div className="journey-actions preference-actions">
+            {panel > 0 && (
+              <button
+                className="button button-outline"
+                type="button"
+                onClick={() => setPanel(panel - 1)}
+              >
+                Back to {panels[panel - 1]!.name.toLowerCase()}
+              </button>
+            )}
+            <button className="button" type="submit">
+              {busy ? "Preparing setup…" : action}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          {panel === 1 && onStandard && (
             <button
-              className="button button-outline"
               type="button"
-              onClick={() => setPanel(panel - 1)}
+              className="preference-optional"
+              onClick={() => {
+                if (validateFormat()) setPanel(2);
+              }}
             >
-              Back to {panels[panel - 1]!.name.toLowerCase()}
+              Add optional details
             </button>
           )}
-          <button className="button" type="submit">
-            {panel === 2
-              ? completionLabel
-              : `Continue to ${panels[panel + 1]!.name.toLowerCase()}`}
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
-        {panel === 0 && backgroundExtra && (
-          <div className="preference-extra">{backgroundExtra}</div>
-        )}
+          {panel === 0 && backgroundExtra && (
+            <div className="preference-extra">{backgroundExtra}</div>
+          )}
+        </fieldset>
       </form>
       {summary}
     </div>

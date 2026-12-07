@@ -124,6 +124,19 @@ const previewRoutes = [
   ["/interview", "Interview with Dr. Morgan"],
 ];
 
+it("gives a signed-in student one overview action that respects the privacy gate", async () => {
+  const pilot = anonymousPilotClient();
+  pilot.current.mockResolvedValue({ authenticated: true, isAdmin: false });
+  mount("/", undefined, pilot, privacyClient(false));
+  const practice = await screen.findByRole("link", {
+    name: "Continue to practice",
+  });
+  expect(screen.queryByRole("link", { name: "Staff area" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Pilot sign-in" })).toBeNull();
+  fireEvent.click(practice);
+  await screen.findByRole("heading", { name: NOTICE_TITLE });
+});
+
 const routes = [
   ["/", "Find your voice before interview day."],
   ["/sign-in", "Pilot sign-in."],
@@ -388,7 +401,7 @@ describe("application routes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));
     expect(
@@ -899,7 +912,7 @@ describe("pilot API composition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue to format" }));
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     fireEvent.change(screen.getByLabelText("Interview confidence (optional)"), {
       target: { value: "5" },
@@ -937,7 +950,7 @@ describe("pilot API composition", () => {
         .checked,
     ).toBe(true);
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     expect(
       screen.getByLabelText<HTMLSelectElement>(

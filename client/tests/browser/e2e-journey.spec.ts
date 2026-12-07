@@ -160,7 +160,7 @@ async function setUp(page: Page, { remove = false } = {}) {
     page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).click();
   await page
     .getByRole("textbox", { name: "Or paste your personal statement" })
@@ -246,6 +246,28 @@ async function endFromAgent(
     page.getByRole("heading", { name: "Thank you for practicing." }),
   ).toBeFocused();
 }
+
+test("a student can go from format straight to a typed interview without microphone access", async ({
+  page,
+  context,
+  api,
+}) => {
+  await serveHarness(context);
+  await api.seedSession(context, studentA);
+  await page.goto("/setup");
+  await page.getByRole("button", { name: "Continue to format" }).click();
+  await page.getByRole("button", { name: "Continue to device check" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Check your audio." }),
+  ).toBeVisible();
+  expect((await harnessState(page)).rooms).toHaveLength(0);
+  await page.getByRole("button", { name: "Join by typing" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
+  ).toBeVisible();
+  expect((await harnessState(page)).captures).toEqual([]);
+  await expectPrivateStateClean(page);
+});
 
 test("sign-in leads through the privacy notice to setup, and a used allowance reaches Coming Soon feedback without starting", async ({
   page,
@@ -339,7 +361,7 @@ test("sign-in leads through the privacy notice to setup, and a used allowance re
   ).toBeVisible();
   // The real setup client reaches the device check; nothing is started here.
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).click();
   await page
     .getByRole("button", { name: "Continue without documents" })
@@ -480,7 +502,7 @@ test("keyboard-only journey from setup through a microphone-only interview, repo
     await page.getByRole("checkbox", { name: style }).focus();
     await page.keyboard.press("Space");
   }
-  await page.getByRole("button", { name: "Continue to personalise" }).focus();
+  await page.getByRole("button", { name: "Add optional details" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText(
     "Choose at least one interview style.",
@@ -494,7 +516,7 @@ test("keyboard-only journey from setup through a microphone-only interview, repo
   await page.keyboard.press("Space");
   await page.getByRole("radio", { name: "30 minutes" }).focus();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Continue to personalise" }).focus();
+  await page.getByRole("button", { name: "Add optional details" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Continue to documents" }).focus();
   await page.keyboard.press("Enter");
@@ -1241,7 +1263,7 @@ test("partial CV facts stay reviewable and personalization cannot continue", asy
   );
   await page.goto("/setup");
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).click();
   await page
     .getByRole("textbox", { name: "Or paste your personal statement" })

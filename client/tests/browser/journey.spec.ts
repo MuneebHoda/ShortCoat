@@ -78,10 +78,8 @@ async function open(page: Page) {
 async function documents(page: Page) {
   if (await page.getByRole("button", { name: "Continue to format" }).count())
     await page.getByRole("button", { name: "Continue to format" }).click();
-  if (
-    await page.getByRole("button", { name: "Continue to personalise" }).count()
-  )
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+  if (await page.getByRole("button", { name: "Add optional details" }).count())
+    await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).click();
   await expect(
     page.getByRole("heading", { name: "Add your experience" }),
@@ -227,7 +225,7 @@ test("mobile keyboard journey supports skipping documents and typed synthetic an
   await open(page);
   await page.getByRole("radio", { name: "US DO", exact: true }).check();
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Continue to documents" }).focus();
   await page.keyboard.press("Enter");
   await expect(
@@ -322,7 +320,7 @@ test("clearing and sign-out remove private views while the public privacy hold r
   const verify = await privacyBoundary(page);
   await open(page);
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page
     .getByRole("checkbox", { name: "Tailor to a specific program" })
     .check();

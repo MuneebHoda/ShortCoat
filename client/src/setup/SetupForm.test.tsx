@@ -27,7 +27,7 @@ function format() {
 function personalise() {
   format();
   const next = screen.queryByRole("button", {
-    name: "Continue to personalise",
+    name: "Add optional details",
   });
   if (next) fireEvent.click(next);
 }
@@ -124,7 +124,7 @@ describe("synthetic interview setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit background" }));
     format();
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     expect(screen.getByRole("alert").textContent).toMatch(/at least one/);
     expect(document.activeElement).toBe(style(styles[0]));
@@ -138,7 +138,7 @@ describe("synthetic interview setup", () => {
     format();
     for (const name of styles) fireEvent.click(style(name));
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     const error = screen.getByRole("alert");
     expect(error.textContent).toMatch(/at least one/i);
