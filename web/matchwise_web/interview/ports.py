@@ -32,6 +32,7 @@ class InterviewError(RuntimeError):
                 "admission_paused",
                 "invalid_message",
                 "unauthorized",
+                "forbidden",
                 "incompatible",
                 "context_unavailable",
                 "setup_mismatch",

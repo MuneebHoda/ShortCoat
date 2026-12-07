@@ -173,6 +173,10 @@ class Harness:
         assert isinstance(cookie, str)
         return cookie
 
+    def promote(self) -> None:
+        settings = WebSettings.from_environment({**ENV, "ADMIN_EMAILS": EMAIL})
+        self.app.state.auth_service.policy = AuthPolicy(lambda: settings)
+
     def upload(self, mode: str = "pasted") -> UUID:
         if mode in {"pasted", "neither"}:
             body: dict[str, Any] = {"configuration": CONFIGURATION}
@@ -407,7 +411,7 @@ def test_lost_destructive_response_refunds_and_cannot_replay(composed: Harness) 
     assert h.rooms.deleted_rooms == [f"mw-{started.interview_id}"]
 
 
-@pytest.mark.parametrize("ending", ["logout", "expired", "revoked", "ticket_expired"])
+@pytest.mark.parametrize("ending", ["logout", "expired", "revoked", "ticket_expired", "promoted"])
 def test_private_ticket_cannot_outlive_login_or_ticket(composed: Harness, ending: str) -> None:
     h = composed
     h.login()
@@ -418,6 +422,8 @@ def test_private_ticket_cannot_outlive_login_or_ticket(composed: Harness, ending
             == 200
         )
         assert not h.service._tickets._entries
+    elif ending == "promoted":
+        h.promote()
     elif ending == "ticket_expired":
         h.clock.elapsed = 600
     else:
@@ -756,9 +762,11 @@ def test_concurrent_composed_starts_claim_setup_and_reserve_only_once(composed: 
     asyncio.run(scenario())
 
 
-def test_revocation_during_job_binding_prevents_private_delivery(
+@pytest.mark.parametrize("promoted", [False, True])
+def test_loss_of_student_access_during_job_binding_prevents_private_delivery(
     composed: Harness,
     monkeypatch: pytest.MonkeyPatch,
+    promoted: bool,
 ) -> None:
     h = composed
     h.login()
@@ -768,6 +776,9 @@ def test_revocation_during_job_binding_prevents_private_delivery(
 
     async def revoked_binding(identifier: UUID, job_id: str) -> None:
         await original_bind(identifier, job_id)
+        if promoted:
+            h.promote()
+            return
         with h.engine.begin() as connection:
             connection.execute(update(auth_sessions).values(revoked_at=h.clock.wall))
 
@@ -785,6 +796,36 @@ def test_revocation_during_job_binding_prevents_private_delivery(
     assert h.service._tickets.clear() == ()
     assert h.row(started.interview_id)["status"] == "failed"
     assert not h.row(started.interview_id)["counted"]
+
+
+@pytest.mark.parametrize("phase", ["selected", "dispatched"])
+def test_promotion_during_admission_releases_capacity_and_withholds_token(
+    composed: Harness, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    h = composed
+    h.login()
+    setup_id = h.upload()
+    allowance = h.app.state.allowance_service
+    original = getattr(allowance, phase)
+
+    async def promote_after(identifier: UUID, value: object) -> None:
+        await original(identifier, value)
+        h.promote()
+
+    monkeypatch.setattr(allowance, phase, promote_after)
+    body = start_request().model_dump(mode="json", by_alias=True)
+    body.update(CONFIGURATION, setupId=str(setup_id))
+    response = h.client.post("/api/interview/start", headers={"Origin": ORIGIN}, json=body)
+    assert response.status_code == 403
+    assert "participantToken" not in response.json()
+    with h.engine.connect() as connection:
+        row = connection.execute(select(interviews)).mappings().one()
+    assert row["status"] == "failed" and not row["counted"]
+    assert not h.service._tickets._entries and not h.cv.store._leases
+    if phase == "selected":
+        assert not h.rooms.dispatches and not h.rooms.rooms
+    else:
+        assert h.rooms.deleted_rooms == [f"mw-{row['id']}"]
 
 
 def assert_start_denied(h: Harness, setup_id: UUID) -> None:

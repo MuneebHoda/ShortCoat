@@ -49,6 +49,15 @@ function mount(api: AdminClient, preview = false) {
     </MemoryRouter>,
   );
 }
+function openReports() {
+  fireEvent.click(screen.getByRole("button", { name: "Reports & analytics" }));
+}
+function openAdmission() {
+  fireEvent.click(
+    screen.getByRole("button", { name: "Interview availability" }),
+  );
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -56,7 +65,14 @@ afterEach(() => {
 });
 describe("pilot dashboard", () => {
   it("renders every panel, denominators, draft warning and missing data", async () => {
-    mount(client());
+    const api = client();
+    mount(api);
+    expect(screen.getByRole("form", { name: "Sign-in codes" })).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Session grants" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(api.metrics).not.toHaveBeenCalled();
+    expect(api.admission).not.toHaveBeenCalled();
+    openReports();
     expect(await screen.findAllByRole("table")).toHaveLength(15);
     expect(screen.getByText("Draft content in use")).toBeTruthy();
     expect(screen.getAllByText("Not available").length).toBeGreaterThan(0);
@@ -71,6 +87,7 @@ describe("pilot dashboard", () => {
       const api = client();
       api.metrics.mockRejectedValue(new AdminError(status));
       mount(api);
+      openReports();
       await screen.findByRole("alert");
       expect(screen.queryByRole("table")).toBeNull();
       expect(
@@ -82,6 +99,7 @@ describe("pilot dashboard", () => {
   it("applies dates and specialty and clears stale metrics during reload", async () => {
     const api = client();
     mount(api);
+    openReports();
     await screen.findAllByRole("table");
     fireEvent.change(screen.getByLabelText("From (UTC)"), {
       target: { value: "2026-11-01" },
@@ -114,7 +132,6 @@ describe("pilot dashboard", () => {
         }),
     );
     mount(api);
-    await screen.findAllByRole("table");
     fireEvent.change(screen.getByLabelText("Email for extra interview"), {
       target: { value: "student@example.invalid" },
     });
@@ -130,7 +147,7 @@ describe("pilot dashboard", () => {
     });
     expect(
       screen
-        .getByRole("button", { name: "Apply filters" })
+        .getByRole("button", { name: "Reports & analytics" })
         .hasAttribute("disabled"),
     ).toBe(true);
     expect(screen.queryByRole("button", { name: "Reload metrics" })).toBeNull();
@@ -154,7 +171,6 @@ describe("pilot dashboard", () => {
     const api = client();
     api.grant.mockRejectedValueOnce(new AdminError(400));
     mount(api);
-    await screen.findAllByRole("table");
     fireEvent.change(screen.getByLabelText("Email for extra interview"), {
       target: { value: "other@example.invalid" },
     });
@@ -171,7 +187,6 @@ describe("pilot dashboard", () => {
   it("clears a displayed code on recipient change and all data on authorization loss", async () => {
     const api = client();
     mount(api);
-    await screen.findAllByRole("table");
     fireEvent.change(screen.getByLabelText("Email for sign-in code"), {
       target: { value: "student@example.invalid" },
     });
@@ -191,16 +206,54 @@ describe("pilot dashboard", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByLabelText("Email for sign-in code")).toBeNull();
   });
+  it("discards an in-flight or displayed code on section switch and page departure", async () => {
+    const api = client();
+    let release!: (value: string) => void;
+    api.code.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    mount(api);
+    function generate() {
+      fireEvent.change(screen.getByLabelText("Email for sign-in code"), {
+        target: { value: "student@example.invalid" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate sign-in code" }),
+      );
+    }
+    generate();
+    openReports();
+    await act(async () => release("ABCD-EFGH"));
+    fireEvent.click(screen.getByRole("button", { name: "Access & grants" }));
+    expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+    generate();
+    await screen.findByText("ABCD-EFGH");
+    openReports();
+    fireEvent.click(screen.getByRole("button", { name: "Access & grants" }));
+    expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+    generate();
+    await screen.findByText("ABCD-EFGH");
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+    expect(
+      (screen.getByLabelText("Email for sign-in code") as HTMLInputElement)
+        .value,
+    ).toBe("");
+  });
   it("loads the offline development seed without real API calls or tools", async () => {
     const api = client();
     mount(api, true);
     expect(await screen.findAllByRole("table")).toHaveLength(15);
     expect(api.metrics).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "Pilot tools" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sign-in codes" })).toBeNull();
   });
   it("keeps the download anchor and object URL alive before deferred cleanup", async () => {
     const api = client();
     mount(api);
+    openReports();
     await screen.findAllByRole("table");
     const create = vi.fn(() => "blob:synthetic-aggregate");
     const revoke = vi.fn();
@@ -240,6 +293,7 @@ describe("pilot dashboard", () => {
   it("shows the release pause and counts and requires confirmation to change it", async () => {
     const api = client();
     mount(api);
+    openAdmission();
     expect(
       await screen.findByText(/1 preparing, 2 started \(capacity 3\)/),
     ).toBeTruthy();
@@ -273,6 +327,7 @@ describe("pilot dashboard", () => {
     const api = client();
     api.setAdmission.mockRejectedValue(new AdminError(403));
     mount(api);
+    openAdmission();
     fireEvent.click(
       await screen.findByRole("button", { name: "Pause new interviews" }),
     );

@@ -109,6 +109,12 @@ class InterviewService:
         self._stopping = False
         self._discarded_sessions: set[UUID] = set()
 
+    async def _require_student_session(self, owner_id: str, session_key: str | None) -> None:
+        if session_key is not None and not await _safe_await(
+            self.identity.session_valid(owner_id, session_key)
+        ):
+            raise InterviewError("unauthorized")
+
     async def start(
         self, owner: Principal, request: StartRequest, *, http_request: Request | None = None
     ) -> StartResponse:
@@ -116,10 +122,7 @@ class InterviewService:
             raise InterviewError("unavailable")
         if request.setup_id is not None and self.setup is None:
             raise InterviewError("setup_unavailable")
-        if owner.session_key is not None and not await _safe_await(
-            self.identity.session_valid(owner.user_id, owner.session_key)
-        ):
-            raise InterviewError("unauthorized")
+        await self._require_student_session(owner.user_id, owner.session_key)
         if request.setup_id is not None:
             assert self.setup is not None
             await _safe_await(self.setup.validate(http_request, request.setup_id, owner, request))
@@ -206,15 +209,14 @@ class InterviewService:
                 # The ticket owns the immutable snapshot; close setup ownership
                 # in this same task before any external dispatch await.
                 await claims.aclose()
+                # Access may have changed while the setup claim and reservation were pending.
+                await self._require_student_session(owner.user_id, prepared.session_key)
                 created = await self.dispatch.create(record.interview_id, ticket)
                 record = replace(record, dispatch_id=created.dispatch_id)
                 await self.allowance.dispatched(record.interview_id, created.dispatch_id)
                 if not self._tickets.valid(record.interview_id, ticket):
                     raise InterviewError("context_unavailable")
-                if prepared.session_key is not None and not await self.identity.session_valid(
-                    owner.user_id, prepared.session_key
-                ):
-                    raise InterviewError("unauthorized")
+                await self._require_student_session(owner.user_id, prepared.session_key)
             response = StartResponse(
                 schema_version=1,
                 livekit_url=created.livekit_url,

@@ -10,7 +10,9 @@ from matchwise_core.interview_contracts import ContractError, WireModel
 from starlette.concurrency import run_in_threadpool
 
 from ..auth.errors import AuthError
+from ..auth.routes import student_access_denied
 from ..auth.service import AuthService, require_same_origin
+from ..interview.ports import InterviewError
 from . import PRIVACY_BODY_BYTES
 from .store import PrivacyError, PrivacyStore
 
@@ -46,6 +48,9 @@ async def privacy_gate(request: Request) -> JSONResponse | None:
             store.acknowledged, UUID(principal.user_id)
         ):
             return None
+    except InterviewError as error:
+        if error.code == "forbidden":
+            return student_access_denied()
     except Exception:
         pass
     return _reply(
@@ -66,11 +71,13 @@ def add_privacy_routes(application: FastAPI) -> None:
             require_same_origin(request)
             auth: AuthService | None = getattr(request.app.state, "auth_service", None)
             store: PrivacyStore | None = getattr(request.app.state, "privacy_store", None)
-            if auth is None or store is None:
+            if auth is None:
                 raise PrivacyError("unavailable")
             principal = await auth.authenticate(request)
             if principal is None:
                 raise PrivacyError("unauthorized")
+            if store is None:
+                raise PrivacyError("unavailable")
             owner = UUID(principal.user_id)
             if request.url.query:
                 raise PrivacyError("invalid_message")
@@ -88,9 +95,16 @@ def add_privacy_routes(application: FastAPI) -> None:
                     body.extend(chunk)
             value = AcknowledgeRequest.from_json(bytes(body), max_bytes=PRIVACY_BODY_BYTES)
             return _reply(await run_in_threadpool(store.acknowledge, owner, value.notice_version))
-        except (PrivacyError, ContractError, AuthError, ValueError, TimeoutError) as error:
+        except (
+            PrivacyError,
+            InterviewError,
+            ContractError,
+            AuthError,
+            ValueError,
+            TimeoutError,
+        ) as error:
             code = "invalid_message"
-            if isinstance(error, PrivacyError):
+            if isinstance(error, (PrivacyError, InterviewError)):
                 code = error.code
             elif isinstance(error, AuthError):
                 code = "forbidden"

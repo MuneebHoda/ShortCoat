@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { StrictMode } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -131,7 +131,6 @@ const routes = [
   ["/report", "No report available"],
   ["/coming-soon", "Your next practice session."],
   ["/error", "Something went wrong."],
-  ["/admin", "Pilot dashboard"],
 ];
 
 describe("application routes", () => {
@@ -309,9 +308,6 @@ describe("application routes", () => {
           screen.getByRole("button", { name: "Continue to format" }),
         );
         expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-      } else if (path === "/admin") {
-        expect(document.querySelectorAll('input[type="date"]')).toHaveLength(2);
-        expect(document.querySelector('input[type="email"]')).toBeNull();
       } else if (path !== "/sign-in")
         expect(document.querySelector("input")).toBeNull();
       expect(document.querySelector("video, audio, iframe")).toBeNull();
@@ -527,7 +523,7 @@ describe("configuration loading", () => {
         }),
     });
     expect(screen.getByRole("status").textContent).toBe(
-      "Loading practice options…",
+      "Loading configuration…",
     );
     complete(config);
     await screen.findByRole("heading", { level: 1, name: routes[0][1] });
@@ -602,6 +598,214 @@ describe("pilot API composition", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   }
+
+  function LocationProbe() {
+    const location = useLocation();
+    return (
+      <span data-testid="location">
+        {location.pathname}
+        {location.search}
+      </span>
+    );
+  }
+
+  function mountAccount(
+    path: string,
+    pilot: PilotClient,
+    interview?: ReturnType<typeof createInterviewController>,
+  ) {
+    const privacy = privacyClient();
+    const analytics = { emit: vi.fn().mockResolvedValue(undefined) };
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <LocationProbe />
+        <App
+          configClient={{ kind: "http", load: async () => config }}
+          pilotClient={pilot}
+          interviewController={interview}
+          privacyClient={privacy}
+          analyticsClient={analytics}
+        />
+      </MemoryRouter>,
+    );
+    return { privacy, analytics };
+  }
+
+  const staff = { authenticated: true, isAdmin: true } as const;
+  const student = { authenticated: true, isAdmin: false } as const;
+
+  function expectStaffShell() {
+    expect(screen.getByTestId("location").textContent).toBe("/admin");
+    expect(
+      screen.queryByRole("navigation", { name: "Main navigation" }),
+    ).toBeNull();
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /practice setup|privacy/i }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Skip to content" })
+        .getAttribute("href"),
+    ).toBe("#main-content");
+  }
+
+  it.each([
+    "/",
+    "/sign-in",
+    "/privacy",
+    "/setup",
+    "/setup/documents",
+    "/setup/cv-review",
+    "/setup/device-check",
+    "/interview",
+    "/report",
+    "/coming-soon",
+    "/admin",
+  ])(
+    "restores staff at %s without mounting or loading any student services",
+    async (path) => {
+      const pilot = anonymousPilotClient();
+      let release!: () => void;
+      pilot.current.mockReturnValue(
+        new Promise((resolve) => {
+          release = () => resolve(staff);
+        }),
+      );
+      const room = vi.spyOn(interviewFactory, "createInterviewController");
+      const { privacy, analytics } = mountAccount(path, pilot);
+      await screen.findByText("Checking your sign-in…");
+      expect(room).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("link", { name: /practice setup/i }),
+      ).toBeNull();
+      await act(async () => release());
+      const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: "Administration",
+      });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expectStaffShell();
+      expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+      expect(pilot.allowance).not.toHaveBeenCalled();
+      expect(privacy.status).not.toHaveBeenCalled();
+      expect(analytics.emit).not.toHaveBeenCalled();
+      expect(room).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/sign-in", "/admin"])(
+    "directs a fresh staff sign-in from %s to a staff-only workspace",
+    async (path) => {
+      const pilot = anonymousPilotClient();
+      pilot.login.mockResolvedValue(staff);
+      const { privacy, analytics } = mountAccount(path, pilot);
+      if (path === "/admin") {
+        await screen.findByText("Sign in to access administration.");
+        expectStaffShell();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      }
+      await submitInvitation();
+      await screen.findByRole("button", { name: "Access & grants" });
+      expectStaffShell();
+      expect(pilot.allowance).not.toHaveBeenCalled();
+      expect(privacy.status).not.toHaveBeenCalled();
+      expect(analytics.emit.mock.calls).toHaveLength(path === "/admin" ? 0 : 1);
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      await screen.findByText("You’re signed out.");
+      expectStaffShell();
+      expect(
+        screen.queryByRole("button", { name: "Access & grants" }),
+      ).toBeNull();
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Invited email").value,
+      ).toBe("");
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Personal code").value,
+      ).toBe("");
+    },
+  );
+
+  it("denies the staff URL to a student and restores the student workspace when they leave", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValue(student);
+    const { privacy, analytics } = mountAccount("/admin", pilot);
+    await screen.findByText("Administrator access is required.");
+    expectStaffShell();
+    expect(
+      screen.queryByRole("button", { name: "Access & grants" }),
+    ).toBeNull();
+    expect(pilot.allowance).not.toHaveBeenCalled();
+    expect(privacy.status).not.toHaveBeenCalled();
+    expect(analytics.emit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: "Return to overview" }));
+    await screen.findByRole("link", { name: "Practice setup" });
+    expect(pilot.allowance).toHaveBeenCalledTimes(1);
+    expect(privacy.status).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts a pending privacy acknowledgement when a student's role changes", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current.mockResolvedValueOnce(student).mockResolvedValueOnce(staff);
+    const privacy = privacyClient(false);
+    let finish!: () => void;
+    privacy.acknowledge.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve({ noticeVersion: 1, acknowledged: true });
+      }),
+    );
+    mount("/privacy", undefined, pilot, privacy);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to setup" }));
+    const signal = privacy.acknowledge.mock.calls[0][0];
+    expect(signal?.aborted).toBe(false);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Access & grants" });
+    expect(signal?.aborted).toBe(true);
+    await act(async () => finish());
+    expect(
+      screen.queryByRole("heading", { name: "Set up your interview" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Administration", level: 1 }),
+    ).toBeTruthy();
+  });
+
+  it("disposes the old room and private report when a student becomes staff, then revokes the dashboard when the role changes back", async () => {
+    const pilot = anonymousPilotClient();
+    pilot.current
+      .mockResolvedValueOnce(student)
+      .mockResolvedValueOnce(staff)
+      .mockResolvedValueOnce(student);
+    const transport = new FakeInterviewTransport();
+    const room = createInterviewController({
+      startClient: { start: async () => startResponse },
+      transportFactory: () => transport,
+    });
+    await room.start(new Event("click"));
+    deliverReport(transport);
+    expect(transport.microphone.snapshot().status).toBe("active");
+    const { privacy, analytics } = mountAccount("/report", pilot, room);
+    await screen.findByRole("heading", { name: "Practice reflection" });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Access & grants" });
+    expectStaffShell();
+    await waitFor(() => expect(transport.disposed).toBe(true));
+    expect(transport.microphone.snapshot().status).toBe("disposed");
+    expect(room.reports!.snapshot().envelope).toBeNull();
+    expect(screen.queryByText("You described clarifying a plan.")).toBeNull();
+    expect(pilot.allowance).toHaveBeenCalledTimes(1);
+    expect(privacy.status).toHaveBeenCalledTimes(1);
+    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    fireEvent.focus(window);
+    await screen.findByText("Administrator access is required.");
+    expect(
+      screen.queryByRole("button", { name: "Access & grants" }),
+    ).toBeNull();
+    expect(pilot.allowance).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     [null, true, NOTICE_TITLE],

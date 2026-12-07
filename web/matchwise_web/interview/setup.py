@@ -136,7 +136,9 @@ class ReviewedSetupAdapter:
             owned = self.cv.store.read(binding, setup_id)
             if not 0 <= len(self._reviewed(owned, owner, start).application_items) <= 3:
                 raise InterviewError("incompatible")
-        except (CvError, ValueError):
+        except CvError as error:
+            failure = "forbidden" if error.code == "forbidden" else "setup_unavailable"
+        except ValueError:
             failure = "setup_unavailable"
         except InterviewError as error:
             failure = error.code
@@ -157,7 +159,9 @@ class ReviewedSetupAdapter:
             async with self.cv.claim(request, setup_id) as lease:
                 reviewed = self._reviewed(lease.value, owner, start)
                 yield reviewed
-        except (CvError, ValueError):
+        except CvError as error:
+            failure = "forbidden" if error.code == "forbidden" else "setup_unavailable"
+        except ValueError:
             failure = "setup_unavailable"
         except InterviewError as error:
             failure = error.code

@@ -212,6 +212,9 @@ p {
   min-height: 80px;
   border-bottom: 1px solid var(--color-border);
 }
+.staff-shell .site-header {
+  justify-content: space-between;
+}
 .brand {
   display: inline-flex;
   align-items: center;
