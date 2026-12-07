@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 import {
   AdminError,
   createAdminClient,
@@ -57,8 +56,8 @@ function AdmissionPanel({
     ? "Reopen new interviews"
     : "Pause new interviews";
   return (
-    <section className="admin-tools" aria-labelledby="admission-title">
-      <h2 id="admission-title">Release admission</h2>
+    <section className="admin-admission" aria-labelledby="admission-title">
+      <h2 id="admission-title">Interview availability</h2>
       {!status ? (
         <p role="status">Loading admission status…</p>
       ) : (
@@ -148,12 +147,20 @@ function Tools({
   const [notice, setNotice] = useState("");
   const action = useRef<{ email: string; id: string } | null>(null);
   const codeBusy = useRef(false);
+  const codeGeneration = useRef(0);
   const grantBusy = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    function clearOnDeparture() {
+      codeGeneration.current += 1;
+      setCode("");
+      setEmail("");
+    }
+    window.addEventListener("pagehide", clearOnDeparture);
     return () => {
       alive.current = false;
+      window.removeEventListener("pagehide", clearOnDeparture);
     };
   }, []);
 
@@ -161,13 +168,15 @@ function Tools({
     event.preventDefault();
     if (codeBusy.current) return;
     codeBusy.current = true;
+    const generation = codeGeneration.current;
     clearFailure();
     setCodePending(true);
     setCode("");
     setNotice("");
     try {
       const value = await client.code(email);
-      if (alive.current) setCode(value);
+      if (alive.current && generation === codeGeneration.current)
+        setCode(value);
     } catch (error) {
       if (alive.current) failure(error);
     } finally {
@@ -208,13 +217,16 @@ function Tools({
     }
   }
   return (
-    <section className="admin-tools" aria-labelledby="tools-title">
-      <h2 id="tools-title">Pilot tools</h2>
-      <p>
-        Invited emails only. Grant recipients must already have signed in. Codes
-        are shown only in this view.
-      </p>
-      <form onSubmit={(event) => void generate(event)}>
+    <div className="admin-tools">
+      <form
+        aria-labelledby="code-title"
+        onSubmit={(event) => void generate(event)}
+      >
+        <h2 id="code-title">Sign-in codes</h2>
+        <p>
+          Generate a code for an invited email address. Leaving this view clears
+          the code.
+        </p>
         <label htmlFor="code-email">Email for sign-in code</label>
         <input
           id="code-email"
@@ -233,7 +245,7 @@ function Tools({
           {codePending ? "Generating…" : "Generate sign-in code"}
         </button>
         {code && (
-          <p role="status">
+          <p className="admin-result" role="status">
             Sign-in code: <strong>{code}</strong>{" "}
             <button
               type="button"
@@ -247,7 +259,15 @@ function Tools({
           </p>
         )}
       </form>
-      <form onSubmit={(event) => void grant(event)}>
+      <form
+        aria-labelledby="grant-title"
+        onSubmit={(event) => void grant(event)}
+      >
+        <h2 id="grant-title">Session grants</h2>
+        <p>
+          Give an extra interview to an invited participant who has already
+          signed in.
+        </p>
         <label htmlFor="grant-email">Email for extra interview</label>
         <input
           id="grant-email"
@@ -287,36 +307,36 @@ function Tools({
             Prepare another grant
           </button>
         )}
+        {notice && (
+          <p className="admin-result" role="status">
+            {notice}
+          </p>
+        )}
       </form>
-      {notice && <p role="status">{notice}</p>}
-    </section>
+    </div>
   );
 }
 
-export function AdminDashboard({
-  preview = false,
-  client,
-}: {
+type DashboardProps = {
   preview?: boolean;
   client?: AdminClient;
-}) {
-  return (
-    <DashboardView
-      key={preview ? "preview" : "live"}
-      preview={preview}
-      client={client}
-    />
-  );
+  onAccessDenied?: () => void;
+};
+
+export function AdminDashboard(props: DashboardProps) {
+  return <DashboardView key={props.preview ? "preview" : "live"} {...props} />;
 }
 
 function DashboardView({
   preview = false,
   client: supplied,
-}: {
-  preview?: boolean;
-  client?: AdminClient;
-}) {
+  onAccessDenied,
+}: DashboardProps) {
   const [client] = useState(() => supplied ?? createAdminClient());
+  const synthetic = import.meta.env.DEV && preview;
+  const [view, setView] = useState<"access" | "reports" | "admission">(
+    synthetic ? "reports" : "access",
+  );
   const [draft, setDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
   const [data, setData] = useState<Dashboard | null>(null);
@@ -327,9 +347,8 @@ function DashboardView({
   const [grantLocked, setGrantLocked] = useState(false);
   const downloadBusy = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
-  const synthetic = import.meta.env.DEV && preview;
-
   useEffect(() => {
+    if (view !== "reports") return;
     const abort = new AbortController();
     lifetime.current = abort;
     const load = async () => {
@@ -352,7 +371,7 @@ function DashboardView({
     return () => {
       abort.abort();
     };
-  }, [client, filters, preview, retry]);
+  }, [client, filters, preview, retry, view]);
 
   function failure(cause: unknown) {
     const value = cause instanceof AdminError ? cause : new AdminError(503);
@@ -367,6 +386,11 @@ function DashboardView({
     setError(null);
     setLoading(true);
     setExporting(false);
+  }
+  function openView(next: typeof view) {
+    if (next === view || grantLocked) return;
+    beginReload();
+    setView(next);
   }
   async function download() {
     if (!data || downloadBusy.current) return;
@@ -400,188 +424,222 @@ function DashboardView({
       if (!abort?.signal.aborted) setExporting(false);
     }
   }
+  const denied = error?.status === 401 || error?.status === 403;
+  useEffect(() => {
+    if (denied) onAccessDenied?.();
+  }, [denied, onAccessDenied]);
   return (
     <section className="content-page admin-page">
-      <p className="eyebrow">Staff area</p>
       <h1 id="page-title" tabIndex={-1}>
-        Pilot dashboard
+        Administration
       </h1>
-      <p className="page-intro">
-        Content-free pilot aggregates. Missing values are shown as “Not
-        available.”
-      </p>
+      {!denied && !synthetic && (
+        <nav className="admin-nav" aria-label="Dashboard sections">
+          {(
+            [
+              ["access", "Access & grants"],
+              ["reports", "Reports & analytics"],
+              ["admission", "Interview availability"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              disabled={grantLocked && key !== view}
+              onClick={() => openView(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
       {synthetic && (
         <p className="admin-banner">
           Synthetic development data. Filters, exports and pilot tools are
           disabled.
         </p>
       )}
-      <form
-        className="admin-filters"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (grantLocked || synthetic) return;
-          beginReload();
-          setFilters({ ...draft });
-        }}
-      >
-        <label>
-          From (UTC)
-          <input
-            type="date"
-            required
-            value={draft.start}
-            disabled={loading || synthetic || grantLocked}
-            onChange={(event) =>
-              setDraft({ ...draft, start: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          Through (UTC)
-          <input
-            type="date"
-            required
-            value={draft.end}
-            disabled={loading || synthetic || grantLocked}
-            onChange={(event) =>
-              setDraft({ ...draft, end: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          Specialty
-          <select
-            value={draft.specialty ?? ""}
-            disabled={loading || synthetic || grantLocked}
-            onChange={(event) =>
-              setDraft({
-                ...draft,
-                specialty:
-                  event.target.value === "internal-medicine"
-                    ? "internal-medicine"
-                    : event.target.value === "general-surgery"
-                      ? "general-surgery"
-                      : null,
-              })
-            }
-          >
-            <option value="">All specialties</option>
-            <option value="internal-medicine">Internal Medicine</option>
-            <option value="general-surgery">General Surgery</option>
-          </select>
-        </label>
-        <button type="submit" disabled={loading || synthetic || grantLocked}>
-          Apply filters
-        </button>
-      </form>
-      {loading && <p role="status">Loading aggregate metrics…</p>}
       {error && (
         <div role="alert">
           <p>{error.message}</p>
-          {error.status === 401 ? (
-            <Link to="/sign-in">Sign in</Link>
-          ) : (
-            error.status !== 403 &&
-            !data && (
-              <button
-                type="button"
-                onClick={() => {
-                  beginReload();
-                  setRetry((value) => value + 1);
-                }}
-              >
-                Reload metrics
-              </button>
-            )
-          )}
+          {denied
+            ? onAccessDenied && (
+                <button type="button" onClick={onAccessDenied}>
+                  Check staff access
+                </button>
+              )
+            : view === "reports" &&
+              !data && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    beginReload();
+                    setRetry((value) => value + 1);
+                  }}
+                >
+                  Reload metrics
+                </button>
+              )}
         </div>
       )}
-      {data && (
+      {!denied && view === "access" && (
+        <Tools
+          client={client}
+          failure={failure}
+          lock={setGrantLocked}
+          clearFailure={() => setError(null)}
+        />
+      )}
+      {!denied && view === "admission" && (
+        <AdmissionPanel client={client} failure={failure} />
+      )}
+      {!denied && view === "reports" && (
         <>
-          <div className="admin-meta">
-            <p>
-              Period: {data.filters.start} through {data.filters.end} UTC ·{" "}
-              {data.filters.specialty ?? "All specialties"}
-            </p>
-            <p>
-              Instruction version: <code>{data.instructionVersion}</code>
-            </p>
-            <p className={data.contentStatus === "draft" ? "admin-banner" : ""}>
-              {data.contentStatus === "draft"
-                ? "Draft content in use"
-                : data.contentStatus === "reviewed"
-                  ? "Content status: owner marked reviewed"
-                  : "Content review status is unconfigured."}
-            </p>
-            <button
-              type="button"
-              disabled={synthetic || exporting}
-              onClick={() => void download()}
-            >
-              {exporting ? "Exporting…" : "Export aggregate CSV"}
+          <p className="page-intro">
+            Aggregate pilot activity and outcomes. Missing values appear as “Not
+            available.”
+          </p>
+          <form
+            className="admin-filters"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (synthetic) return;
+              beginReload();
+              setFilters({ ...draft });
+            }}
+          >
+            <label>
+              From (UTC)
+              <input
+                type="date"
+                required
+                value={draft.start}
+                disabled={loading || synthetic}
+                onChange={(event) =>
+                  setDraft({ ...draft, start: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Through (UTC)
+              <input
+                type="date"
+                required
+                value={draft.end}
+                disabled={loading || synthetic}
+                onChange={(event) =>
+                  setDraft({ ...draft, end: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Specialty
+              <select
+                value={draft.specialty ?? ""}
+                disabled={loading || synthetic}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    specialty:
+                      event.target.value === "internal-medicine"
+                        ? "internal-medicine"
+                        : event.target.value === "general-surgery"
+                          ? "general-surgery"
+                          : null,
+                  })
+                }
+              >
+                <option value="">All specialties</option>
+                <option value="internal-medicine">Internal Medicine</option>
+                <option value="general-surgery">General Surgery</option>
+              </select>
+            </label>
+            <button type="submit" disabled={loading || synthetic}>
+              Apply filters
             </button>
-          </div>
-          <div className="admin-panels">
-            {data.tables.map((table) => (
-              <section key={table.id} aria-labelledby={`admin-${table.id}`}>
-                <h2 id={`admin-${table.id}`}>{table.title}</h2>
-                <p id={`note-${table.id}`} className="admin-note">
-                  {table.note}
+          </form>
+          {loading && <p role="status">Loading aggregate metrics…</p>}
+          {data && (
+            <>
+              <div className="admin-meta">
+                <p>
+                  Period: {data.filters.start} through {data.filters.end} UTC ·{" "}
+                  {data.filters.specialty ?? "All specialties"}
                 </p>
-                <div
-                  className="admin-scroll"
-                  role="region"
-                  aria-label={table.title}
-                  tabIndex={0}
+                <p>
+                  Instruction version: <code>{data.instructionVersion}</code>
+                </p>
+                <p
+                  className={
+                    data.contentStatus === "draft" ? "admin-banner" : ""
+                  }
                 >
-                  <table aria-describedby={`note-${table.id}`}>
-                    <thead>
-                      <tr>
-                        {table.columns.map((column) => (
-                          <th key={column} scope="col">
-                            {column}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {table.rows.length ? (
-                        table.rows.map((row, index) => (
-                          <tr key={index}>
-                            {row.map((cell, col) => (
-                              <td key={col}>
-                                {cell === null
-                                  ? "Not available"
-                                  : typeof cell === "number"
-                                    ? number.format(cell)
-                                    : cell}
-                              </td>
+                  {data.contentStatus === "draft"
+                    ? "Draft content in use"
+                    : data.contentStatus === "reviewed"
+                      ? "Content status: owner marked reviewed"
+                      : "Content review status is unconfigured."}
+                </p>
+                <button
+                  type="button"
+                  disabled={synthetic || exporting}
+                  onClick={() => void download()}
+                >
+                  {exporting ? "Exporting…" : "Export aggregate CSV"}
+                </button>
+              </div>
+              <div className="admin-panels">
+                {data.tables.map((table) => (
+                  <section key={table.id} aria-labelledby={`admin-${table.id}`}>
+                    <h2 id={`admin-${table.id}`}>{table.title}</h2>
+                    <p id={`note-${table.id}`} className="admin-note">
+                      {table.note}
+                    </p>
+                    <div
+                      className="admin-scroll"
+                      role="region"
+                      aria-label={table.title}
+                      tabIndex={0}
+                    >
+                      <table aria-describedby={`note-${table.id}`}>
+                        <thead>
+                          <tr>
+                            {table.columns.map((column) => (
+                              <th key={column} scope="col">
+                                {column}
+                              </th>
                             ))}
                           </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan={table.columns.length}>
-                            No data for this period.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            ))}
-          </div>
-          {!synthetic && (
-            <>
-              <AdmissionPanel client={client} failure={failure} />
-              <Tools
-                client={client}
-                failure={failure}
-                lock={setGrantLocked}
-                clearFailure={() => setError(null)}
-              />
+                        </thead>
+                        <tbody>
+                          {table.rows.length ? (
+                            table.rows.map((row, index) => (
+                              <tr key={index}>
+                                {row.map((cell, col) => (
+                                  <td key={col}>
+                                    {cell === null
+                                      ? "Not available"
+                                      : typeof cell === "number"
+                                        ? number.format(cell)
+                                        : cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={table.columns.length}>
+                                No data for this period.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ))}
+              </div>
             </>
           )}
         </>

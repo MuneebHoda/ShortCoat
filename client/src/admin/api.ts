@@ -41,7 +41,7 @@ export class AdminError extends Error {
   constructor(readonly status: number) {
     super(
       status === 401
-        ? "Sign in to access the pilot dashboard."
+        ? "Sign in to access administration."
         : status === 403
           ? "Administrator access is required."
           : status === 400

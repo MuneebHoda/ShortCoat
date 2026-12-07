@@ -18,11 +18,13 @@ def add_allowance_routes(application: FastAPI) -> None:
         try:
             auth: AuthService | None = getattr(request.app.state, "auth_service", None)
             service: AllowanceService | None = getattr(request.app.state, "allowance_service", None)
-            if auth is None or service is None:
+            if auth is None:
                 fail_allowance("unavailable")
             principal = await auth.authenticate(request)
             if principal is None:
                 fail_allowance("unauthorized")
+            if service is None:
+                fail_allowance("unavailable")
             if request.url.query:
                 fail_allowance("invalid_message")
             content = (await service.read(principal.user_id)).model_dump(mode="json", by_alias=True)
@@ -33,6 +35,7 @@ def add_allowance_routes(application: FastAPI) -> None:
         if failure is not None:
             status, message = {
                 "unauthorized": (401, "Sign in is required."),
+                "forbidden": (403, "Student access is required."),
                 "invalid_message": (400, "The allowance request is invalid."),
             }.get(failure, (503, "Allowance is unavailable. Please try again later."))
             content = {"code": failure if status != 503 else "unavailable", "message": message}

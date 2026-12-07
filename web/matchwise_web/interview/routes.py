@@ -21,6 +21,8 @@ from matchwise_core.interview_contracts import (
 )
 from starlette.types import Receive, Scope, Send
 
+from ..auth.routes import student_access_denied
+from ..auth.service import AuthService
 from ..config import WebSettings
 from ..privacy.routes import privacy_gate
 from .ports import InterviewError, Principal
@@ -132,11 +134,17 @@ def _service_auth(request: Request) -> None:
         raise InterviewError("unauthorized")
 
 
-async def _owner(request: Request, service: InterviewService) -> Principal:
-    owner = await service.identity.authenticate(request)
+async def _browser_owner(request: Request) -> tuple[InterviewService, Principal]:
+    auth: AuthService | None = getattr(request.app.state, "auth_service", None)
+    if auth is None:
+        service = _service(request)
+        owner = await service.identity.authenticate(request)
+    else:
+        owner = await auth.authenticate(request)
+        service = _service(request)
     if owner is None or not owner.user_id:
         raise InterviewError("unauthorized")
-    return owner
+    return service, owner
 
 
 async def _safe(
@@ -147,6 +155,8 @@ async def _safe(
     try:
         result = await operation()
     except InterviewError as error:
+        if error.code == "forbidden":
+            return student_access_denied()
         mapping: dict[str, tuple[int, ErrorCode]] = {
             "unavailable": (503, "unavailable"),
             "setup_unavailable": (503, "unavailable"),
@@ -179,10 +189,15 @@ def add_interview_routes(application: FastAPI) -> None:
 
         async def operation() -> dict[str, object]:
             nonlocal binding
-            service = _service(request)
-            owner = await _owner(request, service)
+            service, owner = await _browser_owner(request)
             value = await _read(request, StartRequest)
-            result = await service.start(owner, value, http_request=request)
+            try:
+                result = await service.start(owner, value, http_request=request)
+            except InterviewError as error:
+                if error.code == "unauthorized":
+                    # The owner may have become an administrator while admission was pending.
+                    await _browser_owner(request)
+                raise
             binding = (owner.user_id, result.interview_id)
             return result.model_dump(mode="json", by_alias=True)
 
@@ -195,8 +210,7 @@ def add_interview_routes(application: FastAPI) -> None:
     @application.post("/api/interview/{interview_id}/client-end", include_in_schema=False)
     async def client_end(interview_id: str, request: Request) -> JSONResponse:
         async def operation() -> dict[str, object]:
-            service = _service(request)
-            owner = await _owner(request, service)
+            service, owner = await _browser_owner(request)
             await _read(request, ClientEndRequest)
             await service.client_end(owner, UUID(interview_id))
             return {"schemaVersion": 1, "accepted": True}

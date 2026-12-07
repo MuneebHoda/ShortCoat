@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..auth.errors import AuthError
 from ..auth.service import AuthService, require_same_origin
+from ..interview.ports import InterviewError
 from .contracts import SURVEY_BODY_BYTES, Context, SurveyRequest
 from .store import SurveyError, SurveyStore
 
@@ -25,11 +26,13 @@ def add_survey_routes(application: FastAPI) -> None:
             require_same_origin(request)
             auth: AuthService | None = getattr(request.app.state, "auth_service", None)
             store: SurveyStore | None = getattr(request.app.state, "survey_store", None)
-            if auth is None or store is None:
+            if auth is None:
                 raise SurveyError("unavailable")
             principal = await auth.authenticate(request)
             if principal is None:
                 raise SurveyError("unauthorized")
+            if store is None:
+                raise SurveyError("unavailable")
             owner = UUID(principal.user_id)
             if request.method == "GET":
                 query = request.query_params
@@ -58,9 +61,16 @@ def add_survey_routes(application: FastAPI) -> None:
                         body.extend(chunk)
                 value = SurveyRequest.from_json(bytes(body), max_bytes=SURVEY_BODY_BYTES)
                 content = await run_in_threadpool(store.submit, owner, value)
-        except (SurveyError, ContractError, AuthError, ValueError, TimeoutError) as error:
+        except (
+            SurveyError,
+            InterviewError,
+            ContractError,
+            AuthError,
+            ValueError,
+            TimeoutError,
+        ) as error:
             code = "invalid_message"
-            if isinstance(error, SurveyError):
+            if isinstance(error, (SurveyError, InterviewError)):
                 code = error.code
             elif isinstance(error, AuthError):
                 code = "forbidden"

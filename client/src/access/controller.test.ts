@@ -99,6 +99,55 @@ describe("pilot session ownership", () => {
     expect(client.allowance).not.toHaveBeenCalled();
   });
 
+  it("never reads a student's allowance for a signed-in administrator, including refreshes and focus checks", async () => {
+    const { client, controller } = await anonymous();
+    const staff = { authenticated: true, isAdmin: true } as const;
+    client.login.mockResolvedValue(staff);
+    client.current.mockResolvedValue(staff);
+    await controller.login("staff@example.invalid", "TEST-CODE");
+    const lifecycle = controller.snapshot().lifecycle;
+    await controller.refreshAllowance();
+    await controller.restore();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "signed-in",
+      session: staff,
+      allowance: null,
+      allowancePhase: "idle",
+      allowanceError: null,
+      lifecycle,
+    });
+    expect(client.allowance).not.toHaveBeenCalled();
+  });
+
+  it("drops a pending student allowance and changes lifecycle atomically on promotion", async () => {
+    const { client, controller } = await signedIn();
+    const lifecycle = controller.snapshot().lifecycle;
+    const pending = deferred<Allowance>();
+    client.allowance.mockReturnValueOnce(pending.promise);
+    const refresh = controller.refreshAllowance();
+    const signal = client.allowance.mock.calls.at(-1)?.[0];
+    const staff = { authenticated: true, isAdmin: true } as const;
+    client.current.mockResolvedValue(staff);
+    const observed: ReturnType<typeof controller.snapshot>[] = [];
+    controller.subscribe(() => observed.push(controller.snapshot()));
+    await controller.restore();
+    expect(signal?.aborted).toBe(true);
+    pending.resolve(eligible);
+    await refresh;
+    expect(
+      observed
+        .filter((value) => value.session?.isAdmin)
+        .every(
+          (value) =>
+            value.allowance === null &&
+            value.allowancePhase === "idle" &&
+            value.lifecycle > lifecycle,
+        ),
+    ).toBe(true);
+    expect(controller.snapshot().session).toEqual(staff);
+    expect(client.allowance).toHaveBeenCalledTimes(2);
+  });
+
   it("restores the cookie-backed session then reads server allowance", async () => {
     const { client, controller } = await signedIn();
     expect(controller.snapshot()).toMatchObject({

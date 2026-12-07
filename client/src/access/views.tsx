@@ -179,11 +179,13 @@ export function SignInView({
   onLogin,
   onRetry,
   destination,
+  staff = false,
 }: {
   snapshot: PilotSnapshot;
   onLogin: (email: string, code: string) => Promise<void>;
   onRetry: () => void;
   destination: Destination;
+  staff?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -248,21 +250,32 @@ export function SignInView({
       aria-labelledby="page-title"
     >
       <header className="access-copy">
-        <VoicePresence variant="static" className="access-presence" />
-        <p className="access-eyebrow">Your account</p>
-        <Heading>Pilot sign-in.</Heading>
-        <p className="access-intro">
-          Use the invitation sent by your pilot team.
-        </p>
-        <p className="access-description">
-          Use the email address on your pilot invitation and the personal code
-          provided by the pilot team.
-        </p>
-        <p className="access-pilot-support">
-          Questions about access?
-          <br />
-          <a href={`mailto:${pilotContact}`}>{pilotContact}</a>
-        </p>
+        {staff ? (
+          <>
+            <Heading>Administration</Heading>
+            <p className="access-intro" role="alert">
+              Sign in to access administration.
+            </p>
+          </>
+        ) : (
+          <>
+            <VoicePresence variant="static" className="access-presence" />
+            <p className="access-eyebrow">Your account</p>
+            <Heading>Pilot sign-in.</Heading>
+            <p className="access-intro">
+              Use the invitation sent by your pilot team.
+            </p>
+            <p className="access-description">
+              Use the email address on your pilot invitation and the personal
+              code provided by the pilot team.
+            </p>
+            <p className="access-pilot-support">
+              Questions about access?
+              <br />
+              <a href={`mailto:${pilotContact}`}>{pilotContact}</a>
+            </p>
+          </>
+        )}
       </header>
 
       <div className="access-sign-in-panel">
@@ -274,13 +287,16 @@ export function SignInView({
         )}
         {snapshot.notice === "signed-out" && (
           <p className="access-notice" role="status">
-            You’re signed out. Your in-memory practice view has been cleared.
+            {staff
+              ? "You’re signed out."
+              : "You’re signed out. Your in-memory practice view has been cleared."}
           </p>
         )}
         {snapshot.notice === "logout-unconfirmed" && (
           <p className="access-error" role="alert">
-            The practice view has been cleared, but server sign-out could not be
-            confirmed. Retry sign-out before leaving a shared device.
+            {staff
+              ? "Server sign-out could not be confirmed. Retry sign-out before leaving a shared device."
+              : "The practice view has been cleared, but server sign-out could not be confirmed. Retry sign-out before leaving a shared device."}
           </p>
         )}
 
@@ -322,8 +338,8 @@ export function SignInView({
             aria-busy={pending}
           >
             <div className="access-form-heading">
-              <span aria-hidden="true">01</span>
-              <h2>Your pilot invitation</h2>
+              {!staff && <span aria-hidden="true">01</span>}
+              <h2>{staff ? "Staff sign-in" : "Your pilot invitation"}</h2>
             </div>
             {failed && (
               <div
@@ -475,12 +491,14 @@ export function SignInView({
             </p>
           </form>
         )}
-        <div className="access-form-boundary">
-          <p>Signing in does not start an interview.</p>
-          <Link className="access-text-link" to={destination("/privacy")}>
-            Read the privacy notice <span aria-hidden="true">→</span>
-          </Link>
-        </div>
+        {!staff && (
+          <div className="access-form-boundary">
+            <p>Signing in does not start an interview.</p>
+            <Link className="access-text-link" to={destination("/privacy")}>
+              Read the privacy notice <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );

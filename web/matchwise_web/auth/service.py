@@ -91,6 +91,14 @@ def require_same_origin(request: Request) -> None:
         fail_auth("forbidden")
 
 
+def discard_private_setup(request: Request, session_key: str | None) -> None:
+    """Drop any setup or unconsumed interview ticket owned by this session."""
+    state = getattr(request.scope.get("app"), "state", None)
+    cleanup: Callable[[str], None] | None = getattr(state, "private_setup_cleanup", None)
+    if session_key is not None and cleanup is not None:
+        cleanup(session_key)
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class LoginResult:
     cookie: SecretStr
@@ -164,7 +172,9 @@ class AuthService:
         )
 
     def current(self, cookie: str | None) -> "AuthPrincipal | None":
-        digest = self.codec().session_digest(cookie)
+        return self._current_session(self.codec().session_digest(cookie))
+
+    def _current_session(self, digest: str | None) -> "AuthPrincipal | None":
         if digest is None:
             return None
         principal = self.store.authenticate(digest)
@@ -178,39 +188,39 @@ class AuthService:
             self.store.revoke(digest)
 
     async def authenticate(self, request: Request) -> Principal | None:
+        """Resolve a student action against today's invite and administrator policy."""
         unavailable = False
-        digest: str | None = None
         try:
             require_same_origin(request)
-            cookie = read_cookie(request, SESSION_COOKIE)
-            principal = await run_in_threadpool(self.current, cookie)
+            digest = self.codec().session_digest(read_cookie(request, SESSION_COOKIE))
+            if digest is None:
+                return None
+            principal = await run_in_threadpool(self._current_session, digest)
+            if principal is not None and not self.policy.is_admin_hash(principal.email_hash):
+                return Principal(str(principal.user_id), digest)
+            # This same-origin session can no longer own private setup or pending tickets.
+            discard_private_setup(request, digest)
             if principal is not None:
-                digest = self.codec().session_digest(cookie)
-            cookie = None
+                raise InterviewError("forbidden")
         except AuthError as error:
             unavailable = error.code == "unavailable"
-            principal = None
         if unavailable:
             try:
                 raise InterviewError("unavailable") from None
             except InterviewError as error:
                 error.__cause__ = error.__context__ = None
                 raise
-        return (
-            Principal(str(principal.user_id), digest)
-            if principal is not None and digest is not None
-            else None
-        )
+        return None
 
     async def session_valid(self, owner_id: str, session_key: str) -> bool:
         """Revalidate the already-verified ticket owner's opaque session digest."""
         unavailable = False
         try:
-            principal = await run_in_threadpool(self.store.authenticate, session_key)
+            principal = await run_in_threadpool(self._current_session, session_key)
             return bool(
                 principal is not None
                 and str(principal.user_id) == owner_id
-                and self.policy.is_invited_hash(principal.email_hash)
+                and not self.policy.is_admin_hash(principal.email_hash)
             )
         except AuthError:
             unavailable = True

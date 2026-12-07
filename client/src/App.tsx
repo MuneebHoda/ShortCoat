@@ -120,6 +120,103 @@ function PreviewPage({
 type PrivacyState =
   "signed-out" | "loading" | "error" | "required" | "acknowledged";
 
+function SessionAction({
+  snapshot,
+  pilot,
+  signInPath,
+}: {
+  snapshot: PilotSnapshot;
+  pilot: PilotController;
+  signInPath?: string;
+}) {
+  const { phase, notice, session } = snapshot;
+  if (
+    session ||
+    phase === "signing-in" ||
+    phase === "signing-out" ||
+    notice === "logout-unconfirmed"
+  ) {
+    return (
+      <button
+        className="button button-small button-outline"
+        type="button"
+        disabled={phase === "signing-out"}
+        onClick={() => void pilot.logout()}
+      >
+        {phase === "signing-out"
+          ? "Signing out…"
+          : phase === "signing-in"
+            ? "Cancel sign-in"
+            : notice === "logout-unconfirmed"
+              ? "Retry sign-out"
+              : "Sign out"}
+      </button>
+    );
+  }
+  return signInPath ? (
+    <Link className="button button-small button-outline" to={signInPath}>
+      Sign in <span aria-hidden="true">↗</span>
+    </Link>
+  ) : null;
+}
+
+function StaffWorkspace({
+  config,
+  preview,
+  pilot,
+  snapshot,
+}: {
+  config: PublicConfig;
+  preview: boolean;
+  pilot: PilotController;
+  snapshot: PilotSnapshot;
+}) {
+  const destination = (path: string) => (preview ? `${path}?mock=1` : path);
+  const recheckAccess = useCallback(() => void pilot.restore(false), [pilot]);
+  return (
+    <div className="app-shell staff-shell">
+      <PageFocus appName={config.appName} />
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <header className="site-header">
+        <Link
+          className="brand"
+          to={destination("/admin")}
+          aria-label={`${config.appName} staff area`}
+        >
+          <span className="brand-symbol" aria-hidden="true">
+            S
+          </span>
+          <span className="brand-name">{config.appName}</span>
+        </Link>
+        <SessionAction pilot={pilot} snapshot={snapshot} />
+      </header>
+      <main id="main-content" className="main-content" tabIndex={-1}>
+        {preview || snapshot.session?.isAdmin ? (
+          <AdminDashboard preview={preview} onAccessDenied={recheckAccess} />
+        ) : snapshot.session ? (
+          <section className="content-page">
+            <PageHeading>Administration</PageHeading>
+            <p role="alert">Administrator access is required.</p>
+            <Link className="button button-outline" to="/">
+              Return to overview
+            </Link>
+          </section>
+        ) : (
+          <SignInView
+            staff
+            snapshot={snapshot}
+            onLogin={(email, code) => pilot.login(email, code, false)}
+            onRetry={recheckAccess}
+            destination={destination}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
 function ApplicationShell({
   config,
   clientKind,
@@ -178,6 +275,15 @@ function ApplicationShell({
     production ? createSetupClient() : null,
   );
   const signedIn = snapshot.session !== null;
+  // A student who first visited the staff URL has no allowance loaded yet.
+  useEffect(() => {
+    if (
+      signedIn &&
+      snapshot.phase === "signed-in" &&
+      snapshot.allowancePhase === "idle"
+    )
+      void pilot.refreshAllowance();
+  }, [pilot, signedIn, snapshot.phase, snapshot.allowancePhase]);
   // Server answers are kept per sign-in lifecycle; anything older reads as loading.
   const session = `${snapshot.lifecycle}:${signedIn}`;
   const [server, setServer] = useState<{
@@ -185,9 +291,11 @@ function ApplicationShell({
     state: PrivacyState;
   } | null>(null);
   const [localAcknowledged, setLocalAcknowledged] = useState(false);
+  const privacySession = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!signedIn || !production) return;
     const abort = new AbortController();
+    privacySession.current = abort;
     privacyClient.status(abort.signal).then(
       (status) => {
         if (!abort.signal.aborted)
@@ -200,7 +308,10 @@ function ApplicationShell({
         if (!abort.signal.aborted) setServer({ session, state: "error" });
       },
     );
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      privacySession.current = null;
+    };
   }, [privacyClient, production, signedIn, session]);
   const privacy: PrivacyState = !signedIn
     ? "signed-out"
@@ -216,8 +327,11 @@ function ApplicationShell({
       setLocalAcknowledged(true);
       return true;
     }
+    const signal = privacySession.current?.signal;
+    if (!signal || signal.aborted) return false;
     try {
-      const status = await privacyClient.acknowledge();
+      const status = await privacyClient.acknowledge(signal);
+      if (signal.aborted) return false;
       setServer({
         session,
         state: status.acknowledged ? "acknowledged" : "required",
@@ -275,7 +389,8 @@ function ApplicationShell({
     if (
       pathname === "/sign-in" &&
       snapshot.session &&
-      snapshot.allowancePhase !== "loading"
+      (snapshot.allowancePhase === "ready" ||
+        snapshot.allowancePhase === "error")
     ) {
       navigate(
         destination(
@@ -358,32 +473,11 @@ function ApplicationShell({
             </button>
           )}
         </nav>
-        {snapshot.session ||
-        snapshot.phase === "signing-in" ||
-        snapshot.phase === "signing-out" ||
-        snapshot.notice === "logout-unconfirmed" ? (
-          <button
-            className="button button-small button-outline"
-            type="button"
-            disabled={snapshot.phase === "signing-out"}
-            onClick={() => void pilot.logout()}
-          >
-            {snapshot.phase === "signing-out"
-              ? "Signing out…"
-              : snapshot.phase === "signing-in"
-                ? "Cancel sign-in"
-                : snapshot.notice === "logout-unconfirmed"
-                  ? "Retry sign-out"
-                  : "Sign out"}
-          </button>
-        ) : (
-          <Link
-            className="button button-small button-outline"
-            to={destination("/sign-in")}
-          >
-            Sign in <span aria-hidden="true">↗</span>
-          </Link>
-        )}
+        <SessionAction
+          pilot={pilot}
+          snapshot={snapshot}
+          signInPath={destination("/sign-in")}
+        />
       </header>
       {practicing && (
         <dialog
@@ -593,12 +687,6 @@ function ApplicationShell({
               }
             />
             <Route
-              path="/admin"
-              element={
-                <AdminDashboard preview={clientKind === "development-mock"} />
-              }
-            />
-            <Route
               path="*"
               element={
                 <section className="content-page">
@@ -651,11 +739,10 @@ function Application({
   analyticsClient?: AnalyticsClient;
   privacyClient?: PrivacyClient;
 }) {
-  const [privacy] = useState(() => privacyClient ?? createPrivacyClient());
   const [client] = useState(() => configClient ?? createConfigClient());
-  const [analytics] = useState(
-    () => analyticsClient ?? createAnalyticsClient(),
-  );
+  const { pathname } = useLocation();
+  const staffRoute = /^\/admin\/*$/i.test(pathname);
+  const [initialStaffRoute] = useState(staffRoute);
   const [pilot] = useState(() =>
     createPilotController(pilotClient ?? createPilotClient()),
   );
@@ -681,34 +768,38 @@ function Application({
   useEffect(() => {
     if (!config) return;
     const generation = ++pilotLifetime.current;
-    void pilot.restore();
-    const revalidate = () => {
-      if (document.visibilityState === "visible" && pilot.snapshot().session)
-        void pilot.restore();
-    };
+    void pilot.restore(!initialStaffRoute);
     const finish = () => {
       if (pilotLifetime.current === generation) pilot.dispose();
+    };
+    return () => queueMicrotask(finish);
+  }, [config, initialStaffRoute, pilot]);
+
+  useEffect(() => {
+    if (!config) return;
+    const revalidate = () => {
+      if (document.visibilityState === "visible" && pilot.snapshot().session)
+        void pilot.restore(!staffRoute);
     };
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", revalidate);
     return () => {
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", revalidate);
-      queueMicrotask(finish);
     };
-  }, [config, pilot]);
+  }, [config, staffRoute, pilot]);
 
   if (!config) {
     return (
       <main className="loading-page" id="main-content">
         <p className="eyebrow">ShortCoat</p>
         <PageHeading>
-          {failed ? "We couldn’t load the preview." : "A moment to prepare."}
+          {failed
+            ? "We couldn’t load the application."
+            : "Opening your workspace"}
         </PageHeading>
         <p role={failed ? "alert" : "status"}>
-          {failed
-            ? "Please try again. No interview has been started."
-            : "Loading practice options…"}
+          {failed ? "Please try again." : "Loading configuration…"}
         </p>
         {failed && (
           <button
@@ -726,23 +817,71 @@ function Application({
     );
   }
 
+  if (snapshot.phase === "checking" && !snapshot.session) {
+    return (
+      <main className="loading-page" id="main-content">
+        <p role="status">Checking your sign-in…</p>
+      </main>
+    );
+  }
+  const preview = client.kind === "development-mock";
+  if (snapshot.session?.isAdmin && pathname !== "/admin") {
+    return <Navigate to={preview ? "/admin?mock=1" : "/admin"} replace />;
+  }
+  if (staffRoute) {
+    return (
+      <StaffWorkspace
+        key={snapshot.lifecycle}
+        config={config}
+        preview={preview}
+        pilot={pilot}
+        snapshot={snapshot}
+      />
+    );
+  }
+  return (
+    <StudentWorkspace
+      config={config}
+      clientKind={client.kind}
+      pilot={pilot}
+      snapshot={snapshot}
+      developmentJourney={developmentJourney}
+      privacyClient={privacyClient}
+      analyticsClient={analyticsClient}
+      interviewController={interviewController}
+    />
+  );
+}
+
+function StudentWorkspace({
+  privacyClient,
+  analyticsClient,
+  ...props
+}: Omit<
+  Parameters<typeof ApplicationShell>[0],
+  "privacyClient" | "analytics"
+> & {
+  privacyClient?: PrivacyClient;
+  analyticsClient?: AnalyticsClient;
+}) {
+  const [privacy] = useState(() => privacyClient ?? createPrivacyClient());
+  const [analytics] = useState(
+    () => analyticsClient ?? createAnalyticsClient(),
+  );
+  const { config, clientKind, snapshot, interviewController } = props;
   return (
     <>
       <NavigationAnalytics
         client={analytics}
-        enabled={client.kind === "http" && !config.features.mockMode}
+        enabled={clientKind === "http" && !config.features.mockMode}
         signedIn={snapshot.session !== null}
       />
       <ApplicationShell
         key={snapshot.lifecycle}
-        config={config}
-        clientKind={client.kind}
+        {...props}
         interviewController={
           snapshot.lifecycle === 0 ? interviewController : undefined
         }
-        pilot={pilot}
-        snapshot={snapshot}
-        developmentJourney={developmentJourney}
         privacyClient={privacy}
         analytics={analytics}
       />

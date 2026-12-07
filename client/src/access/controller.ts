@@ -26,8 +26,8 @@ export type PilotSnapshot = Readonly<{
 export interface PilotController {
   snapshot(): PilotSnapshot;
   subscribe(listener: () => void): () => void;
-  restore(): Promise<void>;
-  login(email: string, code: string): Promise<void>;
+  restore(loadAllowance?: boolean): Promise<void>;
+  login(email: string, code: string, loadAllowance?: boolean): Promise<void>;
   refreshAllowance(): Promise<void>;
   logout(): Promise<void>;
   dispose(): void;
@@ -129,8 +129,9 @@ export function createPilotController(client: PilotClient): PilotController {
     });
   }
 
-  async function readAllowance(task: Task) {
+  async function readAllowance(task: Task, accepted?: Partial<PilotSnapshot>) {
     update({
+      ...accepted,
       allowance: null,
       allowancePhase: "loading",
       allowanceError: null,
@@ -153,13 +154,34 @@ export function createPilotController(client: PilotClient): PilotController {
     }
   }
 
+  function acceptSession(
+    task: Task,
+    session: PilotSession,
+    lifecycle: number,
+    loadAllowance: boolean,
+  ) {
+    const accepted = {
+      phase: "signed-in",
+      session,
+      lifecycle,
+      notice: null,
+    } as const;
+    if (!session.isAdmin && loadAllowance) return readAllowance(task, accepted);
+    update({
+      ...accepted,
+      allowance: null,
+      allowancePhase: "idle",
+      allowanceError: null,
+    });
+  }
+
   return {
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async restore() {
+    async restore(loadAllowance = true) {
       if (
         disposed ||
         state.phase === "signing-in" ||
@@ -167,7 +189,8 @@ export function createPilotController(client: PilotClient): PilotController {
         active?.kind === "restore"
       )
         return;
-      const previousSession = state.session !== null;
+      const previousSession = state.session;
+      const firstCheck = state.phase === "checking" && !previousSession;
       const task = begin("restore");
       update({ phase: "checking", error: null });
       try {
@@ -186,17 +209,18 @@ export function createPilotController(client: PilotClient): PilotController {
             session: null,
             allowance: null,
             allowancePhase: "idle",
-            notice: previousSession ? "expired" : state.notice,
+            notice: state.notice,
           });
           return;
         }
-        update({
-          phase: "signed-in",
+        const roleChanged =
+          !firstCheck && previousSession?.isAdmin !== session.isAdmin;
+        await acceptSession(
+          task,
           session,
-          notice: null,
-          lifecycle: state.lifecycle + (previousSession ? 0 : 1),
-        });
-        await readAllowance(task);
+          state.lifecycle + (roleChanged ? 1 : 0),
+          loadAllowance,
+        );
       } catch (error) {
         if (owns(task)) {
           if (previousSession) forget(null, "unavailable");
@@ -212,7 +236,8 @@ export function createPilotController(client: PilotClient): PilotController {
         finish(task);
       }
     },
-    async login(...credentials: [string, string]) {
+    async login(...credentials: [string, string, boolean?]) {
+      const loadAllowance = credentials[2] ?? true;
       if (
         disposed ||
         state.phase === "signing-in" ||
@@ -232,8 +257,7 @@ export function createPilotController(client: PilotClient): PilotController {
         const session = await pending;
         if (loginInFlight === pending) loginInFlight = null;
         if (!owns(task)) return;
-        update({ phase: "signed-in", session, lifecycle: state.lifecycle + 1 });
-        await readAllowance(task);
+        await acceptSession(task, session, state.lifecycle + 1, loadAllowance);
       } catch (error) {
         if (owns(task)) update({ phase: "anonymous", error: code(error) });
       } finally {
@@ -243,7 +267,13 @@ export function createPilotController(client: PilotClient): PilotController {
       }
     },
     async refreshAllowance() {
-      if (disposed || !state.session || state.phase === "signing-out") return;
+      if (
+        disposed ||
+        !state.session ||
+        state.session.isAdmin ||
+        state.phase !== "signed-in"
+      )
+        return;
       const task = begin("allowance");
       try {
         await readAllowance(task);

@@ -9,6 +9,8 @@ import pytest
 from fastapi import Request
 from httpx2 import Response
 from matchwise_web.auth.cookies import SESSION_COOKIE
+from matchwise_web.auth.policy import AuthPolicy
+from matchwise_web.config import WebSettings
 from matchwise_web.cv.errors import CvError
 from matchwise_web.cv.routes import _operation, _ProfileResponse
 from matchwise_web.db.auth_schema import auth_sessions
@@ -17,6 +19,7 @@ from starlette.types import Message
 from test_cv_http import (
     _CANARY,
     _EMAIL,
+    _ENV,
     _ORIGIN,
     _OTHER_EMAIL,
     Harness,
@@ -37,6 +40,24 @@ def operation(
     if action == "remove":
         value["factIds"] = fact_ids or []
     return h.client.post(f"/api/cv/{action}", headers={"Origin": _ORIGIN}, json=value)
+
+
+@pytest.mark.parametrize("restored", [False, True])
+def test_promoted_user_cannot_retrieve_or_keep_their_private_setup(
+    integrated: Harness, restored: bool
+) -> None:
+    h = integrated
+    h.login()
+    identifier = h.upload("pasted")["setupId"]
+    settings = WebSettings.from_environment(_ENV | {"ADMIN_EMAILS": _EMAIL})
+    h.auth.policy = AuthPolicy(lambda: settings)
+    if restored:
+        assert h.client.get("/api/auth/me").json() == {"authenticated": True, "isAdmin": True}
+    else:
+        assert operation(h, "review", identifier).status_code == 403
+    assert not h.service.store._entries
+    settings = WebSettings.from_environment(_ENV)
+    assert operation(h, "review", identifier).status_code == 404
 
 
 def test_http_review_and_removal_filter_live_derivatives_without_exposing_them(

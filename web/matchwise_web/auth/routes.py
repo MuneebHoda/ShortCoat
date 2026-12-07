@@ -18,7 +18,7 @@ from .cookies import (
 )
 from .errors import AuthCode, AuthError, fail_auth
 from .inputs import AUTH_BODY_BYTES, LogoutInput
-from .service import AuthService, require_same_origin
+from .service import AuthService, discard_private_setup, require_same_origin
 
 if TYPE_CHECKING:
     from ..analytics.service import AnalyticsService
@@ -54,6 +54,12 @@ def _failure(code: AuthCode) -> JSONResponse:
     if code == "invalid_credentials":
         content["contact"] = "mtnasim@illinois.edu"
     return _reply(content, status)
+
+
+def student_access_denied() -> JSONResponse:
+    return _reply(
+        {"schemaVersion": 1, "code": "forbidden", "message": "Student access is required."}, 403
+    )
 
 
 def _clear_session(response: JSONResponse) -> None:
@@ -165,17 +171,15 @@ def add_auth_routes(application: FastAPI) -> None:
             if request.url.query:
                 fail_auth("invalid_request")
             service = _service(request)
-            principal = await run_in_threadpool(
-                service.current, read_cookie(request, SESSION_COOKIE)
-            )
+            cookie = read_cookie(request, SESSION_COOKIE)
+            principal = await run_in_threadpool(service.current, cookie)
             if principal is None:
+                discard_private_setup(request, service.codec().session_digest(cookie))
                 fail_auth("unauthorized")
-            return _reply(
-                {
-                    "authenticated": True,
-                    "isAdmin": service.policy.is_admin_hash(principal.email_hash),
-                }
-            )
+            is_admin = service.policy.is_admin_hash(principal.email_hash)
+            if is_admin:
+                discard_private_setup(request, service.codec().session_digest(cookie))
+            return _reply({"authenticated": True, "isAdmin": is_admin})
 
         return await _safe(operation)
 
@@ -186,12 +190,7 @@ def add_auth_routes(application: FastAPI) -> None:
             service = _service(request)
             LogoutInput.parse(await _read(request, allow_empty=True))
             cookie = read_cookie(request, SESSION_COOKIE)
-            digest = service.codec().session_digest(cookie)
-            cleanup: Callable[[str], None] | None = getattr(
-                request.app.state, "private_setup_cleanup", None
-            )
-            if digest is not None and cleanup is not None:
-                cleanup(digest)
+            discard_private_setup(request, service.codec().session_digest(cookie))
             await run_in_threadpool(service.logout, cookie)
             return _reply({"authenticated": False, "isAdmin": False})
 

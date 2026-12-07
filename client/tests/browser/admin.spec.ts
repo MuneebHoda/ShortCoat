@@ -11,11 +11,14 @@ async function install(page: Page, status = 200) {
   const grants: { email: string; requestId: string }[] = [];
   const filters: URLSearchParams[] = [];
   const consoleText: string[] = [];
+  const paths: string[] = [];
+  let signedIn = status !== 401;
   page.on("console", (message) => consoleText.push(message.text()));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
+    paths.push(path);
     if (path === "/api/events") return route.fulfill({ status: 204 });
     if (path === "/api/config")
       return route.fulfill({
@@ -51,9 +54,13 @@ async function install(page: Page, status = 200) {
       });
     if (path === "/api/auth/me")
       return route.fulfill({
-        status: status === 401 ? 401 : 200,
+        status: signedIn ? 200 : 401,
         json: { authenticated: true, isAdmin: status === 200 },
       });
+    if (path === "/api/auth/logout") {
+      signedIn = false;
+      return route.fulfill({ json: { authenticated: false, isAdmin: false } });
+    }
     if (path === "/api/allowance")
       return route.fulfill({
         json: {
@@ -101,7 +108,11 @@ async function install(page: Page, status = 200) {
     }
     return route.fulfill({ status: 404, json: { code: "unavailable" } });
   });
-  return { grants, filters, consoleText };
+  function loseAccess(denial: 401 | 403) {
+    status = denial;
+    signedIn = denial !== 401;
+  }
+  return { grants, filters, consoleText, paths, loseAccess };
 }
 
 test("admin filters, aggregate export and retry-safe pilot tools", async ({
@@ -109,6 +120,14 @@ test("admin filters, aggregate export and retry-safe pilot tools", async ({
 }, info) => {
   const state = await install(page);
   await page.goto("/admin");
+  await expect(page.getByRole("form", { name: "Sign-in codes" })).toBeVisible();
+  await expect(
+    page.getByRole("form", { name: "Session grants" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  expect(state.filters).toHaveLength(0);
+  await page.getByRole("button", { name: "Reports & analytics" }).click();
   await expect(page.getByRole("table")).toHaveCount(15);
   await expect(page.getByText("Draft content in use")).toBeVisible();
   await page.getByLabel("From (UTC)").fill("2026-11-01");
@@ -126,6 +145,7 @@ test("admin filters, aggregate export and retry-safe pilot tools", async ({
   await page.getByRole("button", { name: "Export aggregate CSV" }).click();
   expect((await download).suggestedFilename()).toBe("shortcoat-aggregates.csv");
   expect(state.filters.at(-1)?.get("specialty")).toBe("general-surgery");
+  await page.getByRole("button", { name: "Access & grants" }).click();
   await page.getByLabel("Email for sign-in code").fill(email);
   await page.getByRole("button", { name: "Generate sign-in code" }).click();
   await expect(page.getByText(code, { exact: true })).toBeVisible();
@@ -137,7 +157,7 @@ test("admin filters, aggregate export and retry-safe pilot tools", async ({
     page.getByRole("button", { name: "Retry the same grant" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Apply filters" }),
+    page.getByRole("button", { name: "Reports & analytics" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "Retry the same grant" }).click();
   await expect(page.getByText("One extra interview granted.")).toBeVisible();
@@ -161,23 +181,128 @@ test("admin filters, aggregate export and retry-safe pilot tools", async ({
     ),
   ).toBe(true);
   await page
-    .getByRole("heading", { name: "Pilot dashboard" })
+    .getByRole("heading", { name: "Administration" })
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("admin-mobile.png") });
 });
 
-for (const status of [401, 403]) {
+test("staff can switch sections by keyboard on a narrow screen without retaining a code", async ({
+  page,
+  browserName,
+}) => {
+  // Safari's default macOS keyboard mode uses Option+Tab for clickable controls.
+  const tab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  const state = await install(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/setup");
+  await expect(page).toHaveURL(/\/admin$/);
+  const access = page.getByRole("button", { name: "Access & grants" });
+  const reports = page.getByRole("button", { name: "Reports & analytics" });
+  const admission = page.getByRole("button", {
+    name: "Interview availability",
+  });
+  await expect(access).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Email for sign-in code").fill(email);
+  await page.getByLabel("Email for sign-in code").press("Enter");
+  await expect(page.getByText(code, { exact: true })).toBeVisible();
+  await access.focus();
+  await page.keyboard.press(tab);
+  await expect(reports).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reports).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("table")).toHaveCount(15);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  await page.keyboard.press(tab);
+  await expect(admission).toBeFocused();
+  await page.keyboard.press(`Shift+${tab}`);
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(access).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Email for sign-in code")).toHaveValue("");
+  await expect(
+    page.getByRole("form", { name: "Session grants" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  expect(
+    state.paths.filter((path) =>
+      /^\/api\/(allowance|privacy|interview|survey|cv)\b/.test(path),
+    ),
+  ).toEqual([]);
+  await expect(
+    page.locator('a[href^="/setup"], a[href^="/interview"]'),
+  ).toHaveCount(0);
+  await page.getByLabel("Email for sign-in code").fill(email);
+  await page.getByLabel("Email for sign-in code").press("Enter");
+  await expect(page.getByText(code, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Staff sign-in" }),
+  ).toBeVisible();
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("form", { name: "Session grants" })).toHaveCount(
+    0,
+  );
+});
+
+for (const status of [401, 403] as const) {
+  test(`rechecks the staff session on an administrative API ${status}`, async ({
+    page,
+  }) => {
+    const state = await install(page);
+    await page.goto("/admin");
+    await page.getByLabel("Email for sign-in code").fill(email);
+    await page.getByLabel("Email for sign-in code").press("Enter");
+    await expect(page.getByText(code, { exact: true })).toBeVisible();
+    state.loseAccess(status);
+    const recheck = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/auth/me",
+    );
+    await page.getByLabel("Email for extra interview").fill(email);
+    await page.getByLabel("Email for extra interview").press("Enter");
+    await recheck;
+    if (status === 401) {
+      await expect(
+        page.getByRole("heading", { name: "Staff sign-in" }),
+      ).toBeVisible();
+    } else {
+      await expect(
+        page.getByRole("link", { name: "Return to overview" }),
+      ).toBeVisible();
+      await expect(page.getByRole("alert")).toContainText(
+        "Administrator access is required.",
+      );
+    }
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("form", { name: "Session grants" }),
+    ).toHaveCount(0);
+    expect(state.paths).not.toContain("/api/allowance");
+  });
+
   test(`admin API denial ${status} leaves no metrics or mutation forms`, async ({
     page,
   }) => {
     await install(page, status);
     await page.goto("/admin");
     await expect(
-      page.getByRole("heading", { name: "Pilot dashboard" }),
+      page.getByRole("heading", { name: "Administration" }),
     ).toBeVisible();
     await expect(page.getByRole("alert")).toContainText(
       status === 401
-        ? "Sign in to access the pilot dashboard."
+        ? "Sign in to access administration."
         : "Administrator access is required.",
     );
     await expect(page.getByRole("table")).toHaveCount(0);
