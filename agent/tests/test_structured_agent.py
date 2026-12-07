@@ -47,7 +47,12 @@ class FakeCoordinator:
         self._event("respond")
         return None
 
-    async def record_answer(self, text: str) -> Transition:
+    def schedule_response(self, turn_id: int, stopped_speaking_at: float | None = None) -> None:
+        self._event("schedule_response")
+
+    async def record_answer(
+        self, text: str, *, message_id: str, started_speaking_at: float | None
+    ) -> Transition:
         self.answers.append(text)
         self._event("record_answer")
         return Transition(make_state(FakeClock()), self.accepted)
@@ -89,7 +94,13 @@ def test_hooks_prepare_greet_record_accepted_answers_and_close_once() -> None:
         await agent.on_enter()
         await invoke(agent, "on_user_turn_completed")
         await agent.on_exit()
-        assert coordinator.events == ["prepare", "respond", "record_answer", "respond", "aclose"]
+        assert coordinator.events == [
+            "prepare",
+            "respond",
+            "record_answer",
+            "schedule_response",
+            "aclose",
+        ]
         assert coordinator.answers == [PRIVATE]
 
     asyncio.run(scenario())
@@ -259,7 +270,7 @@ def test_pinned_sdk_none_override_gates_both_automatic_generation_paths() -> Non
                 metrics=_EndOfTurnMetrics(None, None, None, None),
             ),
         )
-        assert coordinator.events == ["record_answer", "respond"]
+        assert coordinator.events == ["record_answer", "schedule_response"]
         assert coordinator.answers == [PRIVATE]
         assert activity._speech_tasks == []
         assert model.calls == 0

@@ -91,6 +91,7 @@ Rejection = Literal[
     "not_answering",
 ]
 _NS = 1_000_000_000
+NO_ANSWER_SECONDS = 20
 _ORDER: tuple[Block, ...] = (
     "open",
     "competency",
@@ -302,7 +303,7 @@ class InterviewState:
             and not self.muted
             and not self.disconnected
             and not self.end_confirmation_pending
-            and self.silence_ns >= 20 * _NS
+            and self.silence_ns >= NO_ANSWER_SECONDS * _NS
         )
 
     @property

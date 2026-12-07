@@ -2,9 +2,12 @@
 
 import asyncio
 import hashlib
+import math
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from typing import Literal, Protocol, cast
 from uuid import UUID
 
@@ -22,6 +25,7 @@ from matchwise_core.interview_contracts import (
 )
 
 from .interview import InterviewCoordinator, TerminalSnapshot, TurnResult
+from .latency import LatencyCollector
 from .lifecycle import PostInterviewLease, ReportConsumer, bounded, consume_report
 from .prompts import ConversationTurn
 from .state import Action, ActionKind, Clock, EndReason, InterviewState, Transition
@@ -80,6 +84,7 @@ class InterviewRuntime:
         report_consumer: ReportConsumer | None = None,
         evaluator_inputs: EvaluatorInputs | None = None,
         observer: TimingObserver | None = None,
+        latency: LatencyCollector | None = None,
     ) -> None:
         self._observer = observer
         if interview_id.version != 4:
@@ -98,7 +103,14 @@ class InterviewRuntime:
         self._consumer_task: asyncio.Task[None] | None = None
         self._runner: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[None]] = set()
-        self._responses: set[asyncio.Task[None]] = set()
+        self._response: asyncio.Task[None] | None = None
+        self._pending_reply: tuple[int, bool, float | None] | None = None
+        self._latency = latency
+        self._seen_messages: OrderedDict[str, None] = OrderedDict()
+        self._prompt_turn = 0
+        self._prompt_advanced = False
+        self._prompt_started_at = 0.0
+        self._closing = False
         self._sequence = 0
         self._revision = 0
         self._fingerprint = self._authority(coordinator.state)
@@ -109,7 +121,8 @@ class InterviewRuntime:
         self._disposed = False
         self._busy = False
         self._recent: OrderedDict[UUID, tuple[str, ControlAck]] = OrderedDict()
-        self._publishing = asyncio.Lock()
+        self._status_task: asyncio.Task[None] | None = None
+        self._pending_status: InterviewStatus | None = None
         try:
             coordinator.bind_runtime(
                 on_audio_started=self._on_audio_started,
@@ -197,6 +210,12 @@ class InterviewRuntime:
 
     def _on_audio_started(self) -> None:
         state = self.coordinator.state
+        if state.stage == "speaking" and state.output_kind not in {"nudge", "reply"}:
+            if state.turn_id != self._prompt_turn:
+                self._prompt_advanced = self._prompt_turn != 0
+                self._prompt_turn = state.turn_id
+                # The SDK stamps user speech boundaries with Unix time, independently of EOT.
+                self._prompt_started_at = time.time()
         if (
             not self._started
             and state.block == "open"
@@ -206,7 +225,7 @@ class InterviewRuntime:
             self._started = True
             elapsed = self.coordinator.state.active_elapsed_seconds
             self._spawn(lambda: bounded(lambda: self.lifecycle.progress("started", elapsed), 31))
-        self._spawn(self.publish_status)
+        self._queue_status()
 
     def _on_caption(self, turn: ConversationTurn) -> None:
         if self._observer is not None:
@@ -221,19 +240,30 @@ class InterviewRuntime:
             return
         snapshot = replace(snapshot, evaluator_inputs=self._evaluator_inputs)
         self._evaluator_inputs = None
+        self._queue_status()
         self._lease = PostInterviewLease(snapshot, self.clock)
         if self._consumer is None:
             self._lease.dispose()
         else:
             self._consumer_task = asyncio.create_task(consume_report(self._consumer, self._lease))
 
-    async def publish_status(self) -> None:
-        async with self._publishing:
-            self._sequence += 1
-            value = self.snapshot()
-            if await bounded(lambda: self.transport.status(value)):
-                self._last_status = self.clock.now()
+    def _queue_status(self) -> None:
         self._sync_input()
+        self._sequence += 1
+        self._pending_status = self.snapshot()
+        self._last_status = self.clock.now()
+        if self._status_task is None or self._status_task.done():
+            self._status_task = asyncio.create_task(self._send_status())
+
+    async def _send_status(self) -> None:
+        # While a send is in flight only the latest authoritative state matters.
+        while self._pending_status is not None:
+            status, self._pending_status = self._pending_status, None
+            await bounded(partial(self.transport.status, status))
+
+    async def publish_status(self) -> None:
+        self._queue_status()
+        await asyncio.sleep(0)
 
     async def publish_error(self, code: ErrorCode) -> None:
         self._sequence += 1
@@ -268,13 +298,74 @@ class InterviewRuntime:
         await self.publish_status()
         return result
 
-    async def record_answer(self, text: str) -> Transition:
-        return await self.submit_spoken_answer(text)
+    async def record_answer(
+        self, text: str, *, message_id: str, started_speaking_at: float | None
+    ) -> Transition:
+        state = self.coordinator.state
+        if message_id in self._seen_messages:
+            return Transition(state, False, reason="duplicate")
+        self._seen_messages[message_id] = None
+        if len(self._seen_messages) > 128:
+            self._seen_messages.popitem(last=False)
+        if started_speaking_at is not None:
+            if (
+                not math.isfinite(started_speaking_at)
+                or started_speaking_at < self._prompt_started_at
+            ):
+                return Transition(state, False, reason="not_ready")
+        else:
+            onset_turn = self.coordinator.speech_turn_id
+            if (onset_turn is None and self._prompt_advanced) or (
+                onset_turn is not None and onset_turn not in {self._prompt_turn, state.turn_id}
+            ):
+                return Transition(state, False, reason="not_ready")
+        return await self.submit_spoken_answer(text, expected_turn_id=state.turn_id)
 
-    async def submit_spoken_answer(self, text: str) -> Transition:
-        result = await self.coordinator.record_answer(text, typed=False)
-        await self.publish_status()
+    async def submit_spoken_answer(
+        self, text: str, *, expected_turn_id: int | None = None
+    ) -> Transition:
+        result = await self.coordinator.record_answer(
+            text, typed=False, expected_turn_id=expected_turn_id
+        )
+        self._queue_status()
         return result
+
+    def schedule_response(
+        self, turn_id: int, stopped_speaking_at: float | None = None, *, typed: bool = False
+    ) -> None:
+        if self._closing or not self._reply_current(turn_id):
+            return
+        self._pending_reply = turn_id, typed, stopped_speaking_at
+        if self._response is None or self._response.done():
+            self._response = asyncio.create_task(self._run_responses())
+
+    def _reply_current(self, turn_id: int) -> bool:
+        state = self.coordinator.state
+        return (
+            state.turn_id == turn_id
+            and state.stage == "answered"
+            and not state.paused
+            and not state.disconnected
+            and state.end_reason is None
+        )
+
+    async def _run_responses(self) -> None:
+        try:
+            while self._pending_reply is not None:
+                (turn_id, typed, stopped_at), self._pending_reply = self._pending_reply, None
+                if not self._reply_current(turn_id):
+                    continue
+                if self._latency is None or typed:
+                    await self.respond()
+                else:
+                    with self._latency.spoken_reply(stopped_at) as timing:
+                        result = await self.respond()
+                        if result.code in {"cancelled", "provider_failed", "closed"}:
+                            timing.abort()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await self.provider_failure()
 
     def _authorize(self, caller: str, interview_id: UUID) -> None:
         if caller != self.student_identity or interview_id != self.interview_id:
@@ -331,23 +422,19 @@ class InterviewRuntime:
             try:
                 if method in {"mw.end", "mw.pause", "mw.mute"}:
                     self.transport.input_enabled(False)
-                async with asyncio.timeout(10):
-                    if method == "mw.end":
-                        result = await self.coordinator.confirmed_end()
-                    else:
-                        kind = cast(ActionKind, method.removeprefix("mw."))
-                        result = await self.coordinator.handle(Action(kind, source="student"))
+                if method == "mw.end":
+                    result = await self.coordinator.confirmed_end()
+                else:
+                    kind = cast(ActionKind, method.removeprefix("mw."))
+                    result = await self.coordinator.handle(Action(kind, source="student"))
                 code = (
                     "accepted"
                     if result.accepted
                     else ("duplicate" if result.reason == "duplicate" else "invalid_state")
                 )
-            except TimeoutError:
-                await self.provider_failure()
-                code = "ended" if self.coordinator.state.end_reason is not None else "invalid_state"
             finally:
                 self._busy = False
-        await self.publish_status()
+        self._queue_status()
         return self._remember(request.request_id, signature, self._ack(request.request_id, code))
 
     async def typed(self, request: TypedInput, sender_identity: str) -> ControlAck:
@@ -376,19 +463,8 @@ class InterviewRuntime:
             finally:
                 self._busy = False
             if result.accepted:
-
-                async def reply() -> None:
-                    try:
-                        await self.respond()
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception:
-                        await self.provider_failure()
-
-                task = asyncio.create_task(reply())
-                self._responses.add(task)
-                task.add_done_callback(self._responses.discard)
-        await self.publish_status()
+                self.schedule_response(result.state.turn_id, typed=True)
+        self._queue_status()
         return self._remember(request.request_id, signature, self._ack(request.request_id, code))
 
     async def participant_disconnected(self, identity: str) -> None:
@@ -415,11 +491,7 @@ class InterviewRuntime:
     async def poll_once(self) -> None:
         previous = self._fingerprint
         if self.coordinator.state.end_reason is None and self.coordinator.ready:
-            try:
-                async with asyncio.timeout(10):
-                    await self.coordinator.tick()
-            except TimeoutError:
-                await self.provider_failure()
+            await self.coordinator.tick()
         self._refresh_revision()
         if self._observer is not None:
             current = self.coordinator.state
@@ -473,6 +545,8 @@ class InterviewRuntime:
                 raise asyncio.CancelledError from None
             self._terminal_post.result()
         if self.closed and not self._disposed:
+            if self._status_task is not None:
+                await asyncio.shield(self._status_task)
             self._disposed = True
             self._sync_input()
             self.transport.disposed()
@@ -492,6 +566,8 @@ class InterviewRuntime:
         # A setup original belongs to evaluation, never to the live coordinator.
         # Shutdown disposes it even if ending has not reached a terminal snapshot.
         self._evaluator_inputs = None
+        self._closing = True
+        self._pending_reply = None
         if self._runner is not None and self._runner is not asyncio.current_task():
             self._runner.cancel()
             await asyncio.gather(self._runner, return_exceptions=True)
@@ -503,14 +579,11 @@ class InterviewRuntime:
         if self._consumer_task is not None:
             self._consumer_task.cancel()
             await asyncio.gather(self._consumer_task, return_exceptions=True)
-        for task in tuple(self._responses):
-            if task is not asyncio.current_task():
-                task.cancel()
-        if self._responses:
-            await asyncio.gather(
-                *(task for task in self._responses if task is not asyncio.current_task()),
-                return_exceptions=True,
-            )
+        if self._response is not None and self._response is not asyncio.current_task():
+            self._response.cancel()
+            await asyncio.gather(self._response, return_exceptions=True)
+        if self._status_task is not None:
+            await asyncio.shield(self._status_task)
         for task in tuple(self._tasks):
             task.cancel()
         if self._tasks:
@@ -519,3 +592,4 @@ class InterviewRuntime:
         await bounded(self.transport.aclose)
         await bounded(self.lifecycle.aclose)
         self._recent.clear()
+        self._seen_messages.clear()

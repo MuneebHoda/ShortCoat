@@ -18,6 +18,7 @@ from livekit.agents.voice.events import AgentStateChangedEvent
 from livekit.agents.voice.io import PlaybackFinishedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
 
+from .latency import observe_guarded_audio
 from .privacy import sdk_log_guard
 
 StartedCallback = Callable[[], Awaitable[None]]
@@ -372,6 +373,12 @@ class LiveKitSpeech:
                         and finished is not None
                     ):
                         evidence = _playout_evidence(handle, text, finished)
+                if not handle.interrupted and evidence != "not_started":
+                    # A text-only or ambiguous SDK handle cannot establish first audio.
+                    message = handle.chat_items[0] if evidence == "sdk_complete" else None
+                    observe_guarded_audio(
+                        message.metrics if isinstance(message, llm.ChatMessage) else None
+                    )
                 result = PlaybackResult(started, complete, spoken if started else "", evidence)
             except asyncio.CancelledError:
                 cancelled = True
