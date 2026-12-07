@@ -50,7 +50,7 @@ export type MicrophoneSnapshot = Readonly<{
 export interface MicrophoneController {
   snapshot(): MicrophoneSnapshot;
   subscribe(listener: () => void): () => void;
-  startMicrophone(event: Event): Promise<void>;
+  startMicrophone(event: Event, connected?: Promise<void>): Promise<void>;
   replaceMicrophone(event: Event): Promise<void>;
   setMuted(muted: boolean): Promise<void>;
   stopMicrophone(): Promise<void>;
@@ -129,6 +129,7 @@ export function createMicrophoneController(
   let generation = 0;
   let disposed = false;
   let startOperation: Promise<void> | undefined;
+  let cancelJoinCapture: (() => void) | undefined;
   let replacementOperation: Promise<void> | undefined;
   let disposal: Promise<void> | undefined;
 
@@ -178,16 +179,19 @@ export function createMicrophoneController(
     return stopped;
   }
 
-  function waitForReconnect(): Promise<void> {
-    if (room.state !== ConnectionState.Reconnecting) return Promise.resolve();
+  function waitForReconnect(signal?: AbortSignal): Promise<void> {
+    if (room.state !== ConnectionState.Reconnecting || signal?.aborted)
+      return Promise.resolve();
     return new Promise<void>((resolve) => {
       const settled = () => {
         room.off(RoomEvent.Reconnected, settled);
         room.off(RoomEvent.Disconnected, settled);
+        signal?.removeEventListener("abort", settled);
         resolve();
       };
       room.on(RoomEvent.Reconnected, settled);
       room.on(RoomEvent.Disconnected, settled);
+      signal?.addEventListener("abort", settled, { once: true });
       if (room.state !== ConnectionState.Reconnecting) settled();
     });
   }
@@ -220,6 +224,7 @@ export function createMicrophoneController(
   }
 
   function invalidate(): number {
+    cancelJoinCapture?.();
     startOperation = undefined;
     replacementOperation = undefined;
     return ++generation;
@@ -246,8 +251,8 @@ export function createMicrophoneController(
     resource.removeEnded = () => raw.removeEventListener("ended", onEnded);
   }
 
-  function reserve(): void {
-    if (room.state !== ConnectionState.Connected) {
+  function reserve(beforeConnection = false): void {
+    if (!beforeConnection && room.state !== ConnectionState.Connected) {
       throw new MediaError("room_disconnected");
     }
     if (owners.has(room) && owners.get(room) !== owner) {
@@ -262,15 +267,65 @@ export function createMicrophoneController(
     owners.set(room, owner);
   }
 
-  async function acquire(epoch: number): Promise<void> {
+  function captureForJoin(
+    permission: Promise<MediaStream>,
+    connected: Promise<boolean>,
+  ): Promise<MediaStream> {
+    // Permission and authenticated connection settle independently. A browser
+    // can grant the original request even after the student has left.
+    return new Promise((resolve, reject) => {
+      let waiting = true;
+      let held: MediaStream | undefined;
+      const reconnect = new AbortController();
+      const fail = (error: unknown) => {
+        if (!waiting) return;
+        waiting = false;
+        reconnect.abort();
+        cancelJoinCapture = undefined;
+        reject(
+          held && !stopStream(held) ? new MediaError("release_failed") : error,
+        );
+      };
+      cancelJoinCapture = () => fail(new MediaError("cancelled"));
+      const capture = permission.then((stream) => {
+        if (!waiting) {
+          stopStream(stream);
+          return;
+        }
+        held = stream;
+        validateCapture(stream);
+      });
+      const ready = connected.then((ok) => {
+        if (!ok) throw new MediaError("room_disconnected");
+      });
+      void Promise.all([capture, ready]).then(async () => {
+        if (waiting && room.state === ConnectionState.Reconnecting) {
+          await waitForReconnect(reconnect.signal);
+        }
+        if (!waiting || !held) return;
+        waiting = false;
+        cancelJoinCapture = undefined;
+        resolve(held);
+      }, fail);
+    });
+  }
+
+  async function acquire(
+    epoch: number,
+    connected?: Promise<boolean>,
+  ): Promise<void> {
     let stream: MediaStream | undefined;
     let resource: OwnedMicrophone | undefined;
     let phase: "capture" | "publication" = "capture";
     try {
       update("requesting");
       if (cancelled(epoch)) throw new MediaError("cancelled");
-      stream = await getMediaDevices().getUserMedia(microphoneConstraints);
+      const permission = getMediaDevices().getUserMedia(microphoneConstraints);
+      stream = connected
+        ? await captureForJoin(permission, connected)
+        : await permission;
       if (cancelled(epoch)) throw new MediaError("cancelled");
+      reserve();
       const raw = validateCapture(stream);
       phase = "publication";
       const local = new LocalAudioTrack(
@@ -329,7 +384,14 @@ export function createMicrophoneController(
     }
   }
 
-  function startMicrophone(event: Event): Promise<void> {
+  function startMicrophone(
+    event: Event,
+    connected?: Promise<void>,
+  ): Promise<void> {
+    const ready = connected?.then(
+      () => true,
+      () => false,
+    );
     requireUserGesture(event);
     if (disposed) return Promise.reject(new MediaError("disposed"));
     if (startOperation) return startOperation;
@@ -340,7 +402,7 @@ export function createMicrophoneController(
       return Promise.reject(new MediaError("microphone_ended"));
     }
     try {
-      reserve();
+      reserve(ready !== undefined);
     } catch (error) {
       const code =
         error instanceof MediaError ? error.code : "publication_failed";
@@ -348,7 +410,7 @@ export function createMicrophoneController(
       return Promise.reject(new MediaError(code));
     }
     const epoch = ++generation;
-    const operation = acquire(epoch);
+    const operation = acquire(epoch, ready);
     startOperation = operation;
     const clear = () => {
       if (startOperation === operation) startOperation = undefined;

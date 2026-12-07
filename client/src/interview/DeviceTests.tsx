@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import { stopStream } from "../media/capture";
 
 /**
  * Device check (#114, PRD section 6 step 6): a speaker tone, a local microphone
@@ -38,20 +45,27 @@ const defaultEnvironment: DeviceTestEnvironment = {
 
 const MIC_TEST_MS = 10_000;
 
+export interface DeviceTestsHandle {
+  stop(): void;
+}
+
 export function DeviceTests({
   environment = defaultEnvironment,
+  testRef,
 }: {
   environment?: DeviceTestEnvironment;
+  testRef?: Ref<DeviceTestsHandle>;
 }) {
   const [speaker, setSpeaker] = useState<
     "idle" | "playing" | "played" | "failed"
   >("idle");
   const [mic, setMic] = useState<
-    "idle" | "listening" | "heard" | "quiet" | "failed"
+    "idle" | "requesting" | "listening" | "heard" | "quiet" | "failed"
   >("idle");
   const [level, setLevel] = useState(0);
   const stopMic = useRef<(() => void) | null>(null);
 
+  useImperativeHandle(testRef, () => ({ stop: () => stopMic.current?.() }), []);
   useEffect(() => () => stopMic.current?.(), []);
 
   function playTone() {
@@ -80,48 +94,50 @@ export function DeviceTests({
 
   async function testMicrophone() {
     stopMic.current?.();
-    setMic("listening");
+    setMic("requesting");
     setLevel(0);
-    let stream: MediaStream;
-    try {
-      stream = await environment.getUserMedia({ audio: true, video: false });
-    } catch {
-      setMic("failed");
-      return;
-    }
-    let context: AudioContextLike;
-    try {
-      context = environment.audioContext();
-    } catch {
-      for (const track of stream.getTracks()) track.stop();
-      setMic("failed");
-      return;
-    }
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 512;
-    context.createMediaStreamSource(stream).connect(analyser);
-    const samples = new Uint8Array(analyser.fftSize);
+    let stream: MediaStream | undefined;
+    let context: AudioContextLike | undefined;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     let heard = false;
-    let peak = 0;
-    const interval = setInterval(() => {
-      analyser.getByteTimeDomainData(samples);
-      let sum = 0;
-      for (const value of samples) sum += ((value - 128) / 128) ** 2;
-      const rms = Math.sqrt(sum / samples.length);
-      peak = Math.max(peak, rms);
-      setLevel(Math.min(1, rms * 4));
-      if (rms > 0.04) heard = true;
-    }, 100);
-    const timeout = setTimeout(() => stopMic.current?.(), MIC_TEST_MS);
-    stopMic.current = () => {
+    const stop = () => {
+      stopMic.current = null;
       clearInterval(interval);
       clearTimeout(timeout);
-      for (const track of stream.getTracks()) track.stop();
-      void context.close().catch(() => undefined);
-      stopMic.current = null;
+      if (stream) stopStream(stream);
+      void context?.close().catch(() => undefined);
       setLevel(0);
-      setMic(heard || peak > 0.04 ? "heard" : "quiet");
+      setMic(stream ? (heard ? "heard" : "quiet") : "idle");
     };
+    stopMic.current = stop;
+    try {
+      stream = await environment.getUserMedia({ audio: true, video: false });
+      if (stopMic.current !== stop) {
+        stopStream(stream);
+        return;
+      }
+      context = environment.audioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      setMic("listening");
+      interval = setInterval(() => {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const value of samples) sum += ((value - 128) / 128) ** 2;
+        const rms = Math.sqrt(sum / samples.length);
+        setLevel(Math.min(1, rms * 4));
+        if (rms > 0.04) heard = true;
+      }, 100);
+      timeout = setTimeout(stop, MIC_TEST_MS);
+    } catch {
+      if (stopMic.current === stop) {
+        stop();
+        setMic("failed");
+      }
+    }
   }
 
   return (
@@ -149,7 +165,7 @@ export function DeviceTests({
         </span>
       </p>
       <p>
-        {mic === "listening" ? (
+        {mic === "requesting" || mic === "listening" ? (
           <button
             className="button button-small button-outline"
             type="button"
@@ -167,15 +183,17 @@ export function DeviceTests({
           </button>
         )}{" "}
         <span role="status">
-          {mic === "listening"
-            ? "Say a few words. Nothing is recorded or sent."
-            : mic === "heard"
-              ? "We could hear you."
-              : mic === "quiet"
-                ? "We could not hear you. Check your microphone, or type your answers instead."
-                : mic === "failed"
-                  ? "Microphone access was not available. You can type your answers."
-                  : ""}
+          {mic === "requesting"
+            ? "Waiting for microphone permission."
+            : mic === "listening"
+              ? "Say a few words. Nothing is recorded or sent."
+              : mic === "heard"
+                ? "We could hear you."
+                : mic === "quiet"
+                  ? "We could not hear you. Check your microphone, or type your answers instead."
+                  : mic === "failed"
+                    ? "Microphone access was not available. You can type your answers."
+                    : ""}
         </span>
       </p>
       {mic === "listening" && (

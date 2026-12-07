@@ -147,10 +147,9 @@ describe("application routes", () => {
     expect(screen.getByText("Connection closed")).toBeTruthy();
     expect(screen.queryByText("Listening to you")).toBeNull();
     expect(
-      screen.getByRole<HTMLButtonElement>("button", {
-        name: "Enable microphone / audio",
-      }).disabled,
-    ).toBe(true);
+      screen.queryByRole("button", { name: "Enable microphone" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enable sound" })).toBeNull();
     await controller.dispose();
   });
 
@@ -178,7 +177,7 @@ describe("application routes", () => {
       );
     });
     const startButton = await screen.findByRole("button", {
-      name: "Start interview",
+      name: "Join with microphone",
     });
     await act(async () => {
       fireEvent.click(startButton);
@@ -233,7 +232,10 @@ describe("application routes", () => {
         onPreview={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Join with microphone" }),
+    );
+    await waitFor(() => expect(signal).toBeDefined());
     view.unmount();
     expect(signal?.aborted).toBe(true);
     await act(async () => {
@@ -274,7 +276,7 @@ describe("application routes", () => {
       if (path === "/setup/device-check") {
         expect(
           screen.getByRole<HTMLButtonElement>("button", {
-            name: "Start interview",
+            name: "Join with microphone",
           }).disabled,
         ).toBe(true);
       } else if (path !== "/sign-in") {

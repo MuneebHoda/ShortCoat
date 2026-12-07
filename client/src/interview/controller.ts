@@ -52,7 +52,8 @@ export interface InterviewController {
   readonly camera?: CameraPresence;
   snapshot(): InterviewSnapshot;
   subscribe(listener: () => void): () => void;
-  start(event: Event): Promise<boolean>;
+  start(event: Event, mode?: "microphone" | "text"): Promise<boolean>;
+  enableSound(): Promise<void>;
   enableMicrophone(event: Event): Promise<void>;
   control(method: ControlMethod, confirmed?: boolean): Promise<void>;
   sendAnswer(text: string): Promise<boolean>;
@@ -111,6 +112,7 @@ export function createInterviewController(options: {
   let unsubscribeTransport: (() => void) | undefined;
   let unsubscribeMicrophone: (() => void) | undefined;
   let epoch = 0;
+  let playbackRevision = 0;
   let disposed = false;
   let failed = false;
   let abortStart: AbortController | undefined;
@@ -238,7 +240,13 @@ export function createInterviewController(options: {
   }
 
   function receive(event: TransportEvent): void {
-    if (terminal() || !binding) return;
+    if (terminal()) return;
+    if (event.kind === "playback") {
+      playbackRevision++;
+      update({ audioReady: event.ready });
+      return;
+    }
+    if (!binding) return;
     if (event.kind === "failed") {
       reports.fail();
       camera?.dispose();
@@ -420,6 +428,47 @@ export function createInterviewController(options: {
     }
   }
 
+  async function enableSound(): Promise<void> {
+    if (!transport || terminal()) return;
+    const revision = ++playbackRevision;
+    const operationEpoch = epoch;
+    let ready = false;
+    try {
+      await bounded(transport.startAudio(), controlWait);
+      ready = true;
+    } catch {
+      // The view offers a fresh sound-only gesture while playback is blocked.
+    }
+    if (
+      operationEpoch === epoch &&
+      revision === playbackRevision &&
+      !terminal()
+    )
+      update({ audioReady: ready });
+  }
+
+  async function enableMicrophone(
+    event: Event,
+    connected?: Promise<void>,
+  ): Promise<void> {
+    if (!transport || terminal()) return;
+    const operationEpoch = epoch;
+    const unavailable =
+      "Microphone unavailable. You can type your answers, or enable the microphone when ready.";
+    try {
+      await transport.microphone.startMicrophone(event, connected);
+      if (
+        operationEpoch === epoch &&
+        !terminal() &&
+        state.notice === unavailable
+      )
+        update({ notice: null });
+    } catch {
+      if (operationEpoch === epoch && !terminal())
+        update({ notice: unavailable });
+    }
+  }
+
   const controller: InterviewController = {
     reports,
     ...(camera ? { camera } : {}),
@@ -428,7 +477,7 @@ export function createInterviewController(options: {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async start(event) {
+    async start(event, mode = "microphone") {
       if (
         disposed ||
         !options.startClient ||
@@ -462,49 +511,49 @@ export function createInterviewController(options: {
         update({ microphone: current.microphone.snapshot() }),
       );
       update({ stage: "starting", error: null, notice: null });
-      // This invocation precedes all network awaits and remains in the Start gesture.
-      const unlocked = current.startAudio().then(
-        () => true,
-        () => false,
-      );
-      try {
-        const response = await bounded(
-          options.startClient.start(abortStart.signal),
-          15_000,
-        );
-        if (operationEpoch !== epoch || disposed) return false;
+      const startClient = options.startClient;
+      const signal = abortStart.signal;
+      // Both media APIs run inside the click. Only publication needs the room.
+      const connected = Promise.resolve().then(async () => {
+        signal.throwIfAborted();
+        const response = await bounded(startClient.start(signal), 15_000);
+        signal.throwIfAborted();
         binding = response;
         reports.bind(current, response);
         await bounded(current.connect(response), 15_000);
-        if (operationEpoch !== epoch || disposed) return false;
+        signal.throwIfAborted();
+        if (operationEpoch !== epoch || terminal())
+          throw new Error("Interview closed.");
+      });
+      if (mode === "microphone") void enableMicrophone(event, connected);
+      void enableSound();
+      try {
+        await connected;
+        if (operationEpoch !== epoch || terminal()) return false;
         update({
-          stage: state.status ? "active" : "waiting",
+          stage: state.status ? state.stage : "waiting",
           microphone: current.microphone.snapshot(),
         });
         camera?.begin();
         setFreshness();
-        const audioReady = await bounded(unlocked, controlWait).catch(
-          () => false,
-        );
-        if (operationEpoch !== epoch || terminal()) return false;
-        update({ audioReady });
-        if (!audioReady)
-          update({
-            error: "Tap Enable microphone / audio to allow interview sound.",
-          });
-        await this.enableMicrophone(event);
         void acquireWake();
         return true;
       } catch (error) {
+        if (operationEpoch !== epoch || terminal()) return false;
+        epoch++;
         reports.fail();
         abortStart.abort();
         unsubscribeTransport?.();
         unsubscribeMicrophone?.();
         await bounded(current.dispose(), controlWait).catch(() => undefined);
-        if (operationEpoch === epoch && !disposed) {
+        if (!disposed && transport === current) {
+          transport = undefined;
           binding = undefined;
           update({
             stage: "error",
+            audioReady: false,
+            microphone: current.microphone.snapshot(),
+            notice: null,
             error:
               error instanceof StartError && error.code === "sign_in_required"
                 ? "Sign in before starting an interview."
@@ -514,40 +563,8 @@ export function createInterviewController(options: {
         return false;
       }
     },
-    async enableMicrophone(event) {
-      if (!transport || terminal()) return;
-      const current = transport;
-      const operationEpoch = epoch;
-      void bounded(current.startAudio(), controlWait).then(
-        () => {
-          if (operationEpoch === epoch && !terminal())
-            update({ audioReady: true, error: null });
-        },
-        () => {
-          if (operationEpoch === epoch && !terminal())
-            update({
-              audioReady: false,
-              error:
-                "Audio is blocked. Allow sound in this browser and try again.",
-            });
-        },
-      );
-      try {
-        await bounded(current.microphone.startMicrophone(event), 15_000);
-        if (operationEpoch !== epoch || terminal()) return;
-        update({
-          error: state.audioReady ? null : state.error,
-          microphone: current.microphone.snapshot(),
-        });
-      } catch {
-        if (operationEpoch !== epoch || terminal()) return;
-        update({
-          microphone: current.microphone.snapshot(),
-          notice:
-            "Microphone unavailable. You can type your answers, or enable the microphone when ready.",
-        });
-      }
-    },
+    enableSound,
+    enableMicrophone: (event) => enableMicrophone(event),
     control,
     async sendAnswer(text) {
       const current = state.status;

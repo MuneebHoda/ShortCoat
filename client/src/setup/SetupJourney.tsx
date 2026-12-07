@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -167,7 +168,7 @@ export function SetupJourney({
       }),
     [controller, onUnauthorized],
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.getElementById("page-title")?.focus();
   }, [pathname]);
 

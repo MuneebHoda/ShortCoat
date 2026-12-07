@@ -21,6 +21,7 @@ const tracks: MediaStreamTrack[] = [];
 const publications: { kind: string; source: TrackPublishOptions["source"] }[] =
   [];
 let denyMicrophone = false;
+let startDelayMs = 0;
 let currentTrack: LocalAudioTrack | undefined;
 const mediaListeners = new Map<string, Set<() => void>>();
 const mediaRoom: MicrophoneRoomPort = {
@@ -98,6 +99,8 @@ const controller = createInterviewController({
   startClient: {
     async start() {
       transport.operations.push("http-start-fake");
+      if (startDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, startDelayMs));
       return startResponse;
     },
   },
@@ -129,6 +132,9 @@ export function Harness() {
 
 const harness = {
   marker,
+  delayStart(ms: number) {
+    startDelayMs = ms;
+  },
   denyMicrophone(value: boolean) {
     denyMicrophone = value;
   },

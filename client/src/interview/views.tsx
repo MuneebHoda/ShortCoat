@@ -9,7 +9,7 @@ import {
 
 import { CameraDeviceCheck, CameraInterviewTile } from "../camera/CameraPanel";
 import type { InterviewController } from "./controller";
-import { DeviceTests } from "./DeviceTests";
+import { DeviceTests, type DeviceTestsHandle } from "./DeviceTests";
 import { VoicePresence } from "../ui/VoicePresence";
 import { ReportView } from "../report/ReportView";
 import { PostReportSurvey } from "../surveys";
@@ -43,6 +43,7 @@ export function DeviceCheckView({
   const terminal = state.stage === "ended" || state.stage === "error";
   const unavailable = state.stage === "unavailable" || terminal;
   const starting = state.stage === "starting";
+  const testRef = useRef<DeviceTestsHandle>(null);
   const mounted = useRef(false);
   const pendingStart = useRef(false);
   useEffect(() => {
@@ -52,6 +53,16 @@ export function DeviceCheckView({
       if (pendingStart.current) void controller.dispose();
     };
   }, [controller]);
+  function join(event: Event, mode: "microphone" | "text") {
+    if (pendingStart.current) return;
+    pendingStart.current = true;
+    testRef.current?.stop();
+    void controller.start(event, mode).then((started) => {
+      pendingStart.current = false;
+      if (mounted.current && started) onStarted();
+    });
+  }
+
   return (
     <section className="content-page device-check-page device-check-studio">
       <div className="device-studio-intro">
@@ -70,11 +81,8 @@ export function DeviceCheckView({
         </div>
       </div>
       {summary}
-      <p className="device-before-start">
-        Before you start · device access has not been tested
-      </p>
       <div className="device-check-grid">
-        {!simulated && <DeviceTests />}
+        {!simulated && <DeviceTests testRef={testRef} />}
         <div className="device-check-card">
           <span className="device-number" aria-hidden="true">
             01
@@ -83,7 +91,7 @@ export function DeviceCheckView({
           <p>
             {simulated
               ? "This demo simulates microphone and speaker readiness. No device permission is requested and no speech is captured."
-              : "Your browser asks for microphone access when you start. You can type an answer if your microphone is unavailable."}
+              : "Join with your microphone to answer aloud, or join by typing. Typing leaves your microphone off."}
           </p>
         </div>
         <div className="device-check-card">
@@ -109,13 +117,12 @@ export function DeviceCheckView({
               : "Interview start is not available yet. Approved setup and signed-in access must be ready before you begin."}
           </p>
         </div>
-      ) : (
+      ) : simulated ? (
         <p className="device-consent">
-          {simulated
-            ? "Start opens the simulated interview. Captions and responses are fixed demonstration events."
-            : "Start enables interview sound. You choose whether to enable your microphone; typing remains available."}
+          Start opens the simulated interview. Captions and responses are fixed
+          demonstration events.
         </p>
-      )}
+      ) : null}
       {state.error && (
         <p className="interview-error" role="alert">
           {state.error}
@@ -125,16 +132,25 @@ export function DeviceCheckView({
         <button
           className="button"
           disabled={unavailable || starting}
-          onClick={(event) => {
-            pendingStart.current = true;
-            void controller.start(event.nativeEvent).then((started) => {
-              pendingStart.current = false;
-              if (mounted.current && started) onStarted();
-            });
-          }}
+          onClick={(event) =>
+            join(event.nativeEvent, simulated ? "text" : "microphone")
+          }
         >
-          {starting ? "Preparing your interview…" : "Start interview"}
+          {starting
+            ? "Preparing your interview…"
+            : simulated
+              ? "Start interview"
+              : "Join with microphone"}
         </button>
+        {!simulated && (
+          <button
+            className="button button-outline"
+            disabled={unavailable || starting}
+            onClick={(event) => join(event.nativeEvent, "text")}
+          >
+            Join by typing
+          </button>
+        )}
         {terminal && onRestart && (
           <button className="button button-outline" onClick={onRestart}>
             Return to setup
@@ -200,11 +216,18 @@ export function InterviewView({
   const disabled = !active || !!state.pending;
   const paused = state.status?.paused ?? false;
   const muted = state.status?.muted ?? false;
-  const typedFallback =
-    active &&
-    !simulated &&
-    (!state.microphone ||
-      ["idle", "error", "disposed"].includes(state.microphone.status));
+  const mic = state.microphone;
+  const micActive = simulated || mic?.status === "active";
+  const micMuted = muted || !!mic?.muted;
+  const microphoneState =
+    mic?.status === "requesting"
+      ? "Waiting for microphone permission"
+      : mic?.status === "publishing"
+        ? "Connecting microphone"
+        : mic?.status === "reconnecting"
+          ? "Reconnecting microphone"
+          : null;
+  const typedFallback = active && !simulated && !micActive;
   const typingOpen = showTyping || typedFallback;
   const presenceActivity =
     ended || state.stage === "error"
@@ -217,36 +240,37 @@ export function InterviewView({
             ? "connecting"
             : paused
               ? "paused"
-              : (state.status?.activity ?? "listening");
+              : state.status?.activity === "listening" &&
+                  (!micActive || micMuted)
+                ? "idle"
+                : (state.status?.activity ?? "idle");
   const elapsed = Math.floor(state.status?.elapsedSec ?? 0);
   const elapsedLabel =
     String(Math.floor(elapsed / 60)).padStart(2, "0") +
     ":" +
     String(elapsed % 60).padStart(2, "0");
-  const activity = ended
-    ? "Interview ended"
-    : state.stage === "error"
-      ? "Connection closed"
-      : unavailable
-        ? "Ready when you are"
-        : state.stage === "reconnecting"
-          ? "Reconnecting"
-          : state.stage === "waiting" || state.stage === "starting"
-            ? "Connecting"
-            : paused
-              ? "Paused"
-              : state.status?.activity === "speaking"
-                ? "Dr. Morgan is speaking"
-                : state.status?.activity === "thinking"
-                  ? "Dr. Morgan is thinking"
-                  : "Listening to you";
+  const activity = {
+    ended: ended ? "Interview ended" : "Connection closed",
+    idle: unavailable
+      ? "Ready when you are"
+      : (microphoneState ??
+        (micMuted ? "Microphone muted" : "Ready for a typed answer")),
+    reconnecting: "Reconnecting",
+    connecting: "Connecting",
+    paused: "Paused",
+    speaking: "Dr. Morgan is speaking",
+    thinking: "Dr. Morgan is thinking",
+    listening: "Listening to you",
+  }[presenceActivity];
 
+  const focusTyping =
+    showTyping || (typedFallback && !microphoneState && !paused);
   useEffect(() => {
-    if (typingOpen) {
+    if (focusTyping) {
       answer.current?.focus({ preventScroll: true });
       answer.current?.scrollIntoView?.({ block: "center" });
     }
-  }, [typingOpen]);
+  }, [focusTyping]);
 
   useEffect(() => {
     const current = dialog.current;
@@ -358,30 +382,43 @@ export function InterviewView({
                     : "Pause"}
             </span>
           </button>
-          <button
-            className="studio-control"
-            disabled={disabled}
-            aria-pressed={muted}
-            aria-label={
-              state.pending === "mw.mute" || state.pending === "mw.unmute"
-                ? "Updating microphone…"
-                : muted
-                  ? "Unmute microphone"
-                  : "Mute microphone"
-            }
-            onClick={() => {
-              void controller.control(muted ? "mw.unmute" : "mw.mute");
-            }}
-          >
-            <StudioIcon kind="microphone" />
-            <span>
-              {state.pending === "mw.mute" || state.pending === "mw.unmute"
-                ? "Updating microphone…"
-                : muted
-                  ? "Unmute"
-                  : "Mute mic"}
-            </span>
-          </button>
+          {micActive || !active ? (
+            <button
+              className="studio-control"
+              disabled={disabled}
+              aria-pressed={micMuted}
+              aria-label={
+                state.pending === "mw.mute" || state.pending === "mw.unmute"
+                  ? "Updating microphone…"
+                  : muted
+                    ? "Unmute microphone"
+                    : "Mute microphone"
+              }
+              onClick={() => {
+                void controller.control(muted ? "mw.unmute" : "mw.mute");
+              }}
+            >
+              <StudioIcon kind="microphone" />
+              <span>
+                {state.pending === "mw.mute" || state.pending === "mw.unmute"
+                  ? "Updating microphone…"
+                  : muted
+                    ? "Unmute"
+                    : "Mute mic"}
+              </span>
+            </button>
+          ) : (
+            <button
+              className="studio-control"
+              disabled={disabled || paused || !!microphoneState}
+              onClick={(event) =>
+                void controller.enableMicrophone(event.nativeEvent)
+              }
+            >
+              <StudioIcon kind="microphone" />
+              <span>{microphoneState ?? "Enable microphone"}</span>
+            </button>
+          )}
           <button
             className="studio-control"
             aria-expanded={showCaptionSettings}
@@ -426,6 +463,22 @@ export function InterviewView({
           starting.
         </div>
       )}
+      {!simulated &&
+        (active || state.stage === "waiting") &&
+        !state.audioReady && (
+          <div className="studio-device-recovery">
+            <p>
+              Interview sound is off. Follow the captions or enable sound to
+              hear Dr. Morgan.
+            </p>
+            <button
+              className="studio-text-button"
+              onClick={() => void controller.enableSound()}
+            >
+              Enable sound
+            </button>
+          </div>
+        )}
       <div className="studio-stage">
         <aside className="studio-presence" aria-label="AI interviewer">
           <span className="studio-session-label">
@@ -538,7 +591,7 @@ export function InterviewView({
               <p id="typed-help">
                 {simulated
                   ? "Type a fictional answer to explore the controls. Responses are simulated captions; there is no spoken AI response."
-                  : "Use this if your microphone is unavailable. Dr. Morgan will still speak."}
+                  : "Send a written answer to Dr. Morgan."}
               </p>
               <textarea
                 id="typed-answer"
@@ -549,9 +602,10 @@ export function InterviewView({
                 autoComplete="off"
                 spellCheck={false}
                 disabled={!active || paused || state.typedPending}
-                onInput={(event) =>
-                  setCharacters(event.currentTarget.value.length)
-                }
+                onInput={(event) => {
+                  setShowTyping(true);
+                  setCharacters(event.currentTarget.value.length);
+                }}
               />
               <div className="studio-typed-actions">
                 <span id="typed-count">
@@ -595,31 +649,6 @@ export function InterviewView({
             Return to setup
           </button>
         </div>
-      )}
-      {!ended &&
-        !unavailable &&
-        (state.microphone?.status !== "active" || !state.audioReady) && (
-          <div className="studio-device-recovery">
-            <p>
-              {simulated
-                ? "Devices are simulated in this demonstration."
-                : "Typing remains available while microphone or sound needs attention."}
-            </p>
-            {!simulated && (
-              <button
-                className="studio-text-button"
-                disabled={state.stage === "starting" || state.stage === "error"}
-                onClick={(event) => {
-                  void controller.enableMicrophone(event.nativeEvent);
-                }}
-              >
-                Enable microphone / audio
-              </button>
-            )}
-          </div>
-        )}
-      {!ended && state.microphone?.muted && (
-        <p className="studio-privacy-note">Your microphone is locally muted.</p>
       )}
       {unavailable && (
         <button className="studio-text-button" onClick={onBack}>
