@@ -186,7 +186,7 @@ async function setUp(page: Page, { remove = false } = {}) {
 }
 
 async function startInterview(page: Page) {
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await expect(
     page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible({ timeout: 15_000 });
@@ -523,7 +523,7 @@ test("keyboard-only journey from setup through a microphone-only interview, repo
     page.getByRole("heading", { name: "Check your audio." }),
   ).toBeVisible();
   // Keyboard activation is the trusted gesture for audio and microphone.
-  await page.getByRole("button", { name: "Start interview" }).focus();
+  await page.getByRole("button", { name: "Join with microphone" }).focus();
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
@@ -698,7 +698,7 @@ test("denied microphone falls back to typed answers while Dr. Morgan keeps speak
   const answer = page.getByRole("textbox", { name: "Type your answer" });
   await expect(answer).toBeFocused();
   await expect(
-    page.getByRole("button", { name: "Enable microphone / audio" }),
+    page.getByRole("button", { name: "Enable microphone" }),
   ).toBeVisible();
   await page.keyboard.insertText(TYPED);
   await page.getByRole("button", { name: "Send answer" }).click();
@@ -1175,7 +1175,7 @@ test("a second student in the same browser never sees or reuses the first studen
   await expectPrivateStateClean(page);
 });
 
-test("unavailable specialties and a busy start are rejected without media or a second start", async ({
+test("unavailable specialties and a busy start are rejected without publishing or a second start", async ({
   page,
   context,
   api,
@@ -1201,7 +1201,7 @@ test("unavailable specialties and a busy start are rejected without media or a s
   ).toBe("constructed");
   api.busy = true;
   await setUp(page);
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "Interview start is unavailable. Please try again when setup and access are ready.",
   );
@@ -1209,8 +1209,9 @@ test("unavailable specialties and a busy start are rejected without media or a s
     page.getByRole("button", { name: "Return to setup" }),
   ).toBeVisible();
   const state = await harnessState(page);
-  expect(state.captures).toEqual([]);
+  expect(state.captures).toEqual([{ audio: true, video: false }]);
   expect(state.publications).toEqual([]);
+  await expect.poll(async () => (await harnessState(page)).liveTracks).toBe(0);
   expect(state.rooms.map((room) => room.disposed)).toEqual([true]);
   expect(api.startsFor("student-a").map((call) => call.status)).toEqual([503]);
   expect(api.interviews).toEqual([]);

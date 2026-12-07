@@ -47,6 +47,7 @@ function fixture(patch: Partial<InterviewSnapshot> = {}) {
       return () => listeners.delete(listener);
     },
     start: vi.fn().mockResolvedValue(true),
+    enableSound: vi.fn().mockResolvedValue(undefined),
     enableMicrophone: vi.fn().mockResolvedValue(undefined),
     control: vi.fn().mockResolvedValue(undefined),
     sendAnswer: vi.fn().mockResolvedValue(true),
@@ -144,10 +145,54 @@ describe("cinematic interview presentation", () => {
       screen.getByRole("textbox", { name: "Type your answer" }),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Hide typing" })).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Enable microphone / audio" }),
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Type your answer" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Enable microphone" }));
     expect(controller.enableMicrophone).toHaveBeenCalledWith(expect.any(Event));
+    expect(controller.enableSound).not.toHaveBeenCalled();
+    expect(screen.queryByText("Listening to you")).toBeNull();
+  });
+
+  it("recovers blocked playback without requesting a microphone or changing agent activity", () => {
+    const { controller, snapshot, update } = fixture({
+      audioReady: false,
+      microphone: null,
+    });
+    render(<InterviewView controller={controller} onBack={vi.fn()} />);
+    expect(screen.getByText("Ready for a typed answer")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Enable sound" }));
+    expect(controller.enableSound).toHaveBeenCalledOnce();
+    expect(controller.enableMicrophone).not.toHaveBeenCalled();
+    update({
+      audioReady: true,
+      status: { ...snapshot().status!, activity: "speaking" },
+    });
+    expect(screen.queryByRole("button", { name: "Enable sound" })).toBeNull();
+    expect(screen.getByText("Dr. Morgan is speaking")).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Enable microphone" }),
+    ).toBeDefined();
+  });
+
+  it("keeps a typed draft while a pending microphone connects and reflects local mute", () => {
+    const { controller, update } = fixture({
+      microphone: { status: "requesting", muted: false, error: null },
+    });
+    render(<InterviewView controller={controller} onBack={vi.fn()} />);
+    expect(screen.queryByText("Listening to you")).toBeNull();
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Type your answer",
+    });
+    fireEvent.input(field, { target: { value: "Synthetic draft." } });
+    update({ microphone: { status: "active", muted: true, error: null } });
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(
+      "Synthetic draft.",
+    );
+    expect(screen.getByText("Microphone muted")).toBeDefined();
+    expect(screen.queryByText("Listening to you")).toBeNull();
+    update({ microphone: { status: "active", muted: false, error: null } });
+    expect(screen.getByText("Listening to you")).toBeDefined();
   });
 
   it("does not open typing or request devices for simulated activity", () => {
@@ -157,7 +202,7 @@ describe("cinematic interview presentation", () => {
     );
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Enable microphone / audio" }),
+      screen.queryByRole("button", { name: "Enable microphone" }),
     ).toBeNull();
     expect(screen.getByText("Simulated · Listening to you")).toBeDefined();
     expect(controller.enableMicrophone).not.toHaveBeenCalled();
@@ -337,38 +382,91 @@ describe("cinematic interview presentation", () => {
 });
 
 describe("device check expectations", () => {
-  it("shows session summary and honest start expectations without fabricated preflight success", async () => {
-    const { controller } = fixture({
-      stage: "ready",
-      microphone: null,
-      audioReady: false,
-    });
-    const started = vi.fn();
+  it.each([
+    ["Join with microphone", "microphone"],
+    ["Join by typing", "text"],
+  ])(
+    "starts from the selected %s gesture and releases a pending preflight capture",
+    async (label, mode) => {
+      const { controller } = fixture({
+        stage: "ready",
+        microphone: null,
+        audioReady: false,
+      });
+      const started = vi.fn();
+      const stop = vi.fn();
+      let grant!: (stream: MediaStream) => void;
+      const pending = new Promise<MediaStream>((resolve) => {
+        grant = resolve;
+      });
+      const original = Object.getOwnPropertyDescriptor(
+        navigator,
+        "mediaDevices",
+      );
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: () => pending },
+      });
+      try {
+        render(
+          <DeviceCheckView
+            controller={controller}
+            onStarted={started}
+            onPreview={vi.fn()}
+            summary={
+              <aside aria-label="Session summary">
+                Internal Medicine · 15 minutes
+              </aside>
+            }
+          />,
+        );
+        expect(screen.getByLabelText("Session summary").textContent).toContain(
+          "15 minutes",
+        );
+        fireEvent.click(
+          screen.getByRole("button", { name: "Test microphone" }),
+        );
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: label }));
+        });
+        expect(controller.start).toHaveBeenCalledWith(expect.any(Event), mode);
+        expect(
+          screen.queryByRole("button", { name: "Stop microphone test" }),
+        ).toBeNull();
+        expect(controller.enableMicrophone).not.toHaveBeenCalled();
+        expect(started).toHaveBeenCalledOnce();
+        await act(async () => {
+          grant({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+        });
+        expect(stop).toHaveBeenCalledOnce();
+      } finally {
+        if (original)
+          Object.defineProperty(navigator, "mediaDevices", original);
+        else Reflect.deleteProperty(navigator, "mediaDevices");
+      }
+    },
+  );
+
+  it("starts the simulated room without real microphone or speaker controls", async () => {
+    const { controller } = fixture({ stage: "ready" });
     render(
       <DeviceCheckView
         controller={controller}
-        onStarted={started}
+        onStarted={vi.fn()}
         onPreview={vi.fn()}
-        summary={
-          <aside aria-label="Session summary">
-            Internal Medicine · 15 minutes
-          </aside>
-        }
+        simulated
       />,
     );
-    expect(screen.getByLabelText("Session summary").textContent).toContain(
-      "15 minutes",
-    );
-    expect(screen.getByText(/device access has not been tested/)).toBeDefined();
     expect(
-      screen.getByText(/browser asks for microphone access when you start/),
-    ).toBeDefined();
-    expect(controller.enableMicrophone).not.toHaveBeenCalled();
+      screen.queryByRole("button", { name: "Join with microphone" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Test microphone" }),
+    ).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
     });
-    expect(controller.start).toHaveBeenCalledWith(expect.any(Event));
-    expect(started).toHaveBeenCalledOnce();
+    expect(controller.start).toHaveBeenCalledWith(expect.any(Event), "text");
   });
 
   it("cancels an abandoned start and ignores its late successful completion", async () => {
@@ -388,7 +486,9 @@ describe("device check expectations", () => {
         onPreview={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Join with microphone" }),
+    );
     view.unmount();
     expect(controller.dispose).toHaveBeenCalledOnce();
     await act(async () => {
@@ -411,8 +511,9 @@ describe("device check expectations", () => {
       />,
     );
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Start interview" })
-        .disabled,
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Join with microphone",
+      }).disabled,
     ).toBe(true);
     fireEvent.click(
       screen.getByRole("button", { name: "View the interview room" }),

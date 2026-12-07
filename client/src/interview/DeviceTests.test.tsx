@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DeviceTests, type DeviceTestEnvironment } from "./DeviceTests";
+import {
+  DeviceTests,
+  type DeviceTestEnvironment,
+  type DeviceTestsHandle,
+} from "./DeviceTests";
 
 afterEach(() => vi.useRealTimers());
 
@@ -109,6 +114,41 @@ describe("device tests", () => {
     view.unmount();
     expect(track.stop).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["stop", "join", "unmount"])(
+    "releases a late local microphone permission after %s",
+    async (action) => {
+      const { environment, getUserMedia, contexts, track } = fakes();
+      let grant!: (stream: MediaStream) => void;
+      getUserMedia.mockImplementation(
+        () =>
+          new Promise<MediaStream>((resolve) => {
+            grant = resolve;
+          }),
+      );
+      const testRef = createRef<DeviceTestsHandle>();
+      const view = render(
+        <DeviceTests environment={environment} testRef={testRef} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Test microphone" }));
+      expect(
+        screen.getByText("Waiting for microphone permission."),
+      ).toBeTruthy();
+      expect(screen.queryByRole("meter")).toBeNull();
+      if (action === "unmount") view.unmount();
+      else if (action === "join") act(() => testRef.current?.stop());
+      else
+        fireEvent.click(
+          screen.getByRole("button", { name: "Stop microphone test" }),
+        );
+      await act(async () =>
+        grant({ getTracks: () => [track] } as unknown as MediaStream),
+      );
+      expect(track.stop).toHaveBeenCalledTimes(1);
+      expect(contexts).toHaveLength(0);
+      expect(screen.queryByRole("meter")).toBeNull();
+    },
+  );
 
   it("explains a refused microphone without retrying on its own", async () => {
     const { environment, getUserMedia } = fakes();

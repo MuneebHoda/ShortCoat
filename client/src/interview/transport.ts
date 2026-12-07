@@ -35,6 +35,7 @@ export type InterviewMessage = Readonly<{
 }>;
 
 export type TransportEvent =
+  | { kind: "playback"; ready: boolean }
   | { kind: "message"; message: InterviewMessage }
   | {
       kind:
@@ -187,6 +188,9 @@ export function createLiveKitTransport(): InterviewTransport {
     }
   });
 
+  room.on(RoomEvent.AudioPlaybackStatusChanged, () =>
+    emit({ kind: "playback", ready: room.canPlaybackAudio }),
+  );
   room.on(RoomEvent.TrackPublished, subscribeAudio);
   room.on(RoomEvent.ParticipantConnected, (participant) => {
     for (const publication of participant.trackPublications.values()) {
@@ -224,7 +228,10 @@ export function createLiveKitTransport(): InterviewTransport {
 
   const transport: InterviewTransport = {
     microphone,
-    startAudio: () => room.startAudio(),
+    async startAudio() {
+      await room.startAudio();
+      if (!room.canPlaybackAudio) throw new Error("Sound is blocked.");
+    },
     async connect(value) {
       if (disposed) throw new Error("Interview unavailable.");
       binding = value;

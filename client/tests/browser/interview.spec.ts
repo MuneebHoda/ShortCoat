@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function startWithMicrophone(page: Page) {
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   // controller.start awaits native capture/publication with a 15-second bound.
   // Synchronize on that contract before asserting the room's rendered content.
   // Poll only safe fixture state so a failure identifies the pending phase.
@@ -52,6 +52,51 @@ test("interview startup waits for a delayed native microphone", async ({
     page.getByRole("heading", { name: "Interview with Dr. Morgan" }),
   ).toBeVisible();
   await page.evaluate(() => window.interviewHarness.dispose());
+});
+
+test("a slow join captures on click and publishes only after connection", async ({
+  page,
+}) => {
+  await page.evaluate(() => window.interviewHarness.delayStart(6_200));
+  await page.getByRole("button", { name: "Join with microphone" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.interviewHarness.snapshot().captures.length),
+    )
+    .toBe(1);
+  expect(
+    await page.evaluate(() => window.interviewHarness.snapshot().publications),
+  ).toEqual([]);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => window.interviewHarness.snapshot().publications),
+      { timeout: 12_000 },
+    )
+    .toEqual([{ kind: "audio", source: "microphone" }]);
+  await expect(
+    page.getByText("Listening to you", { exact: true }),
+  ).toBeVisible();
+});
+
+test("joining by typing never requests or publishes a microphone", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Join by typing" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Type your answer" }),
+  ).toBeEnabled();
+  const snapshot = await page.evaluate(() =>
+    window.interviewHarness.snapshot(),
+  );
+  expect(snapshot.captures).toEqual([]);
+  expect(snapshot.publications).toEqual([]);
+  await expect(page.getByText("Listening to you", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Enable microphone", exact: true }),
+  ).toBeVisible();
 });
 
 test("actual interview view uses shared protocol, real microphone controller and safe captions", async ({
@@ -115,7 +160,7 @@ test("denied microphone gives one typed turn with provenance, without content pe
   page,
 }) => {
   await page.evaluate(() => window.interviewHarness.denyMicrophone(true));
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await expect(
     page.getByText(/Microphone unavailable. You can type/),
   ).toBeVisible();
@@ -150,7 +195,7 @@ test("denied microphone gives one typed turn with provenance, without content pe
 test("keyboard controls acknowledge pause/mute and require an accessible end confirmation", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Start interview" }).focus();
+  await page.getByRole("button", { name: "Join with microphone" }).focus();
   await page.keyboard.press("Enter");
   await page
     .getByRole("button", { name: "Type your answer", exact: true })
@@ -217,7 +262,7 @@ test("keyboard controls acknowledge pause/mute and require an accessible end con
 test("lost acknowledgements and reconnect never show an unconfirmed active control state", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await page.evaluate(() => window.interviewHarness.lostAck(true));
   await page.getByRole("button", { name: "Pause interview" }).click();
   await expect(page.getByRole("alert")).toContainText("Could not confirm");
@@ -241,7 +286,7 @@ test("small and landscape viewports keep captions, keyboard focus and controls u
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await page.evaluate(() =>
     window.interviewHarness.caption(
       "A synthetic caption with clear, readable text.",

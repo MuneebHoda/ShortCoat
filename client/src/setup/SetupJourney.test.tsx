@@ -595,7 +595,7 @@ describe("integrated setup journey", () => {
       screen.getByRole("button", { name: "Continue to device check" }),
     );
     await screen.findByRole("heading", { name: "Check your audio." });
-    fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Join with microphone" }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     await act(async () => {
       await history(-1);
@@ -608,7 +608,7 @@ describe("integrated setup journey", () => {
     });
     await screen.findByRole("heading", { name: "Complete your setup first" });
     expect(
-      screen.queryByRole("button", { name: "Start interview" }),
+      screen.queryByRole("button", { name: "Join with microphone" }),
     ).toBeNull();
     await act(async () => {
       finish(startResponse);
@@ -628,14 +628,14 @@ describe("integrated setup journey", () => {
       screen.getByRole("button", { name: "Continue to device check" }),
     );
     await screen.findByRole("heading", { name: "Check your audio." });
-    fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Join with microphone" }));
     await screen.findByRole("heading", { name: "Interview with Dr. Morgan" });
     await act(async () => {
       await history(-1);
     });
     await waitFor(() => expect(transport.disposed).toBe(true));
     const startButton = screen.queryByRole<HTMLButtonElement>("button", {
-      name: "Start interview",
+      name: "Join with microphone",
     });
     expect(startButton === null || startButton.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Return to setup" }));
