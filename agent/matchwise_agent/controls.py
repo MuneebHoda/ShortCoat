@@ -104,7 +104,7 @@ class InterviewRuntime:
         self._runner: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         self._response: asyncio.Task[None] | None = None
-        self._pending_reply: tuple[int, bool, float | None] | None = None
+        self._pending_reply: tuple[int, bool, float | None, float | None] | None = None
         self._latency = latency
         self._seen_messages: OrderedDict[str, None] = OrderedDict()
         self._prompt_turn = 0
@@ -331,11 +331,16 @@ class InterviewRuntime:
         return result
 
     def schedule_response(
-        self, turn_id: int, stopped_speaking_at: float | None = None, *, typed: bool = False
+        self,
+        turn_id: int,
+        stopped_speaking_at: float | None = None,
+        *,
+        typed: bool = False,
+        committed_at: float | None = None,
     ) -> None:
         if self._closing or not self._reply_current(turn_id):
             return
-        self._pending_reply = turn_id, typed, stopped_speaking_at
+        self._pending_reply = turn_id, typed, stopped_speaking_at, committed_at
         if self._response is None or self._response.done():
             self._response = asyncio.create_task(self._run_responses())
 
@@ -353,13 +358,16 @@ class InterviewRuntime:
     async def _run_responses(self) -> None:
         try:
             while self._pending_reply is not None:
-                (turn_id, typed, stopped_at), self._pending_reply = self._pending_reply, None
+                (turn_id, typed, stopped_at, committed_at), self._pending_reply = (
+                    self._pending_reply,
+                    None,
+                )
                 if not self._reply_current(turn_id):
                     continue
                 if self._latency is None or typed:
                     await self.respond()
                 else:
-                    with self._latency.spoken_reply(stopped_at) as timing:
+                    with self._latency.spoken_reply(stopped_at, committed_at) as timing:
                         result = await self.respond()
                         if result.code in {"cancelled", "provider_failed", "closed"}:
                             timing.abort()

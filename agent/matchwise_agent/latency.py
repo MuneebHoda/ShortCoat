@@ -2,6 +2,7 @@
 
 import json
 import math
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -36,6 +37,8 @@ class TurnLatency:
 @dataclass(slots=True)
 class SpokenReply:
     student_speech_end_at: float | None
+    committed_at: float | None = None
+    ready_at: float | None = None
     outcome: Literal["no_audio", "missing_timing", "measured", "aborted"] = "no_audio"
     sample: TurnLatency | None = None
 
@@ -45,6 +48,12 @@ class SpokenReply:
 
 # Inherited only by work scheduled inside this accepted spoken response.
 _current_reply: ContextVar[SpokenReply | None] = ContextVar("spoken_reply_timing", default=None)
+
+
+def mark_reply_ready() -> None:
+    reply = _current_reply.get()
+    if reply is not None and reply.outcome == "no_audio":
+        reply.ready_at = time.time()
 
 
 def observe_guarded_audio(metrics: llm.MetricsReport | None) -> None:
@@ -73,17 +82,34 @@ def observe_guarded_audio(metrics: llm.MetricsReport | None) -> None:
 class LatencyCollector:
     def __init__(self) -> None:
         self._samples: list[TurnLatency] = []
+        self._stages: list[tuple[float, float, float]] = []
         self.no_audio_turns = 0
         self.missing_timing_turns = 0
 
     @contextmanager
-    def spoken_reply(self, stopped_speaking_at: object) -> Iterator[SpokenReply]:
-        reply = SpokenReply(_number(stopped_speaking_at))
+    def spoken_reply(
+        self, stopped_speaking_at: object, committed_at: object = None
+    ) -> Iterator[SpokenReply]:
+        reply = SpokenReply(_number(stopped_speaking_at), _number(committed_at))
         token = _current_reply.set(reply)
         try:
             yield reply
             if reply.outcome == "measured" and reply.sample is not None:
                 self._samples.append(reply.sample)
+                end, commit, ready, audio = (
+                    reply.student_speech_end_at,
+                    reply.committed_at,
+                    reply.ready_at,
+                    reply.sample.agent_audio_available_at,
+                )
+                if (
+                    end is not None
+                    and commit is not None
+                    and ready is not None
+                    and audio is not None
+                    and end <= commit <= ready <= audio
+                ):
+                    self._stages.append((commit - end, ready - commit, audio - ready))
             elif reply.outcome == "missing_timing":
                 self.missing_timing_turns += 1
             elif reply.outcome == "no_audio":
@@ -134,6 +160,21 @@ class LatencyCollector:
             # Nearest-rank p90, documented so small synthetic sets are reproducible.
             "p90_end_to_first_audio_seconds": values[math.ceil(0.9 * len(values)) - 1]
             if values
+            else None,
+        }
+
+    def stage_summary(self) -> dict[str, int | float | None]:
+        return {
+            "measured_turns": len(self._samples),
+            "stage_turns": len(self._stages),
+            "median_speech_end_to_commit_seconds": median(row[0] for row in self._stages)
+            if self._stages
+            else None,
+            "median_commit_to_reply_ready_seconds": median(row[1] for row in self._stages)
+            if self._stages
+            else None,
+            "median_reply_ready_to_audio_seconds": median(row[2] for row in self._stages)
+            if self._stages
             else None,
         }
 

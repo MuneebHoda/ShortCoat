@@ -47,7 +47,13 @@ class FakeCoordinator:
         self._event("respond")
         return None
 
-    def schedule_response(self, turn_id: int, stopped_speaking_at: float | None = None) -> None:
+    def schedule_response(
+        self,
+        turn_id: int,
+        stopped_speaking_at: float | None = None,
+        *,
+        committed_at: float | None = None,
+    ) -> None:
         self._event("schedule_response")
 
     async def record_answer(

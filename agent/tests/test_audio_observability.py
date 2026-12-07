@@ -13,6 +13,7 @@ from matchwise_agent.latency import (
     LatencyCollector,
     attach_latency,
     emit_latency_report,
+    mark_reply_ready,
     observe_guarded_audio,
 )
 from matchwise_agent.privacy import configure_sdk_privacy, sdk_log_guard
@@ -208,3 +209,29 @@ def test_sdk_trace_export_is_disabled() -> None:
         configure_sdk_privacy()
         with telemetry.tracer.start_as_current_span("synthetic") as span:
             assert not span.is_recording()
+
+
+def test_stage_summary_counts_only_complete_ordered_spoken_replies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    collector = LatencyCollector()
+    mark_reply_ready()  # Unrelated and typed output have no spoken context.
+    assert collector.stage_summary()["stage_turns"] == 0
+    for end, commit, ready, audio in ((10, 12, 13, 17), (20, 24, 25, 27), (30, 38, 34, 39)):
+        with collector.spoken_reply(end, commit):
+            monkeypatch.setattr("matchwise_agent.latency.time.time", lambda ready=ready: ready)
+            mark_reply_ready()
+            observe_guarded_audio({"started_speaking_at": float(audio)})
+    with collector.spoken_reply(50, 51):
+        observe_guarded_audio({"started_speaking_at": 55})
+    with collector.spoken_reply(10, 12) as cancelled:
+        mark_reply_ready()
+        observe_guarded_audio({"started_speaking_at": 60})
+        cancelled.abort()
+    assert collector.stage_summary() == {
+        "measured_turns": 4,
+        "stage_turns": 2,
+        "median_speech_end_to_commit_seconds": 3.0,
+        "median_commit_to_reply_ready_seconds": 1.0,
+        "median_reply_ready_to_audio_seconds": 3.0,
+    }
