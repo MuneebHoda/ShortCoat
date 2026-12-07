@@ -11,12 +11,15 @@ from typing import Any, cast
 
 import pytest
 from livekit import rtc
-from livekit.agents import AgentSession, llm, tts
+from livekit.agents import Agent, AgentSession, ModelSettings, llm, tts
 from livekit.agents.types import APIConnectOptions
 from livekit.agents.voice.events import AgentStateChangedEvent
 from livekit.agents.voice.io import AudioOutput, AudioOutputCapabilities, PlaybackFinishedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
+from matchwise_agent.latency import LatencyCollector
+from matchwise_agent.privacy import sdk_log_guard
 from matchwise_agent.speech import LiveKitSpeech, PlaybackResult, SpeechError
+from test_provider_retry_sdk import SyntheticTTS
 
 PRIVATE = "SYNTHETIC_PRIVATE_SPEECH_CANARY"
 TEXT = "Synthetic approved question wording."
@@ -328,6 +331,93 @@ def test_interruption_reports_only_actual_started_and_sdk_spoken_text(started_fi
         assert_listeners_removed(session)
         assert session.handle is not None and session.handle.force_interrupts == [True]
         assert session.captions == ([session.partial_text] if started_first else [])
+
+    asyncio.run(scenario())
+
+
+def test_pinned_agent_session_say_reports_first_guarded_audio_without_a_linked_e2e_metric() -> None:
+    class FrameAgent(Agent):
+        async def tts_node(
+            self, text: AsyncIterable[str], model_settings: ModelSettings
+        ) -> AsyncIterator[rtc.AudioFrame]:
+            async for _ in text:
+                yield frame()
+
+    class TimestampSink(FakeSink):
+        async def capture_frame(self, audio: rtc.AudioFrame) -> None:
+            await super().capture_frame(audio)
+            self.on_playback_started(created_at=123.75)
+
+        def flush(self) -> None:
+            super().flush()
+            self.on_playback_finished(playback_position=1.0, interrupted=False)
+
+    async def scenario() -> None:
+        provider = SyntheticTTS(partial=False)
+        session: AgentSession[None] = AgentSession(
+            tts=provider,
+            turn_handling={"turn_detection": "manual", "interruption": {"enabled": False}},
+        )
+        session.output.audio = TimestampSink()
+        latency = LatencyCollector()
+        try:
+            await session.start(agent=FrameAgent(instructions=""), record=False)
+            speech = LiveKitSpeech(session)
+
+            async def started() -> None:
+                pass
+
+            with latency.spoken_reply(121.25):
+                result = await asyncio.wait_for(speech.play(TEXT, on_started=started), 2.0)
+            assert result.evidence == "sdk_complete"
+            (sample,) = latency.samples
+            assert sample.end_to_first_audio_seconds == 2.5
+            assert sample.agent_audio_available_at == 123.75
+            (assistant,) = [
+                item for item in session.history.items if isinstance(item, llm.ChatMessage)
+            ]
+            assert "e2e_latency" not in assistant.metrics
+        finally:
+            await session.aclose()
+            await provider.aclose()
+
+    with sdk_log_guard():
+        asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("capture", [True, False])
+def test_guarded_say_uses_only_its_verified_sink_segment_for_latency(capture: bool) -> None:
+    async def scenario() -> None:
+        session = FakeSession()
+        speech = port(session)
+        latency = LatencyCollector()
+        started = asyncio.Event()
+
+        async def on_started() -> None:
+            started.set()
+
+        with latency.spoken_reply(0.25):
+            play = asyncio.create_task(speech.play(TEXT, on_started=on_started))
+            await session.created.wait()
+            assert session.handle is not None
+            if capture:
+                await session.start()
+                await started.wait()
+            else:
+                # A caption can carry timestamps without this handle emitting an audio segment.
+                session.handle.started = True
+                session.handle.emit_finish = False
+            session.handle.finish(TEXT)
+            await play
+        assert latency.summary()["turns"] == int(capture)
+        if capture:
+            (sample,) = latency.samples
+            assert sample.student_speech_end_at == 0.25
+            assert sample.agent_audio_available_at == 1.0
+            assert sample.end_to_first_audio_seconds == 0.75
+        else:
+            assert latency.missing_timing_turns == 1
+        await speech.aclose()
 
     asyncio.run(scenario())
 

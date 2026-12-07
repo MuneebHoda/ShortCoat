@@ -9,7 +9,12 @@ from io import StringIO
 import pytest
 from livekit.agents import AgentSession, llm, telemetry
 from livekit.agents.voice.events import ConversationItemAddedEvent
-from matchwise_agent.latency import LatencyCollector, attach_latency, emit_latency_report
+from matchwise_agent.latency import (
+    LatencyCollector,
+    attach_latency,
+    emit_latency_report,
+    observe_guarded_audio,
+)
 from matchwise_agent.privacy import configure_sdk_privacy, sdk_log_guard
 
 PRIVATE = "SYNTHETIC_SESSION_CONTENT_NEVER_LOG_OR_RETAIN"
@@ -111,6 +116,53 @@ def test_numeric_projection_is_connected_to_the_actual_sdk_event() -> None:
     with sdk_log_guard():
         configure_sdk_privacy()
         asyncio.run(run())
+
+
+def test_spoken_reply_measures_only_the_first_guarded_output_of_its_own_response() -> None:
+    collector = LatencyCollector()
+    metrics = message().metrics
+    # A greeting or a typed response has no accepted spoken scope.
+    observe_guarded_audio(metrics)
+    with collector.spoken_reply(990.0):
+        observe_guarded_audio(metrics)
+        observe_guarded_audio(message(12.0).metrics)
+    assert collector.summary()["turns"] == 1
+    (sample,) = collector.samples
+    assert sample.student_speech_end_at == 990.0
+    assert sample.agent_audio_available_at == 1001.5
+    assert sample.end_to_first_audio_seconds == 11.5
+    assert sample.llm_first_token_seconds is None
+    assert sample.tts_first_audio_seconds == 0.2
+    assert sample.audio_output_latency_seconds == 0.01
+    assert PRIVATE not in repr(sample)
+    assert collector.missing_timing_turns == collector.no_audio_turns == 0
+
+
+def test_spoken_reply_separates_missing_timestamps_no_audio_and_abort_in_memory() -> None:
+    collector = LatencyCollector()
+    with collector.spoken_reply(0.5):
+        pass
+    for stopped_at in (None, True, -1, float("nan"), 1000.0):
+        with collector.spoken_reply(stopped_at):
+            observe_guarded_audio({"started_speaking_at": 1.0})
+    with collector.spoken_reply(0.5):
+        observe_guarded_audio(None)
+        observe_guarded_audio({"started_speaking_at": 1.0})
+    with collector.spoken_reply(0.5):
+        observe_guarded_audio({"started_speaking_at": 86402.0})
+    with collector.spoken_reply(0.5) as reply:
+        observe_guarded_audio({"started_speaking_at": 1.0})
+        reply.abort()
+    with pytest.raises(asyncio.CancelledError), collector.spoken_reply(0.5):
+        observe_guarded_audio({"started_speaking_at": 1.0})
+        raise asyncio.CancelledError
+    assert collector.no_audio_turns == 1
+    assert collector.missing_timing_turns == 7
+    assert collector.summary() == {
+        "turns": 0,
+        "median_end_to_first_audio_seconds": None,
+        "p90_end_to_first_audio_seconds": None,
+    }
 
 
 def test_sdk_logging_guard_blocks_messages_exceptions_and_structured_extras(

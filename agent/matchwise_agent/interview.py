@@ -50,7 +50,15 @@ from .prompts import (
     validate_voice_bridge,
 )
 from .speech import LiveKitSpeech, SpeechPort
-from .state import Action, Clock, InterviewState, Transition, start_interview, transition
+from .state import (
+    NO_ANSWER_SECONDS,
+    Action,
+    Clock,
+    InterviewState,
+    Transition,
+    start_interview,
+    transition,
+)
 
 _MODEL_SECONDS = 10.0  # Same provider timeout as the verified #28 adapter, not an interview timer.
 _CLEANUP_SECONDS = 5.0
@@ -237,6 +245,9 @@ class InterviewCoordinator:
         self._epoch = 0
         self._task: asyncio.Task[object] | None = None
         self._delivery: _Delivery | None = None
+        self._user_speaking = False
+        self._speech_turn_id: int | None = None
+        self._speech_ended_at = float("-inf")
         self._terminal_handled = False
         self._assets: dict[str, str] = {}
         self._audio_observer: Callable[[], None] | None = None
@@ -268,6 +279,71 @@ class InterviewCoordinator:
         self._director_attempts = 0
         self._director_started_revision = -1
         self._director_final_attempted = False
+
+    @property
+    def speech_turn_id(self) -> int | None:
+        """The question turn at the latest actual microphone speech onset."""
+        return self._speech_turn_id
+
+    def speech_activity(self, speaking: bool) -> None:
+        """Hold nudges during voice activity; a noise-only interruption can become quiet again."""
+        state = self._state
+        if (
+            self._closed
+            or self._user_speaking == speaking
+            or state.paused
+            or state.muted
+            or state.disconnected
+            or state.end_confirmation_pending
+            or state.end_reason is not None
+        ):
+            return
+        self._user_speaking = speaking
+        if not speaking:
+            self._speech_ended_at = self._clock.now()
+        else:
+            self._speech_turn_id = self._state.turn_id
+            self._cancel_queued_nudge()
+
+    def _can_nudge(self) -> bool:
+        return (
+            self._state.nudge_due
+            and not self._user_speaking
+            and self._clock.now() - self._speech_ended_at >= NO_ANSWER_SECONDS
+        )
+
+    def _cancel_queued_nudge(self) -> None:
+        delivery = self._delivery
+        if (
+            self._task is not None
+            and delivery is not None
+            and not delivery.started
+            and any(command.kind == "nudge" for command in delivery.choice.commands)
+        ):
+            self._task.cancel()
+
+    def observe_transcript(self, text: str, *, is_final: bool) -> None:
+        """A recognized answer stops the silence timer in every block, before finalization."""
+        state = self._state
+        if (
+            not self._ready
+            or self._closed
+            or state.paused
+            or state.muted
+            or state.disconnected
+            or state.end_confirmation_pending
+            or state.end_reason is not None
+            or type(text) is not str
+            or not text.strip()
+            or type(is_final) is not bool
+        ):
+            return
+        if state.conversation_version == "v2" and state.block == "competency":
+            self.ingest_director_transcript(text, is_final=is_final)
+        elif state.stage == "waiting" and not state.answer_has_started:
+            self._state = replace(state, answer_has_started=True, silence_ns=0)
+        if self._state.answer_has_started:
+            self._cancel_queued_nudge()
 
     def ingest_director_transcript(self, text: str, *, is_final: bool) -> None:
         """Public endpoint hypotheses are data; only the completed-turn hook commits an answer."""
@@ -771,6 +847,8 @@ class InterviewCoordinator:
         state = self._state
         current = self._items.get(state.current_item_id or "")
         verb = control.action
+        if verb == "nudge" and not self._can_nudge():
+            return None
         if verb in ("greet", "next_question"):
             if verb == "greet" and (state.block != "open" or state.asked_item_ids):
                 return None
@@ -1416,47 +1494,62 @@ class InterviewCoordinator:
         await self._speech.cancel()
         if task is not None and task is not asyncio.current_task():
             await asyncio.gather(task, return_exceptions=True)
+            if self._task is task:
+                self._task = None
         await self._cancel_delivery()
 
-    async def record_answer(self, text: str, *, typed: bool = False) -> Transition:
+    async def record_answer(
+        self, text: str, *, typed: bool = False, expected_turn_id: int | None = None
+    ) -> Transition:
         if type(text) is not str or not text.strip() or type(typed) is not bool:
             return Transition(self._state, False, reason="invalid_action")
-        continuing = self._state.conversation_version == "v2" and self._state.stage == "answering"
-        if continuing and not typed and (self._state.typed_answer or self._state.muted):
-            return Transition(self._state, False, reason="not_ready")
-        takeover = continuing and typed and not self._state.typed_answer
-        await self.cancel_output(interrupted=True)
+        state = self._state
+        if not self._ready or self._closed:
+            return Transition(state, False, reason="not_ready")
+        if expected_turn_id is not None and expected_turn_id != state.turn_id:
+            return Transition(state, False, reason="stale_action")
+        continuing = state.conversation_version == "v2" and state.stage == "answering"
+        if continuing and not typed and (state.typed_answer or state.muted):
+            return Transition(state, False, reason="not_ready")
+        takeover = continuing and typed and not state.typed_answer
+        # Validate against provisional state before interrupting any owned speech.
+        if state.stage == "speaking":
+            state = transition(
+                state,
+                Action("interrupted", state.current_item_id, state.turn_id, source="system"),
+                clock=self._clock,
+            ).state
         started = (
-            Transition(self._state, True)
+            Transition(state, True)
             if continuing
             else transition(
-                self._state,
+                state,
                 Action(
                     "answer_started",
-                    self._state.current_item_id,
-                    self._state.turn_id,
+                    state.current_item_id,
+                    state.turn_id,
                     source="student",
                     typed=typed,
                 ),
                 clock=self._clock,
             )
         )
-        self._state = started.state
         if not started.accepted:
-            return started
+            return replace(started, state=self._state)
         finished = transition(
-            self._state,
+            started.state,
             Action(
                 "answer_finished",
-                self._state.current_item_id,
-                self._state.turn_id,
+                state.current_item_id,
+                state.turn_id,
                 source="student",
                 typed=typed,
             ),
             clock=self._clock,
         )
-        self._state = finished.state
         if finished.accepted:
+            # Commit synchronously so a duplicate final cannot cancel the next prompt.
+            self._state = finished.state
             if takeover:
                 self._state = replace(self._state, typed_answer=True)
                 finished = replace(finished, state=self._state)
@@ -1493,6 +1586,7 @@ class InterviewCoordinator:
                     else None,
                 )
             )
+            await self.cancel_output()
         return finished
 
     async def confirmed_end(self) -> Transition:
@@ -1510,6 +1604,10 @@ class InterviewCoordinator:
             return Transition(self._state, False, reason="unauthorized")
         result = transition(self._state, action, clock=self._clock)
         self._state = result.state
+        if result.accepted and action.kind in ("pause", "mute", "disconnect", "request_end"):
+            if self._user_speaking:
+                self._speech_ended_at = self._clock.now()
+            self._user_speaking = False
         if self._state.conversation_version == "v2" and (
             self._state.end_reason is not None
             or result.accepted
@@ -1534,26 +1632,42 @@ class InterviewCoordinator:
             if action.kind == "request_end":
                 await self._deliver(self._fixed_choice("line:confirm_end"), self._epoch)
             elif action.kind == "resume":
-                await self._deliver(self._fixed_choice("line:resume_after_pause"), self._epoch)
-                if any(effect.kind == "repeat_needed" for effect in result.effects):
-                    choice = self._authorize(Control("repeat", self._state.current_item_id), "")
-                    if choice is not None:
-                        await self._deliver(choice, self._epoch)
+                choice = self._fixed_choice("line:resume_after_pause")
+                repeat = any(effect.kind == "repeat_needed" for effect in result.effects)
+                self._task = asyncio.create_task(self._play_control(choice, self._epoch, repeat))
+                await asyncio.sleep(0)
         return replace(result, state=self._state)
 
     async def tick(self) -> Transition:
         result = await self.handle(Action("tick", source="system"))
         if not self._closed and self._ready and self._state.conversation_version == "v2":
             await self._director_tick()
-        if not self._closed and self._ready and self._task is None and self._state.nudge_due:
+        if not self._closed and self._ready and self._task is None and self._can_nudge():
             choice = self._authorize(Control("nudge", self._state.current_item_id), "")
             if choice is not None:
-                self._task = asyncio.current_task()
-                try:
-                    await self._deliver(choice, self._epoch)
-                finally:
-                    self._task = None
+                self._task = asyncio.create_task(self._play_control(choice, self._epoch))
+                await asyncio.sleep(0)
         return replace(result, state=self._state)
+
+    async def _play_control(self, choice: _Choice, epoch: int, repeat: bool = False) -> None:
+        try:
+            if epoch != self._epoch or (
+                any(command.kind == "nudge" for command in choice.commands)
+                and not self._can_nudge()
+            ):
+                return
+            delivered = await self._deliver(choice, epoch)
+            if repeat and delivered and self._epoch == epoch:
+                repeated = self._authorize(Control("repeat", self._state.current_item_id), "")
+                if repeated is not None:
+                    await self._deliver(repeated, epoch)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await self.provider_failure()
+        finally:
+            if self._task is asyncio.current_task():
+                self._task = None
 
     async def _finish_terminal(self) -> None:
         if self._terminal_handled or self._closed:

@@ -1,6 +1,7 @@
 """Real state/coordinator controls with synthetic provider and transport boundaries."""
 
 import asyncio
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -9,11 +10,13 @@ from uuid import UUID, uuid4
 import pytest
 from interview_fakes import ConstantRandom, FakeModel, FakeSpeech
 from live_fixtures import make_instructions, make_plan
+from livekit.agents import llm
 from matchwise_agent.controls import ControlError, InterviewRuntime
 from matchwise_agent.interview import InterviewCoordinator
 from matchwise_agent.lifecycle import PostInterviewLease
 from matchwise_agent.prompts import ConversationTurn, StudentContext
 from matchwise_agent.state import EndReason
+from matchwise_agent.structured_agent import StructuredInterviewAgent
 from matchwise_core.interview_contracts import (
     ControlRequest,
     EvaluatorInputs,
@@ -264,6 +267,98 @@ def test_status_cadence_sequence_and_elapsed_do_not_change_control_revision(tmp_
         assert latest.revision == previous.revision
         assert latest.elapsed_sec == 5
         assert "currentItem" not in latest.model_dump_json()
+        await h.runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_slow_status_coalesces_without_blocking_mute_clock_or_terminal_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path)
+        await ready(h)
+        entered, release = asyncio.Event(), asyncio.Event()
+        sent: list[InterviewStatus] = []
+
+        async def slow(value: InterviewStatus) -> None:
+            sent.append(value)
+            entered.set()
+            await release.wait()
+
+        monkeypatch.setattr(h.transport, "status", slow)
+        await h.runtime.publish_status()
+        await entered.wait()
+        ack = await h.runtime.control("mw.mute", request(h.runtime), h.runtime.student_identity)
+        assert ack.accepted and not h.transport.input
+        for _ in range(12):
+            h.clock.advance(5)
+            await h.runtime.poll_once()
+        assert h.runtime.snapshot().elapsed_sec == 60
+        assert len(sent) == 1
+        h.clock.advance(1800)
+        hard_stop = asyncio.create_task(h.runtime.poll_once())
+        for _ in range(60):
+            if h.lifecycle.ends:
+                break
+            await asyncio.sleep(0)
+        assert h.runtime.snapshot().reason == "hard_stop"
+        assert h.lifecycle.ends == [("hard_stop", None)]
+        assert not h.transport.input and len(sent) == 1
+        release.set()
+        await hard_stop
+        assert len(sent) == 2 and sent[-1].reason == "hard_stop"
+        assert sent[-1].sequence > sent[0].sequence and not h.transport.errors
+        await h.runtime.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_sdk_final_returns_before_reply_and_stale_finals_leave_new_audio_playing(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        h = make_runtime(tmp_path)
+        await ready(h)
+        agent = StructuredInterviewAgent(h.runtime)
+        h.speech.block_after_start = True
+        h.speech.started.clear()
+        first_turn = h.runtime.coordinator.state.turn_id
+        observed = time.time()
+        message = llm.ChatMessage(
+            role="user",
+            content=["Synthetic first answer."],
+            metrics={"started_speaking_at": observed, "stopped_speaking_at": observed},
+        )
+        async with asyncio.timeout(2):
+            await agent.on_user_turn_completed(llm.ChatContext.empty(), message)
+            await h.speech.started.wait()
+        assert h.runtime.coordinator.state.turn_id != first_turn
+        assert h.runtime.snapshot().activity == "speaking"
+        cancel_count = h.speech.cancel_calls
+        await agent.on_user_turn_completed(llm.ChatContext.empty(), message)
+        stale = llm.ChatMessage(
+            role="user",
+            content=["Synthetic earlier utterance."],
+            metrics={"started_speaking_at": observed},
+        )
+        await agent.on_user_turn_completed(llm.ChatContext.empty(), stale)
+        assert h.speech.cancel_calls == cancel_count
+        assert h.runtime.snapshot().activity == "speaking"
+        assert len([turn for turn in h.runtime.coordinator.history if turn.role == "user"]) == 1
+        # Genuine new speech may interrupt that same question and own the next reply.
+        h.speech.block_after_start = False
+        current = llm.ChatMessage(
+            role="user",
+            content=["Synthetic second answer."],
+            metrics={"started_speaking_at": time.time()},
+        )
+        await agent.on_user_turn_completed(llm.ChatContext.empty(), current)
+        assert h.speech.cancel_calls > cancel_count
+        assert len([turn for turn in h.runtime.coordinator.history if turn.role == "user"]) == 2
+        await h.runtime.control(
+            "mw.end", request(h.runtime, confirmed=True), h.runtime.student_identity
+        )
         await h.runtime.aclose()
 
     asyncio.run(scenario())

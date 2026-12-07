@@ -40,7 +40,7 @@ from test_usage import sdk_usage
 
 
 @pytest.mark.parametrize("version", ["v1", "v2"])
-def test_director_listener_is_v2_only_and_owned_cleanup_removes_it(
+def test_transcripts_suppress_silent_nudges_and_only_v2_plans(
     tmp_path: Path,
     version: str,
 ) -> None:
@@ -64,10 +64,10 @@ def test_director_listener_is_v2_only_and_owned_cleanup_removes_it(
         session = cast(AgentSession[None], Session())
         runtime = cast(InterviewRuntime, SimpleNamespace(coordinator=coordinator))
         async with AsyncExitStack() as resources:
-            resources.callback(bound_runtime._bind_director_input(session, runtime))
+            resources.callback(bound_runtime._bind_student_transcripts(session, runtime))
+            receive = callbacks["user_input_transcribed"]
+            receive(UserInputTranscribedEvent(transcript="First segment.", is_final=True))
             if version == "v2":
-                receive = callbacks["user_input_transcribed"]
-                receive(UserInputTranscribedEvent(transcript="First segment.", is_final=True))
                 receive(UserInputTranscribedEvent(transcript="Old hypothesis.", is_final=False))
                 receive(UserInputTranscribedEvent(transcript="Corrected segment.", is_final=False))
                 stamp = coordinator.current_director_stamp
@@ -76,9 +76,12 @@ def test_director_listener_is_v2_only_and_owned_cleanup_removes_it(
                 assert coordinator.state.stage == "answering"
                 assert not value.model.requests
             else:
-                assert not callbacks and coordinator.state.stage == "waiting"
+                assert coordinator.current_director_stamp is None
+                value.clock.advance(21)
+                await coordinator.tick()
+                assert coordinator.state.nudge_count == 0
         assert not callbacks
-        assert removed == (["user_input_transcribed"] if version == "v2" else [])
+        assert removed == ["user_input_transcribed"]
         await coordinator.aclose()
 
     asyncio.run(scenario())
@@ -185,12 +188,15 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
             llm = object()
             tts = object()
 
-            def on(self, name: str) -> Any:
-                def register(callback: Any) -> Any:
-                    events[name] = callback
-                    return callback
+            def on(self, name: str, callback: Any = None) -> Any:
+                def register(handler: Any) -> Any:
+                    events[name] = handler
+                    return handler
 
-                return register
+                return register(callback) if callback is not None else register
+
+            def off(self, name: str, callback: Any) -> None:
+                assert events.pop(name) is callback
 
         class ShutdownAsyncio:
             def __getattr__(self, name: str) -> Any:
@@ -349,12 +355,15 @@ def test_bound_cleanup_reaches_providers_and_client_after_runtime_close_failure(
             llm = object()
             tts = object()
 
-            def on(self, name: str) -> Any:
-                def register(callback: Any) -> Any:
-                    events[name] = callback
-                    return callback
+            def on(self, name: str, callback: Any = None) -> Any:
+                def register(handler: Any) -> Any:
+                    events[name] = handler
+                    return handler
 
-                return register
+                return register(callback) if callback is not None else register
+
+            def off(self, name: str, callback: Any) -> None:
+                assert events.pop(name) is callback
 
         class Runtime:
             student_identity = envelope.student_identity

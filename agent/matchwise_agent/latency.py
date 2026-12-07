@@ -2,8 +2,12 @@
 
 import json
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from statistics import median
+from typing import Literal
 
 from livekit.agents import AgentSession, llm
 from livekit.agents.voice.events import ConversationItemAddedEvent
@@ -12,7 +16,10 @@ from livekit.agents.voice.events import ConversationItemAddedEvent
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value) if math.isfinite(value) and value >= 0 else None
+    try:
+        return float(value) if math.isfinite(value) and value >= 0 else None
+    except OverflowError:
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,9 +33,64 @@ class TurnLatency:
     audio_output_latency_seconds: float | None
 
 
+@dataclass(slots=True)
+class SpokenReply:
+    student_speech_end_at: float | None
+    outcome: Literal["no_audio", "missing_timing", "measured", "aborted"] = "no_audio"
+    sample: TurnLatency | None = None
+
+    def abort(self) -> None:
+        self.outcome = "aborted"
+
+
+# Inherited only by work scheduled inside this accepted spoken response.
+_current_reply: ContextVar[SpokenReply | None] = ContextVar("spoken_reply_timing", default=None)
+
+
+def observe_guarded_audio(metrics: llm.MetricsReport | None) -> None:
+    """Record the first guarded audio only. An ambiguous first handle cannot become a later one."""
+    reply = _current_reply.get()
+    if reply is None or reply.outcome != "no_audio":
+        return
+    reply.outcome = "missing_timing"
+    if metrics is None:
+        return
+    first_audio = _number(metrics.get("started_speaking_at"))
+    end = reply.student_speech_end_at
+    if first_audio is None or end is None or not 0 <= first_audio - end <= 86400:
+        return
+    reply.sample = TurnLatency(
+        student_speech_end_at=end,
+        llm_first_token_seconds=None,
+        tts_first_audio_seconds=_number(metrics.get("tts_node_ttfb")),
+        agent_audio_available_at=first_audio,
+        end_to_first_audio_seconds=first_audio - end,
+        audio_output_latency_seconds=_number(metrics.get("playback_latency")),
+    )
+    reply.outcome = "measured"
+
+
 class LatencyCollector:
     def __init__(self) -> None:
         self._samples: list[TurnLatency] = []
+        self.no_audio_turns = 0
+        self.missing_timing_turns = 0
+
+    @contextmanager
+    def spoken_reply(self, stopped_speaking_at: object) -> Iterator[SpokenReply]:
+        reply = SpokenReply(_number(stopped_speaking_at))
+        token = _current_reply.set(reply)
+        try:
+            yield reply
+            if reply.outcome == "measured" and reply.sample is not None:
+                self._samples.append(reply.sample)
+            elif reply.outcome == "missing_timing":
+                self.missing_timing_turns += 1
+            elif reply.outcome == "no_audio":
+                self.no_audio_turns += 1
+        finally:
+            reply.abort()
+            _current_reply.reset(token)
 
     @property
     def samples(self) -> tuple[TurnLatency, ...]:
