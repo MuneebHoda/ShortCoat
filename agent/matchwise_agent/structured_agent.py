@@ -21,7 +21,11 @@ class CoordinatorPort(Protocol):
 
     async def respond(self) -> object: ...
 
-    async def record_answer(self, text: str) -> Transition: ...
+    async def record_answer(
+        self, text: str, *, message_id: str, started_speaking_at: float | None
+    ) -> Transition: ...
+
+    def schedule_response(self, turn_id: int, stopped_speaking_at: float | None = None) -> None: ...
 
     async def aclose(self) -> None: ...
 
@@ -75,11 +79,20 @@ class StructuredInterviewAgent(Agent):
             text = new_message.text_content
             if new_message.role != "user" or text is None or not text.strip():
                 return
-            result = await _safe_call(self._coordinator.record_answer(text), "answer_failed")
+            stopped = new_message.metrics.get("stopped_speaking_at")
+            started = new_message.metrics.get("started_speaking_at")
+            result = await _safe_call(
+                self._coordinator.record_answer(
+                    text,
+                    message_id=new_message.id,
+                    started_speaking_at=started if started is not None else stopped,
+                ),
+                "answer_failed",
+            )
             if not isinstance(result, Transition) or type(result.accepted) is not bool:
                 raise StructuredAgentError("invalid_answer_result")
             if result.accepted:
-                await _safe_call(self._coordinator.respond(), "response_failed")
+                self._coordinator.schedule_response(result.state.turn_id, stopped)
         finally:
             self._shutdown_if_closed()
 

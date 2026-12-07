@@ -26,7 +26,7 @@ from matchwise_core.interview_contracts import (
 from .config import AgentSettings
 from .controls import InterviewRuntime
 from .delivery_timing import DeliveryTimingCollector
-from .latency import LatencyCollector, attach_latency
+from .latency import LatencyCollector
 from .privacy import configure_sdk_privacy, sdk_log_guard
 from .report_pipeline import (
     REPORT_STEP_CEILING_SECONDS,
@@ -52,15 +52,12 @@ class MonotonicClock:
         return time.monotonic()
 
 
-def _bind_director_input(
+def _bind_student_transcripts(
     session: AgentSession[None], runtime: InterviewRuntime
 ) -> Callable[[], None]:
-    if runtime.coordinator.state.conversation_version != "v2":
-        return lambda: None
-
     def received(event: UserInputTranscribedEvent) -> None:
         # Session room options already bind the microphone to the authenticated student.
-        runtime.coordinator.ingest_director_transcript(event.transcript, is_final=event.is_final)
+        runtime.coordinator.observe_transcript(event.transcript, is_final=event.is_final)
 
     session.on("user_input_transcribed", received)
     return lambda: session.off("user_input_transcribed", received)
@@ -132,13 +129,15 @@ async def run_bound_session(
             configure_sdk_privacy()
             session = _build_audio_session(settings, resources, provider_recovery=True)
             usage = attach_usage(session)
-            latency = attach_latency(session)
+            latency = LatencyCollector()
             # #120: speech timing for delivery metrics (numbers only, one clock).
             timing = DeliveryTimingCollector()
 
             @session.on("user_state_changed")
             def on_user_state(event: UserStateChangedEvent) -> None:
                 timing.user_state(event.new_state)
+                if runtime is not None:
+                    runtime.coordinator.speech_activity(event.new_state == "speaking")
 
             @session.on("agent_state_changed")
             def on_agent_state(event: AgentStateChangedEvent) -> None:
@@ -203,12 +202,13 @@ async def run_bound_session(
                 lifecycle=lifecycle,
                 report_consumer=report,
                 observer=timing,
+                latency=latency,
                 conversation_version=settings.conversation_engine,
             )
             # Fixed values only: which engine this session runs, for rollout checks.
             engine = runtime.coordinator.state.conversation_version
             print(json.dumps({"event": "engine", "conversationEngine": engine}, sort_keys=True))
-            resources.callback(_bind_director_input(session, runtime))
+            resources.callback(_bind_student_transcripts(session, runtime))
             if isinstance(runtime.transport, LiveKitControlTransport):
                 report.attach(runtime.transport)
             # Remove the handoff copy; the coordinator owns its approved live projection.

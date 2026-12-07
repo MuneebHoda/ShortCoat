@@ -22,6 +22,7 @@ from matchwise_core.selection import RandomSource, ShortlistResult, select_short
 
 from .controls import ControlError, InterviewRuntime, LifecycleSink, TimingObserver
 from .interview import InterviewCoordinator, coordinator_from_session
+from .latency import LatencyCollector
 from .lifecycle import ReportConsumer
 from .prompts import ConversationTurn, ModelPort, StudentContext
 from .report_delivery import ReportDeliveryError
@@ -294,6 +295,7 @@ def create_bound_runtime(
     lifecycle: LifecycleSink,
     report_consumer: ReportConsumer | None = None,
     observer: TimingObserver | None = None,
+    latency: LatencyCollector | None = None,
     conversation_version: Literal["v1", "v2"] = "v1",
 ) -> InterviewRuntime:
     runtime: InterviewRuntime | None = None
@@ -342,6 +344,7 @@ def create_bound_runtime(
             report_consumer=report_consumer,
             evaluator_inputs=context.evaluator_inputs,
             observer=observer,
+            latency=latency,
         )
         transport.bind(runtime)
         return runtime
