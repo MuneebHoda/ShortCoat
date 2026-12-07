@@ -119,8 +119,14 @@ describe("memory-only report ownership", () => {
       reason: "user_ended",
     });
     expect(interview.reports!.snapshot().phase).toBe("preparing");
+    expect(transport.disposed).toBe(false);
     deliverReport(transport);
-    expect(interview.reports!.snapshot().envelope).not.toBeNull();
+    const report = interview.reports!.snapshot().envelope;
+    expect(report).not.toBeNull();
+    expect(transport.reportAcks).toHaveLength(1);
+    transport.emit({ kind: "agent_lost" });
+    expect(transport.disposed).toBe(true);
+    expect(interview.reports!.snapshot().envelope).toBe(report);
     window.dispatchEvent(new Event("pagehide"));
     expect(interview.reports!.snapshot().envelope).toBeNull();
     expect(interview.snapshot().status).toBeNull();

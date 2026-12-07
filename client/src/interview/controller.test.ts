@@ -34,6 +34,24 @@ async function started(transport = new FakeInterviewTransport()) {
 }
 
 describe("interview controller boundaries", () => {
+  it("reconnects on early agent loss and leaves an ended room when the agent departs without a report", async () => {
+    const { controller, transport } = await started();
+    transport.emit({ kind: "agent_lost" });
+    expect(controller.snapshot().stage).toBe("reconnecting");
+    expect(transport.disposed).toBe(false);
+    transport.status({
+      phase: "ended",
+      activity: "ended",
+      reason: "user_ended",
+    });
+    transport.emit({ kind: "agent_lost" });
+    expect(transport.disposed).toBe(true);
+    expect(controller.reports!.snapshot()).toMatchObject({
+      phase: "error",
+      envelope: null,
+    });
+  });
+
   it("leaves report streams to the report receiver instead of treating them as captions", async () => {
     const { controller, transport } = await started();
     const before = controller.snapshot();
