@@ -67,47 +67,18 @@ export function DeviceCheckView({
     <section className="content-page device-check-page device-check-studio">
       <div className="device-studio-intro">
         <div>
-          <p className="eyebrow">One more moment, then you’re in</p>
           <h1 id="page-title" tabIndex={-1}>
             Check your audio.
           </h1>
           <p className="page-intro">
-            Find a quiet space. Use headphones and a reliable connection if you
-            can.
+            {simulated
+              ? "Try the practice room with simulated speech and captions."
+              : "Choose how you want to answer. Typing keeps your microphone off."}
           </p>
         </div>
         <div className="device-presence-preview" aria-hidden="true">
           <VoicePresence activity="idle" ambient />
         </div>
-      </div>
-      {summary}
-      <div className="device-check-grid">
-        {!simulated && <DeviceTests testRef={testRef} />}
-        <div className="device-check-card">
-          <span className="device-number" aria-hidden="true">
-            01
-          </span>
-          <h2>Microphone and sound</h2>
-          <p>
-            {simulated
-              ? "This demo simulates microphone and speaker readiness. No device permission is requested and no speech is captured."
-              : "Join with your microphone to answer aloud, or join by typing. Typing leaves your microphone off."}
-          </p>
-        </div>
-        <div className="device-check-card">
-          <span className="device-number" aria-hidden="true">
-            02
-          </span>
-          <h2>Audio-only interview</h2>
-          <p>
-            {controller.camera
-              ? "Only your microphone is sent to the interview; your camera is never sent. Dr. Morgan’s captions are on so you can follow the conversation."
-              : "Your camera stays off. Dr. Morgan’s captions are on so you can follow the conversation."}
-          </p>
-        </div>
-        {controller.camera && !simulated && (
-          <CameraDeviceCheck camera={controller.camera} />
-        )}
       </div>
       {unavailable ? (
         <div className="notice" role="status">
@@ -117,11 +88,6 @@ export function DeviceCheckView({
               : "Interview start is not available yet. Approved setup and signed-in access must be ready before you begin."}
           </p>
         </div>
-      ) : simulated ? (
-        <p className="device-consent">
-          Start opens the simulated interview. Captions and responses are fixed
-          demonstration events.
-        </p>
       ) : null}
       {state.error && (
         <p className="interview-error" role="alert">
@@ -162,6 +128,23 @@ export function DeviceCheckView({
           </button>
         )}
       </div>
+      <p className="device-privacy">
+        {simulated
+          ? "No device permission is requested and no speech is captured."
+          : controller.camera
+            ? "Camera feedback stays on this device. Only microphone audio can be shared."
+            : "Your camera stays off."}{" "}
+        Dr. Morgan’s captions are on.
+      </p>
+      {!simulated && (
+        <div className="device-check-grid">
+          <DeviceTests testRef={testRef} />
+          {controller.camera && (
+            <CameraDeviceCheck camera={controller.camera} />
+          )}
+        </div>
+      )}
+      {summary}
       <p className="interview-footnote">
         Dr. Morgan is an AI interviewer. This is practice, not a prediction of a
         residency match.

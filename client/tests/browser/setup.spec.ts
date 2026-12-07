@@ -100,7 +100,7 @@ test("native controls support keyboard selection, visible focus and validation r
     page.getByRole("checkbox", { name: "Situational/Ethics" }),
   ).toBeFocused();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Continue to personalise" }).focus();
+  await page.getByRole("button", { name: "Add optional details" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText(
     "Choose at least one interview style.",
@@ -108,7 +108,7 @@ test("native controls support keyboard selection, visible focus and validation r
   await expect(traditional).toBeFocused();
   await page.keyboard.press("Space");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("button", { name: "Preview my setup" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main").getByRole("status")).toContainText(
@@ -199,7 +199,7 @@ for (const viewport of [
       .check();
     await page.getByRole("button", { name: "Continue to format" }).click();
     await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await page.getByRole("button", { name: "Add optional details" }).click();
     const summary = page.getByRole("complementary", {
       name: "Your session summary",
     });
@@ -256,7 +256,7 @@ for (const viewport of [
     await expect(
       page.getByRole("radio", { name: "15 minutes", exact: true }),
     ).toBeChecked();
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await page.getByRole("button", { name: "Add optional details" }).click();
     await expect(
       page.getByRole("radio", { name: "5", exact: true }),
     ).not.toBeChecked();
@@ -299,7 +299,7 @@ for (const viewport of [
       });
     }
     await page.getByRole("button", { name: "Continue to format" }).click();
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await page.getByRole("button", { name: "Add optional details" }).click();
     await page.getByRole("button", { name: "Preview my setup" }).click();
     await expect(
       page.getByRole("heading", { name: "Your setup", exact: true }),
@@ -316,7 +316,7 @@ test("text at twice the default size stays readable and within the page", async 
     document.documentElement.style.fontSize = "200%";
   });
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await expect(
     page.getByRole("button", { name: "Preview my setup" }),
   ).toBeVisible();
@@ -339,7 +339,7 @@ test("reduced motion removes entry, selection and acknowledgment animation", asy
   await openSetup(page);
   await page.getByRole("button", { name: "Continue to format" }).click();
   await page.getByRole("radio", { name: "30 minutes", exact: true }).check();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByRole("radio", { name: "4", exact: true }).check();
   await page.getByRole("button", { name: "Preview my setup" }).click();
   const moving = await page

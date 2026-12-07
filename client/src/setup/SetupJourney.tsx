@@ -115,6 +115,7 @@ export function SetupJourney({
   const [removingFact, setRemovingFact] = useState<string>();
   const [interview, setInterview] = useState<InterviewController>();
   const [hasStarted, setHasStarted] = useState(false);
+  const standardSetup = useRef(false);
   const activeInterview = useRef<InterviewController | undefined>(undefined);
   const lifetime = useRef(0);
   const route = useNavigate();
@@ -170,7 +171,10 @@ export function SetupJourney({
   );
   useLayoutEffect(() => {
     document.getElementById("page-title")?.focus();
-  }, [pathname]);
+    return () => {
+      if (controller.snapshot().phase === "processing") controller.cancel();
+    };
+  }, [controller, pathname]);
 
   function invalidate() {
     void controller.abandon();
@@ -191,8 +195,26 @@ export function SetupJourney({
     }
     navigate("/setup/documents");
   }
+  async function prepareStandard() {
+    if (controller.snapshot().phase === "processing") return;
+    await controller.submit(draft, {});
+    const { phase, review } = controller.snapshot();
+    if (phase !== "ready" || !review) return;
+    // Unexpected reviewable content must still pass through the review screen.
+    if (!review.interviewReady || review.cvProfile || review.facts.length) {
+      standardSetup.current = false;
+      navigate("/setup/cv-review");
+      return;
+    }
+    standardSetup.current = true;
+    setCv(undefined);
+    setStatement(undefined);
+    setText("");
+    device();
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    standardSetup.current = false;
     const documents = {
       ...(cv ? { cv } : {}),
       ...(statement ? { personalStatement: statement } : {}),
@@ -275,6 +297,15 @@ export function SetupJourney({
               return true;
             }}
             completionLabel="Continue to documents"
+            onStandard={() => void prepareStandard()}
+            busy={working}
+            feedback={
+              state.error && (
+                <p role="alert" className="interview-error">
+                  {setupMessage(state.error)}
+                </p>
+              )
+            }
             // Coming-soon specialties follow the primary action, so how their
             // buttons wrap never pushes "Continue to format" off screen (#114).
             backgroundExtra={
@@ -547,7 +578,7 @@ export function SetupJourney({
       )}
       {step === 2 && (
         <section className="journey-panel">
-          <p className="eyebrow">Setup · Step 2 of 4 · Optional</p>
+          <p className="eyebrow">Optional documents</p>
           <h1 id="page-title" tabIndex={-1}>
             Add your experience
           </h1>
@@ -665,7 +696,6 @@ export function SetupJourney({
       )}
       {step === 3 && (
         <section className="journey-panel">
-          <p className="eyebrow">Setup · Step 3 of 4</p>
           <h1 id="page-title" tabIndex={-1}>
             Review your profile
           </h1>
@@ -888,10 +918,10 @@ export function SetupJourney({
               onClick={() => {
                 void activeInterview.current?.dispose();
                 setInterview(undefined);
-                navigate("/setup/cv-review");
+                navigate(standardSetup.current ? "/setup" : "/setup/cv-review");
               }}
             >
-              Back to profile
+              {standardSetup.current ? "Back to setup" : "Back to profile"}
             </button>
           </>
         ) : (
