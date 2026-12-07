@@ -1398,7 +1398,10 @@ def test_preparation_uses_only_selected_scripted_assets_and_validates_all_source
     asyncio.run(scenario())
 
 
-def test_invalid_late_prepared_source_fails_before_the_first_tts_call(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_invalid_late_prepared_source_fails_before_the_first_tts_call(
+    tmp_path: Path, version: Literal["v1", "v2"]
+) -> None:
     async def scenario() -> None:
         bundle = make_instructions(tmp_path)
         acknowledgments = bundle.core.acknowledgments.model_copy(
@@ -1407,7 +1410,7 @@ def test_invalid_late_prepared_source_fails_before_the_first_tts_call(tmp_path: 
         bundle = replace(bundle, core=replace(bundle.core, acknowledgments=acknowledgments))
         speech = FakeSpeech()
         with pytest.raises(Exception) as error:
-            value = harness(tmp_path, bundle=bundle, speech=speech)
+            value = harness(tmp_path, bundle=bundle, speech=speech, conversation_version=version)
             await value.coordinator.prepare()
         assert isinstance(getattr(error.value, "code", None), str)
         assert_no_private_diagnostics(error.value)

@@ -344,6 +344,7 @@ class InterviewRuntime:
         return (
             state.turn_id == turn_id
             and state.stage == "answered"
+            and not state.end_confirmation_pending
             and not state.paused
             and not state.disconnected
             and state.end_reason is None

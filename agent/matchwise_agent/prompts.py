@@ -763,6 +763,30 @@ def _turn_note(state: InterviewState, by_id: dict[str, LiveItem], retry: bool) -
     return instruction + ("\n" + _RETRY_REMINDER if retry else "")
 
 
+def build_applicant_question_prompt(
+    core: CoreInstructions, specialty: SpecialtyPack, item_id: str, turn: ConversationTurn
+) -> PromptBlocks:
+    """The existing interviewer coaches the question without receiving applicant records."""
+    return PromptBlocks(
+        core.interviewer + "\n\n" + specialty.interviewer + "\n\n" + _DATA_RULE,
+        "<untrusted_data><program_notes></program_notes></untrusted_data>",
+        (
+            ConversationTurn(
+                "user",
+                "<student_message_untrusted>"
+                + escape(turn.text, quote=True)
+                + "</student_message_untrusted>",
+                turn.typed,
+            ),
+        ),
+        f"For this turn use <<action=answer_applicant_question;item={item_id}>> "
+        "only for a question about the program. Follow the interviewer's existing instructions "
+        "for coaching that question in two brief sentences. Coach only the question's wording. "
+        "Do not answer on behalf of a program or assert any program details. "
+        "If the applicant has no program question, return <<action=close>> with no speech.",
+    )
+
+
 def build_prompt(
     core: CoreInstructions,
     specialty: SpecialtyPack,
