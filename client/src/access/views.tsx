@@ -61,11 +61,13 @@ export function LandingView({
   personaName,
   destination,
   demo = false,
+  studentHome = false,
 }: {
   appName: string;
   personaName: string;
   destination: Destination;
   demo?: boolean;
+  studentHome?: boolean;
 }) {
   const studio = useRef<LandingStudioHandle>(null);
   return (
@@ -90,24 +92,37 @@ export function LandingView({
             <br />
             Explore {appName} with {personaName}, an AI interviewer.
           </p>
-          <div className="landing-actions">
-            <button
-              className="button landing-primary"
-              type="button"
-              onClick={() => studio.current?.startPreview()}
-            >
-              Explore the sample <span aria-hidden="true">↗</span>
-            </button>
-            <Link
-              className="access-text-link landing-sign-in"
-              to={destination("/sign-in")}
-            >
-              Pilot sign-in <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          <p className="landing-preview-note">
-            No microphone, uploads or sign-in needed.
-          </p>
+          {studentHome ? (
+            <div className="landing-actions">
+              <Link
+                className="button landing-primary"
+                to={destination("/setup")}
+              >
+                Continue to practice <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="landing-actions">
+                <button
+                  className="button landing-primary"
+                  type="button"
+                  onClick={() => studio.current?.startPreview()}
+                >
+                  Explore the sample <span aria-hidden="true">↗</span>
+                </button>
+                <Link
+                  className="access-text-link landing-sign-in"
+                  to={destination("/sign-in")}
+                >
+                  Pilot sign-in <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+              <p className="landing-preview-note">
+                No microphone, uploads or sign-in needed.
+              </p>
+            </>
+          )}
           {demo && (
             <Link
               className="access-text-link landing-demo-link"

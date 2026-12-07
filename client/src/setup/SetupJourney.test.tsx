@@ -97,7 +97,7 @@ function format() {
 function personalise() {
   format();
   const next = screen.queryByRole("button", {
-    name: "Continue to personalise",
+    name: "Add optional details",
   });
   if (next) fireEvent.click(next);
 }
@@ -131,6 +131,74 @@ function parseCall(fetcher: ReturnType<typeof mount>["fetcher"]) {
 }
 
 describe("integrated setup journey", () => {
+  it("prepares the standard setup once, without documents or starting a room", async () => {
+    const start = vi.fn(async () => startResponse);
+    const { fetcher, factory } = mount({ start });
+    format();
+    const next = screen.getByRole("button", {
+      name: "Continue to device check",
+    });
+    fireEvent.click(next);
+    fireEvent.click(next);
+    await screen.findByRole("heading", { name: "Check your audio." });
+    expect(
+      fetcher.mock.calls.filter(([path]) => path === "/api/cv/parse"),
+    ).toHaveLength(1);
+    expect(Object.keys(JSON.parse(String(parseCall(fetcher)?.body)))).toEqual([
+      "configuration",
+    ]);
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to setup" }));
+    await screen.findByRole("heading", { name: "Set up your interview" });
+  });
+
+  it("keeps the format editable after a failed standard setup and accepts a retry", async () => {
+    const parse = vi
+      .fn()
+      .mockResolvedValueOnce(reply({}, 503))
+      .mockResolvedValueOnce(reply(syntheticReview([], false)));
+    const { factory } = mount({ parse });
+    format();
+    const next = () =>
+      screen.getByRole("button", { name: "Continue to device check" });
+    fireEvent.click(next());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /unavailable/i,
+    );
+    expect(factory).not.toHaveBeenCalled();
+    fireEvent.click(next());
+    await screen.findByRole("heading", { name: "Check your audio." });
+  });
+
+  it("routes unexpected reviewable facts to review, and cancels an abandoned standard setup", async () => {
+    const first = mount({ response: syntheticReview() });
+    format();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to device check" }),
+    );
+    await screen.findByRole("heading", { name: "Review your profile" });
+    expect(first.factory).not.toHaveBeenCalled();
+    first.unmount();
+    let finish!: (value: Response) => void;
+    const second = mount({
+      parse: () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    format();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to device check" }),
+    );
+    await waitFor(() => expect(parseCall(second.fetcher)).toBeDefined());
+    const signal = parseCall(second.fetcher)?.signal;
+    second.unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => finish(reply(syntheticReview([], false))));
+    expect(second.factory).not.toHaveBeenCalled();
+  });
+
   it("guides preferences with retained choices, a live summary and focus on the next panel", () => {
     const { fetcher } = mount();
     expect(screen.queryByRole("checkbox", { name: "Traditional" })).toBeNull();
@@ -357,11 +425,18 @@ describe("integrated setup journey", () => {
     for (const name of ["Traditional", "Behavioral", "Situational/Ethics"])
       fireEvent.click(screen.getByRole("checkbox", { name }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Continue to personalise" }),
+      screen.getByRole("button", { name: "Add optional details" }),
     );
     expect(screen.getByRole("alert").textContent).toContain(
       "Choose at least one",
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to device check" }),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Choose at least one",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: "Traditional" }));
     personalise();
     fireEvent.click(

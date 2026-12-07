@@ -204,7 +204,7 @@ async function reopenSetup(page: Page) {
   await signIn(page);
   await page.getByRole("button", { name: /Continue to setup/ }).click();
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await expect(page.getByLabel("Interview confidence (optional)")).toHaveValue(
     "",
   );
@@ -517,7 +517,7 @@ test("logout clears local choices, and a failed revocation stays explicitly unco
     page.getByRole("heading", { name: "Set up your interview" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByLabel("Interview confidence (optional)").selectOption("5");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
@@ -548,7 +548,7 @@ test("server expiry on focus clears the prior in-memory setup", async ({
   });
   await page.goto("/setup");
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page.getByLabel("Interview confidence (optional)").selectOption("4");
   scenario.authenticated = false;
   const previous = scenario.calls.filter(

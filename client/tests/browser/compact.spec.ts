@@ -478,8 +478,8 @@ for (const viewport of [
     await page
       .getByRole("checkbox", { name: "Behavioral", exact: true })
       .uncheck();
-    await recordPanel("Format", "Continue to personalise");
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await recordPanel("Format", "Continue to device check");
+    await page.getByRole("button", { name: "Add optional details" }).click();
     await page
       .getByRole("combobox", {
         name: "Interview confidence (optional)",
@@ -539,7 +539,7 @@ for (const viewport of [
     await expect(
       page.getByRole("checkbox", { name: "Behavioral", exact: true }),
     ).not.toBeChecked();
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await page.getByRole("button", { name: "Add optional details" }).click();
     await expect(
       page.getByRole("combobox", {
         name: "Interview confidence (optional)",
@@ -551,7 +551,7 @@ for (const viewport of [
       .click();
     for (const style of styles)
       await page.getByRole("checkbox", { name: style, exact: true }).uncheck();
-    await page.getByRole("button", { name: "Continue to personalise" }).click();
+    await page.getByRole("button", { name: "Add optional details" }).click();
     await expect(page.getByRole("alert")).toHaveText(
       "Choose at least one interview style.",
     );
@@ -606,7 +606,7 @@ test("the session preview follows selections immediately and omits unanswered co
   await expect(summary).not.toContainText("Behavioral");
   for (const chip of await selectedStyles.all())
     await expect(chip).toBeVisible();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await expect(
     summary.getByText("Specialty-level practice", { exact: true }),
   ).toBeVisible();
@@ -644,7 +644,7 @@ test("setup at 200% text grows naturally and keeps optional program fields reada
   await page.emulateMedia({ reducedMotion: "reduce" });
   const verify = await open(page, "/setup?demo=1", "Set up your interview");
   await page.getByRole("button", { name: "Continue to format" }).click();
-  await page.getByRole("button", { name: "Continue to personalise" }).click();
+  await page.getByRole("button", { name: "Add optional details" }).click();
   await page
     .getByRole("checkbox", { name: "Tailor to a specific program" })
     .check();
@@ -687,7 +687,9 @@ test("setup at 200% text grows naturally and keeps optional program fields reada
       return {
         label: label.textContent,
         top: box.top + scrollY,
+        left: box.left,
         width: box.width,
+        section: label.closest("ol")?.getAttribute("aria-label"),
         words,
       };
     }),
@@ -702,12 +704,25 @@ test("setup at 200% text grows naturally and keeps optional program fields reada
       .flatMap((label) => label.words)
       .filter((word) => word.lines !== 1),
   ).toEqual([]);
-  expect(
-    new Set(labelMeasurements.slice(0, 5).map((label) => label.top)).size,
-  ).toBeGreaterThan(1);
-  expect(
-    new Set(labelMeasurements.slice(5).map((label) => label.top)).size,
-  ).toBeGreaterThan(1);
+  const stages = labelMeasurements.filter(
+    (label) => label.section === "Interview setup progress",
+  );
+  expect(stages.map((label) => label.label)).toEqual([
+    "1Setup",
+    "2Device check",
+    "3Interview",
+  ]);
+  for (const [index, label] of stages.entries()) {
+    const next = stages[index + 1];
+    if (next && label.top === next.top)
+      expect(label.left + label.width).toBeLessThanOrEqual(next.left + 1);
+  }
+  const preferences = labelMeasurements.filter(
+    (label) => label.section === "Preference sections",
+  );
+  expect(new Set(preferences.map((label) => label.top)).size).toBeGreaterThan(
+    1,
+  );
   await unclipped(progressLabels);
   await unclipped(
     page.locator(

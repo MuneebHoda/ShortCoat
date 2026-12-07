@@ -142,9 +142,6 @@ export function DeviceTests({
 
   return (
     <div className="device-check-card device-tests">
-      <span className="device-number" aria-hidden="true">
-        00
-      </span>
       <h2>Test your speaker and microphone</h2>
       <p>
         <button

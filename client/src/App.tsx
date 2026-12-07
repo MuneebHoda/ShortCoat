@@ -553,6 +553,7 @@ function ApplicationShell({
                   appName={config.appName}
                   personaName={config.personaName}
                   demo={!!integrated}
+                  studentHome={signedIn && !integrated}
                   destination={destination}
                 />
               }
@@ -715,7 +716,7 @@ function ApplicationShell({
           <nav aria-label="More information">
             <Link to={destination("/privacy")}>Privacy</Link>
             <Link to={destination("/coming-soon")}>Coming soon</Link>
-            <Link to={destination("/admin")}>Staff area</Link>
+            {!signedIn && <Link to={destination("/admin")}>Staff area</Link>}
           </nav>
           <p className="footer-note">For practice. For your next chapter.</p>
         </footer>
