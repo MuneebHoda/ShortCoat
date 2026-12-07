@@ -242,7 +242,7 @@ export function InterviewView({
     connecting: "Connecting",
     paused: "Paused",
     speaking: "Dr. Morgan is speaking",
-    thinking: "Dr. Morgan is thinking",
+    thinking: "Preparing the next reply",
     listening: "Listening to you",
   }[presenceActivity];
 
@@ -470,7 +470,11 @@ export function InterviewView({
           <VoicePresence activity={presenceActivity} className="studio-voice" />
           <h2>Dr. Morgan</h2>
           <p className="studio-ai-label">AI interviewer</p>
-          <p className="studio-activity" role="status">
+          <p
+            className="studio-activity"
+            data-activity={presenceActivity}
+            role="status"
+          >
             <span aria-hidden="true" className="studio-status-dot" />
             {simulated && active && !paused
               ? `Simulated · ${activity}`
@@ -492,7 +496,6 @@ export function InterviewView({
         <div className="studio-conversation">
           <div className="studio-caption-heading">
             <h2>Conversation</h2>
-            <span>One answer at a time.</span>
           </div>
           <fieldset
             id="studio-caption-settings"

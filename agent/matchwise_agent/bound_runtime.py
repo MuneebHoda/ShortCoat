@@ -259,6 +259,16 @@ async def run_bound_session(
                         await resources.aclose()
                 except (Exception, asyncio.CancelledError):
                     failure = AudioRuntimeError("cleanup_failed")
+                if latency is not None:
+                    try:
+                        print(
+                            json.dumps(
+                                {"event": "reply_stage_timing", **latency.stage_summary()},
+                                allow_nan=False,
+                            )
+                        )
+                    except OSError:
+                        pass  # Diagnostics must not interrupt final usage delivery or cleanup.
                 if runtime is not None and usage is not None and latency is not None:
                     # The owner retains the HTTP client until this final cumulative
                     # snapshot. Retries reuse identical totals, never usage deltas.

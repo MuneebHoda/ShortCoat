@@ -322,7 +322,18 @@ def test_shutdown_waits_for_final_progress_and_end_before_closing_client(
                 cast(JobContext, ctx), settings, instructions, client
             )
         # The harness runtime is v1; the indicator reports the engine actually built.
-        assert '{"conversationEngine": "v1", "event": "engine"}' in capsys.readouterr().out
+        output = capsys.readouterr().out.splitlines()
+        assert '{"conversationEngine": "v1", "event": "engine"}' in output
+        assert [json.loads(line) for line in output if "reply_stage_timing" in line] == [
+            {
+                "event": "reply_stage_timing",
+                "measured_turns": 0,
+                "stage_turns": 0,
+                "median_speech_end_to_commit_seconds": None,
+                "median_commit_to_reply_ready_seconds": None,
+                "median_reply_ready_to_audio_seconds": None,
+            }
+        ]
         assert observed == [
             "final_progress",
             "end",

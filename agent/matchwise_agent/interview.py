@@ -26,6 +26,7 @@ from matchwise_core.selection import (
 )
 
 from .control import Control, ControlParser, OutputGuard, ParsedReply, student_end_action
+from .latency import mark_reply_ready
 from .live_llm import LiveInterviewLLM
 from .prompts import (
     ConversationTurn,
@@ -263,6 +264,7 @@ class InterviewCoordinator:
         self._authorization_revision = self._note_serial = self._eligible_revision = 0
         self._question_token = 0
         self._eligible_signature: tuple[tuple[str, ...], int] | None = None
+        self._director_request: DirectorStamp | None = None
         self._director_task: asyncio.Task[DirectorCandidate | None] | None = None
         self._wording_task: asyncio.Task[str | None] | None = None
         self._final_deadline = 0.0
@@ -278,6 +280,7 @@ class InterviewCoordinator:
     def _invalidate_director(self) -> None:
         self._authorization_revision += 1
         self._answer_stamp = None
+        self._director_request = None
         if self._director_task is not None:
             self._director_task.cancel()
         self._cancel_wording()
@@ -413,6 +416,7 @@ class InterviewCoordinator:
                 else None
             )
             self._director_task = None
+            self._director_request = None
 
     async def _collect_director(
         self,
@@ -518,6 +522,7 @@ class InterviewCoordinator:
         self._director_started_revision = stamp.transcript_revision
         self._director_attempts += not final
         self._director_final_attempted |= final
+        self._director_request = stamp
         self._director_task = asyncio.create_task(
             self._collect_director(
                 prepared.prompt, authority, stamp, self._final_deadline if final else None
@@ -564,20 +569,32 @@ class InterviewCoordinator:
         deadline = self._final_deadline
         task = self._director_task
         if task is not None:
-            task.cancel()
+            request = self._director_request
+            if request is None or not request.matches_final(stamp):
+                task.cancel()
             await asyncio.wait(
                 (task,), timeout=max(0, deadline - asyncio.get_running_loop().time())
             )
+            if not task.done() or asyncio.get_running_loop().time() >= deadline:
+                task.cancel()
+                self._reap_director()
+                self._director_candidate = None
+                return None
             self._reap_director()
-            self._director_candidate = None
-            if self._director_task is not None:
-                return None  # Keep ownership; a stubborn stream cannot overlap its replacement.
+            if self._director_failures >= (3 if self._provider_recovery else 1):
+                return None
         try:
             current = self.current_director_stamp
         except CoordinatorError:
             return None  # Time/authority expiry is not a provider outage.
         if stamp != current or asyncio.get_running_loop().time() >= deadline:
             return None
+        candidate = self._director_candidate
+        if candidate is not None and final_note_is_current(
+            candidate, current_stamp=stamp, final_answer=stamp.captured_answer
+        ):
+            return candidate
+        self._director_candidate = None
         self._start_director(final=True)
         task = self._director_task
         if task is not None:
@@ -1215,6 +1232,7 @@ class InterviewCoordinator:
                 self._audio_observer()
 
         try:
+            mark_reply_ready()
             outcome = await self._speech.play(
                 choice.text, asset_key=choice.asset_key, on_started=started
             )

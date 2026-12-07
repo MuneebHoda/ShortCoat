@@ -95,6 +95,10 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
+.studio-activity[data-activity="thinking"] .studio-status-dot {
+  background: transparent;
+  border: 2px solid currentColor;
+}
 .studio-status-dot {
   width: 7px;
   height: 7px;

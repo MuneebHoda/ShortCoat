@@ -1,6 +1,7 @@
 """Public LiveKit hooks driving only the guarded interview coordinator."""
 
 import asyncio
+import time
 from collections.abc import Awaitable
 from typing import Literal, Protocol
 
@@ -25,7 +26,13 @@ class CoordinatorPort(Protocol):
         self, text: str, *, message_id: str, started_speaking_at: float | None
     ) -> Transition: ...
 
-    def schedule_response(self, turn_id: int, stopped_speaking_at: float | None = None) -> None: ...
+    def schedule_response(
+        self,
+        turn_id: int,
+        stopped_speaking_at: float | None = None,
+        *,
+        committed_at: float | None = None,
+    ) -> None: ...
 
     async def aclose(self) -> None: ...
 
@@ -76,6 +83,7 @@ class StructuredInterviewAgent(Agent):
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
     ) -> None:
         try:
+            committed_at = time.time()
             text = new_message.text_content
             if new_message.role != "user" or text is None or not text.strip():
                 return
@@ -92,7 +100,9 @@ class StructuredInterviewAgent(Agent):
             if not isinstance(result, Transition) or type(result.accepted) is not bool:
                 raise StructuredAgentError("invalid_answer_result")
             if result.accepted:
-                self._coordinator.schedule_response(result.state.turn_id, stopped)
+                self._coordinator.schedule_response(
+                    result.state.turn_id, stopped, committed_at=committed_at
+                )
         finally:
             self._shutdown_if_closed()
 

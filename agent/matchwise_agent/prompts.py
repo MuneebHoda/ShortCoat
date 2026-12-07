@@ -185,6 +185,14 @@ class DirectorStamp:
             )
         )
 
+    def matches_final(self, current: "DirectorStamp") -> bool:
+        return (
+            current.final
+            and self.identity == current.identity
+            and self.transcript_revision <= current.transcript_revision
+            and self.captured_answer == current.captured_answer
+        )
+
     @property
     def identity(self) -> tuple[object, ...]:
         """Stable answer/request authority; deliberately excludes speech cancellation epochs."""
@@ -387,10 +395,8 @@ def final_note_is_current(
         and type(candidate.stamp) is DirectorStamp
         and type(current_stamp) is DirectorStamp
         and type(final_answer) is str
-        and current_stamp.final
-        and candidate.stamp.identity == current_stamp.identity
-        and candidate.stamp.transcript_revision <= current_stamp.transcript_revision
-        and candidate.stamp.captured_answer == current_stamp.captured_answer == final_answer
+        and candidate.stamp.matches_final(current_stamp)
+        and current_stamp.captured_answer == final_answer
     )
 
 

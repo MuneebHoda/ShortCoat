@@ -186,7 +186,13 @@ test("denied microphone gives one typed turn with provenance, without content pe
   await page.evaluate(() =>
     window.interviewHarness.status({ revision: 1, activity: "thinking" }),
   );
-  await expect(page.getByText("Dr. Morgan is thinking")).toBeVisible();
+  const activity = page.locator(".studio-activity");
+  await expect(activity).toHaveText("Preparing the next reply");
+  await expect(activity).toHaveAttribute("data-activity", "thinking");
+  await page.evaluate(() =>
+    window.interviewHarness.status({ revision: 2, activity: "listening" }),
+  );
+  await expect(activity).not.toHaveText("Preparing the next reply");
   await expect(
     page.getByRole("textbox", { name: "Type your answer" }),
   ).toBeEnabled();
