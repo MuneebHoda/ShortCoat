@@ -7,7 +7,7 @@ answer. The host supplies ticks, trusted input and provider/session ownership.
 
 import asyncio
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NoReturn
 
@@ -25,7 +25,7 @@ from matchwise_core.selection import (
     project_live_plan,
 )
 
-from .control import Control, ControlParser, OutputGuard, ParsedReply
+from .control import Control, ControlParser, OutputGuard, ParsedReply, student_end_action
 from .live_llm import LiveInterviewLLM
 from .prompts import (
     ConversationTurn,
@@ -41,6 +41,7 @@ from .prompts import (
     PromptBlocks,
     PromptError,
     StudentContext,
+    build_applicant_question_prompt,
     build_director_prompt,
     build_prompt,
     build_voice_prompt,
@@ -62,6 +63,8 @@ from .state import (
 
 _MODEL_SECONDS = 10.0  # Same provider timeout as the verified #28 adapter, not an interview timer.
 _CLEANUP_SECONDS = 5.0
+_TTS_YIELD_SECONDS = 0.1
+_TECHNICAL_TROUBLE = "line:technical_trouble"
 _DIRECTOR_FINAL_SECONDS = 1.0
 NUDGE_LINES = ("Take your time.", "Would you like to move on?")
 _CONFIRM_END = "Would you like to end the interview?"
@@ -248,8 +251,10 @@ class InterviewCoordinator:
         self._user_speaking = False
         self._speech_turn_id: int | None = None
         self._speech_ended_at = float("-inf")
+        self._end_prompt_started = False
         self._terminal_handled = False
         self._assets: dict[str, str] = {}
+        self._recovery_preparation: asyncio.Task[None] | None = None
         self._audio_observer: Callable[[], None] | None = None
         self._caption_observer: Callable[[ConversationTurn], None] | None = None
         self._terminal_observer: Callable[[TerminalSnapshot], None] | None = None
@@ -259,6 +264,8 @@ class InterviewCoordinator:
         self._question_token = 0
         self._eligible_signature: tuple[tuple[str, ...], int] | None = None
         self._director_task: asyncio.Task[DirectorCandidate | None] | None = None
+        self._wording_task: asyncio.Task[str | None] | None = None
+        self._final_deadline = 0.0
         self._director_candidate: DirectorCandidate | None = None
         self._director_transcript = DirectorTranscript()
         self._director_began: float | None = None
@@ -273,6 +280,8 @@ class InterviewCoordinator:
         self._answer_stamp = None
         if self._director_task is not None:
             self._director_task.cancel()
+        self._cancel_wording()
+        self._final_deadline = 0.0
         self._director_candidate = None
         self._director_transcript = DirectorTranscript()
         self._director_began = self._director_last_start = None
@@ -406,8 +415,15 @@ class InterviewCoordinator:
             self._director_task = None
 
     async def _collect_director(
-        self, prompt: PromptBlocks, authority: DirectorAuthority, stamp: DirectorStamp
+        self,
+        prompt: PromptBlocks,
+        authority: DirectorAuthority,
+        stamp: DirectorStamp,
+        deadline: float | None = None,
     ) -> DirectorCandidate | None:
+        if deadline is not None and asyncio.get_running_loop().time() >= deadline:
+            return None
+        self._count("model_calls")
         raw = ""
         size = 0
         try:
@@ -464,13 +480,15 @@ class InterviewCoordinator:
                 self._director_failures += 1
         return None
 
+    @property
+    def _optional_model_busy(self) -> bool:
+        return any(
+            task is not None and not task.done()
+            for task in (self._director_task, self._wording_task)
+        )
+
     def _start_director(self, *, final: bool = False) -> None:
-        if (
-            self._director_task is not None
-            or self._closed
-            or final
-            and self._director_final_attempted
-        ):
+        if self._optional_model_busy or self._closed or (final and self._director_final_attempted):
             return
         text = self._director_transcript.text
         if text is None:
@@ -500,9 +518,10 @@ class InterviewCoordinator:
         self._director_started_revision = stamp.transcript_revision
         self._director_attempts += not final
         self._director_final_attempted |= final
-        self._count("model_calls")
         self._director_task = asyncio.create_task(
-            self._collect_director(prepared.prompt, authority, stamp)
+            self._collect_director(
+                prepared.prompt, authority, stamp, self._final_deadline if final else None
+            )
         )
 
     async def _director_tick(self) -> None:
@@ -542,7 +561,7 @@ class InterviewCoordinator:
             candidate, current_stamp=stamp, final_answer=stamp.captured_answer
         ):
             return candidate
-        deadline = asyncio.get_running_loop().time() + _DIRECTOR_FINAL_SECONDS
+        deadline = self._final_deadline
         task = self._director_task
         if task is not None:
             task.cancel()
@@ -986,11 +1005,12 @@ class InterviewCoordinator:
                     self._guard.validate_fixed(item.suggested_wording)
             self._assets = assets
             epoch = self._epoch
-            for key, text in assets.items():
-                await self._speech.prepare(key, text)
-                if self._closed or epoch != self._epoch:
-                    raise asyncio.CancelledError
-                self._count("prepared_assets")
+            if self._state.conversation_version == "v1":
+                for key, text in assets.items():
+                    await self._speech.prepare(key, text)
+                    if self._closed or epoch != self._epoch:
+                        raise asyncio.CancelledError
+                    self._count("prepared_assets")
             # Device-check/pre-voicing is preparation, not active interview time.
             self._state = start_interview(
                 self._state.selection,
@@ -1016,6 +1036,25 @@ class InterviewCoordinator:
         finally:
             self._task = None
 
+    async def _prepare_recovery_audio(self) -> None:
+        try:
+            await self._speech.prepare(_TECHNICAL_TROUBLE, self._assets[_TECHNICAL_TROUBLE])
+            self._count("prepared_assets")
+        except Exception:
+            # The recovery line can still use live TTS if this idle preparation failed.
+            pass
+
+    async def _yield_tts_to_foreground(self) -> None:
+        warm = self._recovery_preparation
+        if warm is None or warm.done():
+            return
+        if not warm.cancelling():
+            warm.cancel()
+            await asyncio.wait((warm,), timeout=_TTS_YIELD_SECONDS)
+        if not warm.done():
+            # An unresponsive provider still owns this room's single TTS stream.
+            raise CoordinatorError("tts_unavailable")
+
     async def _collect(self, retry: bool) -> ParsedReply:
         assert self._context is not None
         prompt = build_prompt(
@@ -1028,6 +1067,9 @@ class InterviewCoordinator:
             application_items=self._application,
             retry=retry,
         )
+        return await self._parse_model_reply(prompt)
+
+    async def _parse_model_reply(self, prompt: PromptBlocks) -> ParsedReply:
         self._count("model_calls")
         parser = ControlParser()
         stream = self._model.stream(prompt)
@@ -1039,6 +1081,18 @@ class InterviewCoordinator:
             close = getattr(stream, "aclose", None)
             if close is not None:
                 await close()
+
+    async def _program_coaching(self, item_id: str, answer: ConversationTurn) -> str | None:
+        prompt = build_applicant_question_prompt(self._core, self._specialty, item_id, answer)
+        reply = await self._parse_model_reply(prompt)
+        if (
+            not reply.valid
+            or reply.control != Control("answer_applicant_question", item_id)
+            or len(reply.text) > 600
+            or not self._guard.allows(reply.text)
+        ):
+            return None
+        return reply.text
 
     async def _cancel_delivery(self) -> None:
         delivery = self._delivery
@@ -1067,6 +1121,8 @@ class InterviewCoordinator:
             if choice.director_candidate is not None:
                 choice = await self._voice_choice(choice, epoch)
         self._guard.validate_fixed(choice.text)
+        if choice.asset_key is None:
+            await self._yield_tts_to_foreground()
         delivery = _Delivery(choice, epoch)
         self._delivery = delivery
 
@@ -1135,6 +1191,8 @@ class InterviewCoordinator:
                     self._question_token = candidate.turn_id
             self._state = candidate
             delivery.started = True
+            if candidate.end_confirmation_pending and choice.text == _CONFIRM_END:
+                self._end_prompt_started = True
             delivery.token = candidate.turn_id
             if candidate.conversation_version == "v2" and choice.mode == "question":
                 # Reserve a position, not heard text. It survives interruption
@@ -1219,6 +1277,16 @@ class InterviewCoordinator:
             self._state = result.state
             if result.accepted:
                 self._count("delivered_turns")
+                if (
+                    self._provider_recovery
+                    and self._state.conversation_version == "v2"
+                    and self._state.output_kind == "main"
+                    and self._state.stage == "waiting"
+                    and self._recovery_preparation is None
+                ):
+                    # The opener (or the first uninterrupted main) has drained.
+                    # Prepare only the emergency clip, while this room's TTS is idle.
+                    self._recovery_preparation = asyncio.create_task(self._prepare_recovery_audio())
             return result.accepted
         except BaseException:
             await self._cancel_delivery()
@@ -1227,51 +1295,78 @@ class InterviewCoordinator:
             self._delivery = None
 
     async def _voice_choice(self, choice: _Choice, epoch: int) -> _Choice:
-        """One owned, fully buffered optional bridge; no retry or partial speech."""
+        """Only wait for the optional bridge until this answer's original deadline."""
         note = choice.director_candidate
         assert note is not None and self._context is not None
-        stream = None
-        text = ""
-        try:
-            # A stubborn cancelled Director retains ownership: do not overlap it.
-            self._reap_director()
-            if self._director_task is not None:
-                return choice
-            prompt = build_voice_prompt(self._core, note, self._context, self._history)
-            self._count("model_calls")
-            async with asyncio.timeout(_MODEL_SECONDS) as budget:
-                stream = self._model.stream(prompt)
-                try:
-                    async for chunk in stream:
-                        if type(chunk) is not str or len(text) + len(chunk) > 240:
-                            raise PromptError("invalid_voice_bridge")
-                        text += chunk
-                finally:
-                    close = getattr(stream, "aclose", None)
-                    if close is not None:
-                        await close()
-                    stream = None
-            task = asyncio.current_task()
-            if budget.expired():
-                raise TimeoutError
-            if task is None or task.cancelling():
-                raise asyncio.CancelledError
-            utterance = validate_voice_bridge(text, question=choice.text, guard=self._guard)
-            if self._closed or epoch != self._epoch:
-                raise asyncio.CancelledError
-            return replace(choice, text=utterance)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            # Voice has no decision authority. The validated question is the
-            # non-assumptive fallback; rejected text never reaches speech.
+        if self._optional_model_busy or asyncio.get_running_loop().time() >= self._final_deadline:
             return choice
-        finally:
+        try:
+            prompt = build_voice_prompt(self._core, note, self._context, self._history)
+        except Exception:
+            return choice
+        question = choice.text
+
+        async def bridge() -> str:
+            self._count("model_calls")
             text = ""
+            stream = self._model.stream(prompt)
+            try:
+                async for chunk in stream:
+                    if type(chunk) is not str or len(text) + len(chunk) > 240:
+                        raise PromptError("invalid_voice_bridge")
+                    text += chunk
+            finally:
+                close = getattr(stream, "aclose", None)
+                if close is not None:
+                    await close()
+            return validate_voice_bridge(text, question=question, guard=self._guard)
+
+        utterance = await self._optional_wording(bridge, self._final_deadline)
+        if self._closed or epoch != self._epoch:
+            raise asyncio.CancelledError
+        return replace(choice, text=utterance) if utterance is not None else choice
+
+    async def _optional_wording(
+        self, generate: Callable[[], Awaitable[str | None]], deadline: float
+    ) -> str | None:
+        self._reap_director()
+        loop = asyncio.get_running_loop()
+        if self._closed or self._optional_model_busy or loop.time() >= deadline:
+            return None
+
+        async def collect() -> str | None:
+            if loop.time() >= deadline:
+                return None
+            try:
+                text = await generate()
+                return text if loop.time() < deadline else None
+            except Exception:
+                return None
+
+        task = asyncio.create_task(collect())
+        self._wording_task = task
+        try:
+            await asyncio.wait((task,), timeout=max(0, deadline - loop.time()))
+            if not task.done() or loop.time() >= deadline or task.cancelled() or task.cancelling():
+                return None
+            return task.result()
+        finally:
+            if self._wording_task is task:
+                self._cancel_wording()
+                if task.done():
+                    self._wording_task = None
+
+    def _cancel_wording(self) -> None:
+        task = self._wording_task
+        if task is not None and not task.done() and not task.cancelling():
+            task.cancel()
 
     def _fixed_choice(self, key: str, *, ack_id: int | None = None) -> _Choice:
         text = self._assets[key]
         state = self._state
+        audio_key = (
+            key if state.conversation_version == "v1" or key in self._speech.prepared_keys else None
+        )
         if (
             state.current_item_id is not None
             and state.stage in ("waiting", "answered")
@@ -1288,8 +1383,8 @@ class InterviewCoordinator:
                 reply_reopens=False,
             )
             if self._trial((command,)) is not None:
-                return _Choice((command,), "reply", text, key, state.current_item_id, ack_id)
-        return _Choice((), "advance", text, key)
+                return _Choice((command,), "reply", text, audio_key, state.current_item_id, ack_id)
+        return _Choice((), "advance", text, audio_key)
 
     async def _maybe_acknowledge(self, epoch: int) -> None:
         state = self._state
@@ -1364,6 +1459,33 @@ class InterviewCoordinator:
         exhausted = False
         try:
             if self._state.conversation_version == "v2":
+                if (
+                    self._state.block == "applicant_questions"
+                    and self._state.stage == "answered"
+                    and self._state.block_remaining_seconds > 0
+                    and (item_id := self._state.current_item_id) is not None
+                    and self._history
+                    and (answer := self._history[-1]).role == "user"
+                    and len(answer.text) <= 16000
+                ):
+                    turn = self._state.turn_id
+                    wording = await self._optional_wording(
+                        lambda: self._program_coaching(item_id, answer), self._final_deadline
+                    )
+                    await self.handle(Action("tick", source="system"))
+                    if self._closed:
+                        return TurnResult("closed")
+                    if epoch != self._epoch or self._state.turn_id != turn:
+                        return TurnResult("cancelled")
+                    if wording and (
+                        choice := self._authorize(
+                            Control("answer_applicant_question", item_id), wording
+                        )
+                    ):
+                        delivered = await self._deliver(choice, epoch)
+                        return TurnResult(
+                            "delivered" if delivered else "cancelled", delivered, choice.item_id
+                        )
                 if self._state.block == "competency" and self._state.stage == "answered":
                     note = await self._final_director_candidate()
                     await self.handle(Action("tick", source="system"))
@@ -1468,9 +1590,13 @@ class InterviewCoordinator:
                 and self._ready
                 and not self._state.paused
                 and not self._state.disconnected
+                and (
+                    self._state.conversation_version == "v1"
+                    or self._recovery_preparation is not None
+                )
             ):
                 await asyncio.wait_for(
-                    self._deliver(self._fixed_choice("line:technical_trouble"), self._epoch),
+                    self._deliver(self._fixed_choice(_TECHNICAL_TROUBLE), self._epoch),
                     timeout=_MODEL_SECONDS,
                 )
         except Exception:
@@ -1508,6 +1634,24 @@ class InterviewCoordinator:
             return Transition(state, False, reason="not_ready")
         if expected_turn_id is not None and expected_turn_id != state.turn_id:
             return Transition(state, False, reason="stale_action")
+        if (
+            state.conversation_version == "v2"
+            and state.current_item_id is not None
+            and not state.paused
+            and not state.disconnected
+            and state.end_reason is None
+            and (typed or not state.muted)
+        ):
+            command = student_end_action(text, confirming=state.end_confirmation_pending)
+            if state.end_confirmation_pending and not self._end_prompt_started:
+                return Transition(state, False, reason="confirmation_pending")
+            if command is not None:
+                return await self.handle(Action(command, source="student"))
+            if state.end_confirmation_pending:
+                # A separate, clear affirmative is required. Repeat the approved prompt.
+                if self._task is None:
+                    self._ask_to_end()
+                return Transition(state, False, reason="confirmation_pending")
         continuing = state.conversation_version == "v2" and state.stage == "answering"
         if continuing and not typed and (state.typed_answer or state.muted):
             return Transition(state, False, reason="not_ready")
@@ -1554,6 +1698,8 @@ class InterviewCoordinator:
                 self._state = replace(self._state, typed_answer=True)
                 finished = replace(finished, state=self._state)
                 self._invalidate_director()
+            if self._state.conversation_version == "v2":
+                self._final_deadline = asyncio.get_running_loop().time() + _DIRECTOR_FINAL_SECONDS
             if self._state.conversation_version == "v2" and self._state.block == "competency":
                 revision = self._answer_stamp.transcript_revision + 1 if self._answer_stamp else 1
                 try:
@@ -1589,6 +1735,11 @@ class InterviewCoordinator:
             await self.cancel_output()
         return finished
 
+    def _ask_to_end(self) -> None:
+        self._end_prompt_started = False
+        choice = self._fixed_choice("line:confirm_end")
+        self._task = asyncio.create_task(self._play_control(choice, self._epoch))
+
     async def confirmed_end(self) -> Transition:
         """The authenticated UI already obtained human confirmation."""
         requested = transition(
@@ -1622,7 +1773,10 @@ class InterviewCoordinator:
             "reply_finished",
             "reply_cancelled",
         ):
-            await self.cancel_output(interrupted=action.kind == "interrupted")
+            await self.cancel_output(
+                interrupted=action.kind == "interrupted"
+                or (action.kind == "request_end" and self._state.conversation_version == "v2")
+            )
         if self._state.end_reason is not None:
             if self._ending_observer is not None:
                 self._ending_observer()
@@ -1630,7 +1784,18 @@ class InterviewCoordinator:
             await self._finish_terminal()
         elif result.accepted and self._ready:
             if action.kind == "request_end":
-                await self._deliver(self._fixed_choice("line:confirm_end"), self._epoch)
+                if self._state.conversation_version == "v2":
+                    self._ask_to_end()
+                else:
+                    await self._deliver(self._fixed_choice("line:confirm_end"), self._epoch)
+            elif action.kind == "cancel_end" and self._state.conversation_version == "v2":
+                self._end_prompt_started = False
+                if self._state.stage == "waiting":
+                    self._state = replace(self._state, answer_has_started=False, silence_ns=0)
+                elif self._state.stage in ("cancelled", "interrupted"):
+                    replay = self._authorize(Control("repeat", self._state.current_item_id), "")
+                    if replay is not None:
+                        self._task = asyncio.create_task(self._play_control(replay, self._epoch))
             elif action.kind == "resume":
                 choice = self._fixed_choice("line:resume_after_pause")
                 repeat = any(effect.kind == "repeat_needed" for effect in result.effects)
@@ -1711,11 +1876,18 @@ class InterviewCoordinator:
 
     async def _dispose(self, task: asyncio.Task[object] | None) -> None:
         try:
+            warm = self._recovery_preparation
+            if warm is not None and not warm.done() and not warm.cancelling():
+                warm.cancel()
             for close in (self._speech.aclose, self._model.aclose):
                 try:
                     async with asyncio.timeout(_CLEANUP_SECONDS):
                         await close()
                 except (Exception, asyncio.CancelledError):
+                    self._count("cleanup_failures")
+            if warm is not None and not warm.done():
+                await asyncio.wait((warm,), timeout=_CLEANUP_SECONDS)
+                if not warm.done():
                     self._count("cleanup_failures")
             if task is not None:
                 try:
@@ -1723,11 +1895,14 @@ class InterviewCoordinator:
                         await asyncio.gather(task, return_exceptions=True)
                 except (Exception, asyncio.CancelledError):
                     self._count("cleanup_failures")
-            if self._director_task is not None:
-                _, pending = await asyncio.wait((self._director_task,), timeout=_CLEANUP_SECONDS)
+            planning = [t for t in (self._director_task, self._wording_task) if t is not None]
+            if planning:
+                completed, pending = await asyncio.wait(planning, timeout=_CLEANUP_SECONDS)
                 if pending:
                     self._count("cleanup_failures")
                 self._reap_director()
+                if self._wording_task in completed:
+                    self._wording_task = None
         finally:
             self._clear_private()
 

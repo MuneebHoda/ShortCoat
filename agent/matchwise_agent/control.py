@@ -267,3 +267,35 @@ class OutputGuard:
     def validate_fixed(self, text: str) -> None:
         if not self.allows(text):
             _fail("invalid_fixed")
+
+
+def student_end_action(
+    text: str, *, confirming: bool
+) -> Literal["request_end", "confirm_end", "cancel_end"] | None:
+    """Treat a standalone student request as a command; examples inside answers remain data."""
+    if len(text) > 160:
+        return None
+    words = " ".join(text.casefold().replace("’", "'").replace(",", " ").split()).strip(".!? ")
+    if confirming:
+        if fullmatch(
+            r"(yes|yeah|yep|correct|confirm)( please| that's right| i do| i would|"
+            r" (please )?(end|stop)( (the |this |my )?interview| it| now)?( please)?)?",
+            words,
+        ):
+            return "confirm_end"
+        if fullmatch(
+            r"(no|nope)( thanks| thank you| please| i don't| i would not)?"
+            r"( (let's |please )?(continue|keep going))?"
+            r"|never mind|nevermind|cancel|cancel that|(let's |please )?(continue|keep going)",
+            words,
+        ):
+            return "cancel_end"
+    request = fullmatch(
+        r"(please )?((i('d| would) like to|i (want|need) to|can (we|i|you)|could (we|i|you)|"
+        r"let's) (please )?)?(end|stop|finish)"
+        r"( (the|this|my|our) (practice )?(interview|session)| (here|now))?( now| here)?( please)?",
+        words,
+    )
+    if request and not confirming:
+        return "request_end"
+    return None
