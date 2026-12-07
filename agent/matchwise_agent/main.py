@@ -100,6 +100,8 @@ async def _entrypoint(ctx: JobContext, *, settings: AgentSettings) -> None:
             await run_bound_session(ctx, settings, instructions, client)
         finally:
             await client.aclose()
+        # A connected SDK job stays alive after its entrypoint returns.
+        ctx.shutdown("interview finished")
         return
     # Only the explicitly enabled #28 development probe accepts ticket-free metadata.
     invalid = False

@@ -240,6 +240,16 @@ export function createInterviewController(options: {
   }
 
   function receive(event: TransportEvent): void {
+    if (state.stage === "ended" && event.kind === "agent_lost" && !disposed) {
+      // The worker leaves after report delivery. Keep the local report for viewing and PDF.
+      reports.fail();
+      void transport?.dispose().catch(() => {
+        update({
+          error: "Close this tab to finish disconnecting from the interview.",
+        });
+      });
+      return;
+    }
     if (terminal()) return;
     if (event.kind === "playback") {
       playbackRevision++;

@@ -222,7 +222,9 @@ def test_ticket_job_without_service_configuration_never_runs_probe(
         asyncio.run(main._entrypoint(job, settings=AgentSettings.from_environment(ENV)))
 
 
+@pytest.mark.parametrize("fails", [False, True])
 def test_configured_default_worker_uses_actual_service_client_and_bound_entrypoint(
+    fails: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -246,6 +248,8 @@ def test_configured_default_worker_uses_actual_service_client_and_bound_entrypoi
 
     async def run(ctx: JobContext, config: AgentSettings, pack: Any, web: AgentWebClient) -> None:
         assert config is settings and pack is instructions
+        if fails:
+            raise AudioRuntimeError("bound_session_failed")
         received.append(
             await web.consume(
                 ContextRequest(
@@ -262,9 +266,20 @@ def test_configured_default_worker_uses_actual_service_client_and_bound_entrypoi
     monkeypatch.setattr(main, "load_instruction_sets", lambda *args, **kwargs: instructions)
     monkeypatch.setattr(main, "run_bound_session", run)
     monkeypatch.setattr(main, "configure_sdk_privacy", lambda: None)
-    job = cast(JobContext, SimpleNamespace())
-    asyncio.run(main._entrypoint(job, settings=settings))
-    assert received == [envelope] and clients[0]._client.is_closed
+    shutdowns: list[str] = []
+
+    def shutdown(reason: str) -> None:
+        assert received == [envelope] and clients[0]._client.is_closed
+        shutdowns.append(reason)
+
+    job = cast(JobContext, SimpleNamespace(shutdown=shutdown))
+    if fails:
+        with pytest.raises(AudioRuntimeError):
+            asyncio.run(main._entrypoint(job, settings=settings))
+        assert clients[0]._client.is_closed and not shutdowns
+    else:
+        asyncio.run(main._entrypoint(job, settings=settings))
+        assert shutdowns == ["interview finished"]
     server = main.create_server(settings)
     assert server._request_fnc is not None
 
