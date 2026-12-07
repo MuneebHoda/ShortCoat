@@ -39,7 +39,7 @@ async function enableAndCalibrate(page: Page) {
 }
 
 async function startInterview(page: Page) {
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Join with microphone" }).click();
   await expect
     .poll(async () => (await snapshot(page)).publications, { timeout: 15_000 })
     .toEqual([{ kind: "audio", source: "microphone" }]);

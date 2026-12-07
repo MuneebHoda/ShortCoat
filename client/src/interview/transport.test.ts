@@ -23,6 +23,7 @@ class TestRoom {
   };
   connect = vi.fn().mockResolvedValue(undefined);
   disconnect = vi.fn().mockResolvedValue(undefined);
+  canPlaybackAudio = true;
   startAudio = vi.fn().mockResolvedValue(undefined);
   removeAllListeners = vi.fn();
   rpc = new Map<
@@ -93,6 +94,22 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("pinned browser transport adapter", () => {
+  it("reflects later browser playback blocking and sound-only recovery", async () => {
+    const transport = createLiveKitTransport();
+    const room = rooms[0];
+    const events: TransportEvent[] = [];
+    transport.subscribe((event) => events.push(event));
+    await transport.startAudio();
+    room.canPlaybackAudio = false;
+    room.emit(RoomEvent.AudioPlaybackStatusChanged);
+    expect(events).toEqual([{ kind: "playback", ready: false }]);
+    await expect(transport.startAudio()).rejects.toThrow("Sound is blocked.");
+    room.canPlaybackAudio = true;
+    room.emit(RoomEvent.AudioPlaybackStatusChanged);
+    expect(events.at(-1)).toEqual({ kind: "playback", ready: true });
+    await transport.dispose();
+  });
+
   it("stops microphone ownership immediately and bounds a hung room disconnect", async () => {
     vi.useFakeTimers();
     const transport = createLiveKitTransport();

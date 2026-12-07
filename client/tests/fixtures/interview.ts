@@ -42,13 +42,16 @@ export class FakeMicrophone implements MicrophoneController {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
   }
-  async startMicrophone() {
+  async startMicrophone(_event?: Event, connected?: Promise<void>) {
     this.starts++;
     if (this.denied) {
       this.update({ status: "error", error: "microphone_denied" });
       throw new Error("SYNTHETIC_PRIVATE_FAILURE");
     }
-    this.update({ status: "active", error: null });
+    this.update({ status: "requesting", error: null });
+    await connected;
+    if (this.state.status !== "disposed")
+      this.update({ status: "active", error: null });
   }
   replaceMicrophone = () => this.startMicrophone();
   async setMuted(muted: boolean) {

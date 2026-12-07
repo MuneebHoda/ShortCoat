@@ -100,7 +100,7 @@ describe("interview controller boundaries", () => {
     visible.mockRestore();
   });
 
-  it("bounds an audio unlock that never completes and keeps the manual audio recovery available", async () => {
+  it("enters the room while sound unlock is still pending and keeps manual recovery available", async () => {
     vi.useFakeTimers();
     const transport = new FakeInterviewTransport();
     transport.startAudio = () => new Promise<void>(() => undefined);
@@ -113,12 +113,138 @@ describe("interview controller boundaries", () => {
       transportFactory: () => transport,
     });
     controllers.push(controller);
-    const pending = controller.start(new Event("click"));
+    expect(await controller.start(new Event("click"))).toBe(true);
+    expect(controller.snapshot().stage).toBe("active");
     await vi.advanceTimersByTimeAsync(6_001);
-    expect(await pending).toBe(true);
     expect(controller.snapshot().stage).toBe("active");
     expect(controller.snapshot().audioReady).toBe(false);
-    expect(controller.snapshot().error).toContain("Enable microphone / audio");
+    transport.startAudio = vi.fn().mockResolvedValue(undefined);
+    await controller.enableSound();
+    expect(controller.snapshot().audioReady).toBe(true);
+  });
+
+  it("requests capture in the click, gates publication on connection, and enters before permission settles", async () => {
+    const mic = new FakeMicrophone();
+    const transport = new FakeInterviewTransport(mic);
+    let finishConnect!: () => void;
+    const connection = new Promise<void>((resolve) => {
+      finishConnect = resolve;
+    });
+    transport.connect = async () => {
+      await connection;
+      transport.status();
+    };
+    let grant!: () => void;
+    const permission = new Promise<void>((resolve) => {
+      grant = resolve;
+    });
+    const request = vi
+      .spyOn(mic, "startMicrophone")
+      .mockImplementation(async (_event, connected) => {
+        mic.update({ status: "requesting" });
+        await Promise.all([permission, connected]);
+        mic.update({ status: "active" });
+      });
+    const startClient = { start: vi.fn().mockResolvedValue(startResponse) };
+    const controller = createInterviewController({
+      startClient,
+      transportFactory: () => transport,
+    });
+    controllers.push(controller);
+    const click = new Event("click");
+    const join = controller.start(click, "microphone");
+    expect(request).toHaveBeenCalledWith(click, expect.any(Promise));
+    expect(startClient.start).not.toHaveBeenCalled();
+    finishConnect();
+    expect(await join).toBe(true);
+    expect(controller.snapshot().microphone?.status).toBe("requesting");
+    grant();
+    await request.mock.results[0].value;
+    expect(controller.snapshot().microphone?.status).toBe("active");
+  });
+
+  it("joins by typing and recovers blocked sound without requesting a microphone", async () => {
+    const mic = new FakeMicrophone();
+    const transport = new FakeInterviewTransport(mic);
+    const controller = createInterviewController({
+      startClient: { start: async () => startResponse },
+      transportFactory: () => transport,
+    });
+    controllers.push(controller);
+    expect(await controller.start(new Event("click"), "text")).toBe(true);
+    expect(mic.starts).toBe(0);
+    transport.emit({ kind: "playback", ready: false });
+    expect(controller.snapshot().audioReady).toBe(false);
+    expect(controller.snapshot().stage).toBe("active");
+    await controller.enableSound();
+    expect(controller.snapshot().audioReady).toBe(true);
+    expect(mic.starts).toBe(0);
+    const unlocks = transport.operations.filter(
+      (op) => op === "audio-unlock",
+    ).length;
+    await controller.enableMicrophone(new Event("click"));
+    expect(mic.starts).toBe(1);
+    expect(
+      transport.operations.filter((op) => op === "audio-unlock"),
+    ).toHaveLength(unlocks);
+  });
+
+  it("rejects publication and releases the microphone on a failed join", async () => {
+    const mic = new FakeMicrophone();
+    const transport = new FakeInterviewTransport(mic);
+    transport.connect = vi
+      .fn()
+      .mockRejectedValue(new Error("synthetic failure"));
+    const controller = createInterviewController({
+      startClient: { start: async () => startResponse },
+      transportFactory: () => transport,
+    });
+    controllers.push(controller);
+    const request = vi.spyOn(mic, "startMicrophone");
+    expect(await controller.start(new Event("click"))).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(request.mock.calls[0][1]).rejects.toThrow("synthetic failure");
+    expect(mic.snapshot().status).toBe("disposed");
+    expect(controller.snapshot().stage).toBe("error");
+  });
+
+  it("cancels a join on exit even when the start API later returns a valid binding", async () => {
+    const mic = new FakeMicrophone();
+    const transport = new FakeInterviewTransport(mic);
+    const connect = vi.spyOn(transport, "connect");
+    let respond!: (value: typeof startResponse) => void;
+    const response = new Promise<typeof startResponse>((resolve) => {
+      respond = resolve;
+    });
+    const controller = createInterviewController({
+      startClient: { start: () => response },
+      transportFactory: () => transport,
+    });
+    controllers.push(controller);
+    const join = controller.start(new Event("click"));
+    await Promise.resolve();
+    await controller.dispose();
+    respond(startResponse);
+    expect(await join).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(mic.snapshot().status).toBe("disposed");
+    expect(controller.snapshot().stage).toBe("ended");
+  });
+
+  it("preserves a later playback-blocked event when an older unlock resolves", async () => {
+    const { controller, transport } = await started();
+    let finishUnlock!: () => void;
+    transport.startAudio = () =>
+      new Promise<void>((resolve) => {
+        finishUnlock = resolve;
+      });
+    const pending = controller.enableSound();
+    transport.emit({ kind: "playback", ready: false });
+    finishUnlock();
+    await pending;
+    expect(controller.snapshot().audioReady).toBe(false);
+    transport.emit({ kind: "playback", ready: true });
+    expect(controller.snapshot().audioReady).toBe(true);
   });
 
   it("makes a local/authoritative mute mismatch explicit after a lost acknowledgement", async () => {

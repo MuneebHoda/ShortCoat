@@ -309,6 +309,128 @@ describe("microphone-only publication", () => {
 });
 
 describe("microphone ownership and lifecycle", () => {
+  it.each(["permission-first", "connection-first"])(
+    "captures on the click and publishes after authenticated connection (%s)",
+    async (order) => {
+      const permission = deferred<MediaStream>();
+      const joined = deferred<void>();
+      const raw = new FakeTrack();
+      getUserMedia.mockReturnValue(permission.promise);
+      const room = new FakeRoom();
+      room.state = ConnectionState.Disconnected;
+      const media = createMicrophoneController(room);
+      const starting = media.startMicrophone(click(), joined.promise);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("navigator", { userActivation: { isActive: false } });
+      if (order === "permission-first") {
+        permission.resolve(stream(raw));
+        await Promise.resolve();
+        expect(room.published).toHaveLength(0);
+        room.state = ConnectionState.Connected;
+        joined.resolve();
+      } else {
+        room.state = ConnectionState.Connected;
+        joined.resolve();
+        await Promise.resolve();
+        expect(room.published).toHaveLength(0);
+        permission.resolve(stream(raw));
+      }
+      await starting;
+      expect(room.published).toHaveLength(1);
+      expect(media.snapshot().status).toBe("active");
+      await media.dispose();
+    },
+  );
+
+  it.each(["permission-first", "permission-late"])(
+    "releases owned capture when a pending authenticated join fails (%s)",
+    async (order) => {
+      const permission = deferred<MediaStream>();
+      const joined = deferred<void>();
+      const raw = new FakeTrack();
+      getUserMedia.mockReturnValue(permission.promise);
+      const room = new FakeRoom();
+      const media = createMicrophoneController(room);
+      const failed = expect(
+        media.startMicrophone(click(), joined.promise),
+      ).rejects.toMatchObject({
+        code: "room_disconnected",
+      });
+      if (order === "permission-first") permission.resolve(stream(raw));
+      joined.reject(new Error(PRIVATE));
+      await failed;
+      if (order === "permission-late") permission.resolve(stream(raw));
+      await Promise.resolve();
+      expect(raw.readyState).toBe("ended");
+      expect(room.published).toHaveLength(0);
+      await media.dispose();
+    },
+  );
+
+  it("stops a held capture before a cancelled connection settles", async () => {
+    const raw = new FakeTrack();
+    getUserMedia.mockResolvedValue(stream(raw));
+    const joined = deferred<void>();
+    const room = new FakeRoom();
+    const media = createMicrophoneController(room);
+    const failed = expect(
+      media.startMicrophone(click(), joined.promise),
+    ).rejects.toMatchObject({
+      code: "cancelled",
+    });
+    await Promise.resolve();
+    await media.dispose();
+    await failed;
+    expect(raw.readyState).toBe("ended");
+    joined.resolve();
+    await Promise.resolve();
+    expect(room.published).toHaveLength(0);
+  });
+
+  it("keeps a late permission local during reconnect and publishes it once", async () => {
+    const raw = new FakeTrack();
+    const permission = deferred<MediaStream>();
+    getUserMedia.mockReturnValue(permission.promise);
+    const room = new FakeRoom();
+    const media = createMicrophoneController(room);
+    const start = media.startMicrophone(click(), Promise.resolve());
+    room.state = ConnectionState.Reconnecting;
+    room.emit(RoomEvent.Reconnecting);
+    permission.resolve(stream(raw));
+    await vi.waitFor(() =>
+      expect(room.handlers.get(RoomEvent.Reconnected)?.size).toBe(2),
+    );
+    expect(room.published).toHaveLength(0);
+    room.state = ConnectionState.Connected;
+    room.emit(RoomEvent.Reconnected);
+    await start;
+    expect(room.published).toHaveLength(1);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await media.dispose();
+    expect(
+      [...room.handlers.values()].every((handlers) => handlers.size === 0),
+    ).toBe(true);
+  });
+
+  it("reports refused permission before a slow connection completes", async () => {
+    const joined = deferred<void>();
+    const room = new FakeRoom();
+    room.state = ConnectionState.Disconnected;
+    const media = createMicrophoneController(room);
+    getUserMedia.mockRejectedValue(
+      new DOMException(PRIVATE, "NotAllowedError"),
+    );
+    await expect(
+      media.startMicrophone(click(), joined.promise),
+    ).rejects.toMatchObject({
+      code: "microphone_denied",
+    });
+    expect(media.snapshot().error).toBe("microphone_denied");
+    joined.resolve();
+    await media.dispose();
+    expect(room.published).toHaveLength(0);
+  });
+
   it("shares duplicate starts and rejects a competing controller before capture", async () => {
     const capture = deferred<MediaStream>();
     const raw = new FakeTrack();
