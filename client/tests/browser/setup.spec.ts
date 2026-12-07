@@ -150,7 +150,9 @@ test("unavailable specialties stay visible and disabled while synthetic Surgery 
   await expect(page.locator(".setup-summary")).toContainText("General Surgery");
   expect(configuration.specialties[1].status).toBe("coming_soon");
   await expect(
-    page.getByRole("button", { name: /Join with microphone|Join by typing|Start interview/i }),
+    page.getByRole("button", {
+      name: /Join with microphone|Join by typing|Start interview/i,
+    }),
   ).toHaveCount(0);
 });
 

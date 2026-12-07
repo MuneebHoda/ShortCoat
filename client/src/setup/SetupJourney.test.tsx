@@ -595,7 +595,9 @@ describe("integrated setup journey", () => {
       screen.getByRole("button", { name: "Continue to device check" }),
     );
     await screen.findByRole("heading", { name: "Check your audio." });
-    fireEvent.click(screen.getByRole("button", { name: "Join with microphone" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Join with microphone" }),
+    );
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     await act(async () => {
       await history(-1);
@@ -628,7 +630,9 @@ describe("integrated setup journey", () => {
       screen.getByRole("button", { name: "Continue to device check" }),
     );
     await screen.findByRole("heading", { name: "Check your audio." });
-    fireEvent.click(screen.getByRole("button", { name: "Join with microphone" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Join with microphone" }),
+    );
     await screen.findByRole("heading", { name: "Interview with Dr. Morgan" });
     await act(async () => {
       await history(-1);
