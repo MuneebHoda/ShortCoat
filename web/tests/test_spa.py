@@ -7,8 +7,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from matchwise_core.instructions import PublicSpecialty
-from matchwise_web import main
+from matchwise_web import _revision, main
 from matchwise_web.spa import CLIENT_ROUTES
+
+from scripts.build_public_site import build_for_app
 
 MOCK_ENV = {"MOCK_MODE": "true", "APP_ENV": "development", "AVATAR_MODE": "none"}
 PRIVATE = "SYNTHETIC_REPOSITORY_CONTENT_CANARY"
@@ -312,3 +314,94 @@ def test_self_hosted_camera_runtime_and_model_are_served_without_a_policy_except
     unhashed = filename.split("-")[0] + "." + filename.rsplit(".", 1)[1]
     (frontend_build / "assets" / unhashed).write_bytes(b"\x00")
     assert client.get(f"/assets/{unhashed}").status_code == 404
+
+
+class TestApplicationPages:
+    @pytest.fixture(autouse=True)
+    def pages(self, frontend_build: Path) -> Path:
+        directory = frontend_build / "public-site"
+        build_for_app(directory)
+        return directory
+
+    @pytest.mark.parametrize(
+        ("path", "mime"),
+        [
+            ("/", "text/html"),
+            ("/privacy.html", "text/html"),
+            ("/site.css", "text/css"),
+            ("/practice.svg", "image/svg+xml"),
+            ("/favicon.svg", "image/svg+xml"),
+        ],
+    )
+    def test_exact_public_file_and_headers(
+        self, client: TestClient, pages: Path, path: str, mime: str
+    ) -> None:
+        expected = (pages / (path[1:] or "index.html")).read_bytes()
+        for method in ("GET", "HEAD"):
+            response = client.request(
+                method, path, params={"filename": "../index.html", "return_to": PRIVATE}
+            )
+            assert response.status_code == 200
+            if response.content != (expected if method == "GET" else b""):
+                pytest.fail("Unexpected public file response")
+            assert response.headers["content-type"].split(";")[0] == mime
+            assert response.headers["cache-control"] == "no-store"
+            assert response.headers["referrer-policy"] == "no-referrer"
+            assert "set-cookie" not in response.headers
+            csp = response.headers["content-security-policy"]
+            assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp
+            assert "camera=()" in response.headers["permissions-policy"]
+            assert "microphone=()" in response.headers["permissions-policy"]
+            if b"<script" in response.content.lower():
+                pytest.fail("Public page must not include scripts")
+        assert client.post(path).status_code == 405
+
+    def test_local_entries_preserve_the_application(self, client: TestClient) -> None:
+        home = client.get("/").text
+        assert 'href="/sign-in"' in home and 'href="/admin"' in home
+        for path in ("/sign-in", "/admin", "/privacy", "/setup", "/interview", "/report"):
+            assert client.get(path).text == INDEX
+        assert client.get(f"/assets/{SCRIPT}").status_code == 200
+        assert client.get("/api/health").json() == {"status": "ok"}
+        assert client.get("/api/config").headers["content-type"] == "application/json"
+
+    def test_public_directory_is_not_mounted(self, client: TestClient, pages: Path) -> None:
+        (pages / "extra.html").write_text(PRIVATE)
+        for path in (
+            "/index.html",
+            "/extra.html",
+            "/public-site/index.html",
+            "/public-site/extra.html",
+            "/public-site/%2e%2e/index.html",
+            "/assets/%2e%2e/public-site/extra.html",
+        ):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert PRIVATE not in response.text
+
+    @pytest.mark.parametrize("target", ["index.html", "privacy.html", "favicon.svg", "."])
+    def test_missing_or_linked_page_never_falls_back(
+        self, client: TestClient, pages: Path, target: str
+    ) -> None:
+        path = "/" if target in {"index.html", "."} else f"/{target}"
+        file = pages / target
+        outside = pages.parent.parent / "displaced"
+        file.rename(outside)
+        for linked in (False, True):
+            if linked:
+                file.symlink_to(outside, target_is_directory=outside.is_dir())
+            response = client.get(path)
+            assert response.status_code == 503
+            if INDEX in response.text or str(outside) in response.text:
+                pytest.fail("Public file error leaked the shell or a filesystem path")
+            assert client.get("/sign-in").text == INDEX
+
+
+def test_stamped_build_requires_public_pages(
+    frontend_build: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_revision, "GIT_SHA", "a" * 40)
+    with TestClient(main.create_app(environ=MOCK_ENV, frontend_root=frontend_build)) as client:
+        assert client.get("/").status_code == 503
+        assert client.get("/privacy.html").status_code == 503
+        assert client.get("/sign-in").text == INDEX

@@ -59,16 +59,39 @@ def notice_html(source: str) -> str:
 
 
 def build(output: Path, *, public_origin: str | None = None, app_origin: str | None = None) -> None:
-    link = entry_link(public_origin, app_origin)
+    """Standalone distribution. A configured handoff always crosses origins."""
+    _render(
+        output, home="index.html", invitation="#pilot", entry=entry_link(public_origin, app_origin)
+    )
+
+
+def build_for_app(output: Path) -> None:
+    """Use only existing, fixed application entry points in a coordinated web package."""
+    _render(
+        output,
+        home="/",
+        invitation="/sign-in",
+        entry=(
+            '<a class="button" href="/sign-in">Student sign-in</a> '
+            '<a class="secondary" href="/admin">Staff sign-in</a>'
+        ),
+    )
+
+
+def _render(output: Path, *, home: str, invitation: str, entry: str) -> None:
     notice = notice_html((ROOT / "docs/PRIVACY_NOTICE.md").read_text(encoding="utf-8"))
     layout = Template((SITE / "page.html").read_text(encoding="utf-8"))
-    home = Template((SITE / "home.html").read_text(encoding="utf-8")).substitute(entry=link)
+    landing = Template((SITE / "home.html").read_text(encoding="utf-8")).substitute(
+        entry=entry, invitation=invitation
+    )
     privacy = Template((SITE / "privacy.html").read_text(encoding="utf-8")).substitute(
-        notice=notice
+        notice=notice, home=home
     )
     files = {
-        "index.html": layout.substitute(title="Residency interview practice", content=home),
-        "privacy.html": layout.substitute(title="Privacy notice", content=privacy),
+        "index.html": layout.substitute(
+            title="Residency interview practice", content=landing, home=home
+        ),
+        "privacy.html": layout.substitute(title="Privacy notice", content=privacy, home=home),
         "site.css": (SITE / "site.css").read_text(encoding="utf-8"),
         "practice.svg": (SITE / "practice.svg").read_text(encoding="utf-8"),
         "favicon.svg": (ROOT / "client/public/favicon.svg").read_text(encoding="utf-8"),
@@ -84,8 +107,14 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="New directory under an existing parent")
     parser.add_argument("--public-origin", help="Reviewed public site origin")
     parser.add_argument("--app-origin", help="Verified protected interview origin")
+    parser.add_argument("--for-app", action="store_true", help="Build for the web package only")
     args = parser.parse_args()
     try:
-        build(args.output, public_origin=args.public_origin, app_origin=args.app_origin)
+        if args.for_app:
+            if args.public_origin is not None or args.app_origin is not None:
+                parser.error("The integrated build does not accept origins")
+            build_for_app(args.output)
+        else:
+            build(args.output, public_origin=args.public_origin, app_origin=args.app_origin)
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))

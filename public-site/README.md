@@ -26,7 +26,24 @@ link, rebuild without either option and retire cached copies.
 The generator takes the marked text from the [approved notice](../docs/PRIVACY_NOTICE.md).
 Its acknowledgement line is read-only. Acknowledgement happens in the application.
 
-## Before any publication
+## Pages inside a web release
+
+The coordinated builder runs `python -m scripts.build_public_site --for-app
+client/dist/public-site` inside its archived checkout before the final privacy
+scans and manifest creation. This variant accepts no origin options. It links
+to the existing `/sign-in` and `/admin` routes. The packaged server serves the
+homepage at `/` and the read-only notice at `/privacy.html`. The application
+keeps its interactive `/privacy` acknowledgement, other client routes and APIs.
+In-app navigation can still show the existing interactive practice overview.
+Direct access to `/index.html` and the build directory is denied.
+
+These pages issue no cookies or script requests. Browsers can still send
+existing host-wide cookies to this server. This integration provides no
+separate origin or new access control. It does not qualify a public deployment
+for the private pilot. Keep the existing launch checks, recovery procedure
+and owner review for the full application.
+
+## Before publishing the standalone site
 
 Building these pages cannot verify a host or grant access. Follow the
 [access design](../docs/PUBLIC_SITE_ACCESS_DESIGN.md). Obtain separate owner
