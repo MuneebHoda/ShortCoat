@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Supersede older PR checks, but finish each main build independently.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -136,3 +137,60 @@ jobs:
       - env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: python3 scripts/check_required_ci.py
+
+  release-candidate:
+    name: release-candidate
+    needs: required-ci
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: '0.13.7'
+          checksum: c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
+          enable-cache: false
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.15.0'
+      - run: uv sync --all-packages --group dev --locked
+      - name: Build and verify the web release and worker context
+        run: |
+          .venv/bin/python -B -m scripts.release.candidate --sha "$GITHUB_SHA" --output "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate"
+          sha256sum --strict --check SHA256SUMS
+          {
+            echo "### Offline candidate verified for $GITHUB_SHA"
+            echo
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # A rerun can have an old event payload. Check current visibility as well.
+      - name: Confirm private visibility before upload
+        id: visibility
+        if: github.event.repository.private == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          test "$visibility" = private
+      - name: Retain the private candidate for three days
+        if: github.event.repository.private == true && steps.visibility.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/candidate/release.tar
+            ${{ runner.temp }}/candidate/manifest.json
+            ${{ runner.temp }}/candidate/worker-context.tar
+            ${{ runner.temp }}/candidate/agent-build.json
+            ${{ runner.temp }}/candidate/SHA256SUMS
