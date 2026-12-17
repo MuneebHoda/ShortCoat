@@ -33,7 +33,10 @@ jobs:
       - run: uv run --all-packages --locked ruff check core web agent scripts tests
       - run: uv run --all-packages --locked ruff format --check core web agent scripts tests
       - run: uv run --all-packages --locked mypy core web agent scripts tests
-      - run: uv run --all-packages --locked pytest --cov --cov-report=term-missing --cov-report=xml
+      - run: >-
+          uv run --all-packages --locked pytest
+          --numprocesses=4 --dist=worksteal --max-worker-restart=0
+          --cov --cov-report=term-missing --cov-report=xml
 
   client:
     name: client
