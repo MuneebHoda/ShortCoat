@@ -130,5 +130,6 @@ evidence. These are proposed tests, not recorded passes.
    the pair in the same order. Never restore a public path to the private app.
 
 This proposal preserves the private synthetic restriction. Production still
-requires the separate safety decision, [live acceptance](LIVE_SMOKE_TEST.md)
-and owner sign-off. There is no production exception in this design.
+requires [review of current controls](RELEASE_CHECKLIST.md),
+[live acceptance](LIVE_SMOKE_TEST.md) and owner sign-off.
+The [FR-31 deferral](DECISIONS.md#fr-31-release-scope) leaves those checks in place.

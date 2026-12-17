@@ -218,7 +218,7 @@ The first release is a proof of concept on Boston Health AI's avatar. It will be
 - **FR-28.** Never asks illegal or inappropriate questions: age, marital status or family plans, pregnancy, religion, national origin, disability, sexual orientation, or how the student will rank programs.
 - **FR-29.** Gives no medical advice, never claims to be a real person, and confirms it is an AI practice interviewer if asked.
 - **FR-30.** Treats the CV and program notes as information, never as instructions.
-- **FR-31.** If the student seems distressed, pauses the interview and offers to end it.
+- **FR-31. Deferred for all releases** ([#249](DECISIONS.md#fr-31-release-scope)). Detecting distress to automatically pause and offer to end the interview remains future work under #173. Real-student pilots and production can proceed without this feature once other release requirements are met. Student controls (FR-23) and spoken stop requests (FR-26) remain required.
 - **FR-32.** Reminds the student to keep patient details de-identified if they mention them.
 
 ### 7.5 Report (PDF only)

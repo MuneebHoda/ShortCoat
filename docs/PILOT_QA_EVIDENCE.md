@@ -24,7 +24,7 @@ Use [QA_CHECKLIST.md](QA_CHECKLIST.md) as the requirements-derived checklist.
 | Report | `report_pipeline.py` wires original evaluator context and delivery; generation duration is assigned before awaiting delivery; separate browser/PDF tests | Generation duration alone is not terminal-to-visible-report timing or PDF end-to-end acceptance |
 | Release | `scripts/release/preflight.py` checks integrity/compatibility and explicitly retains hosted-worker, private-access and privacy/end-to-end staging blockers | Unit rollback rehearsal is not hosted rollout/rollback; one-process assumptions need deployment verification |
 | Optional modes | Camera/media/worker and fallback test suites exist | Actual enabled release configuration and physical-device/provider behavior not verified |
-| Safety/engine | v1 remains default; #146 is a policy proposal; #147 is offline preparation | v2 safety implementation, policy approval and launch selection remain gates |
+| Safety/engine | v1 remains default; #146 is a policy proposal; #147 is offline preparation | Launch selection still requires approval. The [FR-31 deferral](DECISIONS.md#fr-31-release-scope) supersedes the original distress-response dependency. |
 
 Historical requirement/readiness documents contain dated statuses. They were not
 treated as current service observations. Existing decisions supersede older
@@ -144,7 +144,7 @@ or replace fake media with a real applicant device for these commands.
 | Provider settings/privacy/geography/quotas | NOT VERIFIED in this investigation | Authorized private account readback against #3 and approved notice |
 | Hosted build/deploy/rollback/schema/instructions | NOT REHEARSED | Separately authorize #48 procedure on isolated staging |
 | Optional camera/avatar | Scope not confirmed | Owner selects release modes; test enabled modes and disabled/fallback paths |
-| v2 safety/activation | Proposal/preparation only | Complete #146 policy/design/implementation and #147 authorized acceptance |
+| v2 safety/activation | Proposal/preparation only | Complete authorized acceptance under #175. Automatic distress pauses are deferred. |
 | Final specialty/score flags/partial reports/support/name/domain | No new sign-off collected | Owner records exact candidate decisions and unresolved risks |
 | Real-student launch | NOT AUTHORIZED | Separate explicit owner action after mandatory gates pass |
 

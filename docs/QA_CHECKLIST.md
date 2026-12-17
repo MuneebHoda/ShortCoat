@@ -24,8 +24,9 @@ This document authorizes no vendor request, deployment, migration or recruitment
   Never put credentials, account email lists or connection strings in QA evidence.
 - [ ] Reconcile #2/#3/#21/#46/#37/#47/#48 dependencies using implementation AND
   operational evidence. Closed issue status alone is insufficient.
-- [ ] For v2, approved and implemented #146 safety behavior and an authorized
-  selection path are prerequisites. A merged policy proposal is not approval.
+- [ ] For v2, verify the authorized selection path and the student's pause,
+  resume and end controls. [Automatic distress pauses](DECISIONS.md#fr-31-release-scope)
+  are deferred for all releases.
 - [ ] Preserve v1 as default. Optional modes are tested only if explicitly in the
   candidate release; record owner-approved exclusions, not assumed exemptions.
 

@@ -2,6 +2,8 @@
 
 **UNAPPROVED — documentation only. Not an implemented or validated safety system.**
 
+The [FR-31 decision](DECISIONS.md#fr-31-release-scope) defers this feature for all releases. The requirements below describe the historical proposal and the review needed before introducing it.
+
 Refs #146. Taha Nasim must approve exact safety messaging, clinical boundaries and
 policy deviations; Muneeb Hoda reviews the implementation. Merging this proposal
 does not approve its recommendations, authorize protected-content edits, enable

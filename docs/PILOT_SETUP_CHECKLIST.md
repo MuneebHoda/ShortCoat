@@ -280,19 +280,17 @@ reviewed design requires them and that scope is approved separately.
 | Observability | Only a non-content engine/version indicator; no new analytics subsystem |
 | Both engines | Existing privacy guards, evidence attribution, cleanup and control tests pass |
 
-The #146/#173 safety work is a recommendation for development and staging, not
-a prerequisite (`DECISIONS.md`, 2026-11-23); it is still required before any
-real-student pilot or production use. Do not weaken tests, add magic approval
-flags or equate an environment variable with human safety authorization.
+The [FR-31 decision](DECISIONS.md#fr-31-release-scope) defers automatic
+distress pauses (#173) across all releases, including real-student pilots
+and production. Do not weaken tests or treat an environment variable as
+human safety authorization.
 
 ### Operator preflight after approval — not executed
 
-1. Reconcile the reviewed revision with #138–#146, #139 benchmark evidence and
+1. Reconcile the reviewed revision with #138–#145, #139 benchmark evidence and
    report/CV integration; retain #49 as the overarching pilot QA checklist.
-2. Before any real-student pilot (recommended, not required, for synthetic
-   development runs): obtain recorded #146 decisions, exact messaging,
-   contextual concern-to-control design, implementation evidence and human
-   safety review.
+2. Include student pause, resume and end controls in the plan for the
+   authorized acceptance run. Keep the future #173 review separate.
 3. Select one reviewed web/agent revision and verify deployed artifact identities
    and instruction version. GitHub CI or a local checkout alone is insufficient.
 4. Confirm private development/restricted staging boundaries and a dedicated
@@ -317,7 +315,7 @@ flags or equate an environment variable with human safety authorization.
 | Area | Status established by this change |
 | --- | --- |
 | Hosted selection | Inspected code defaults to v1; v2 launch contract remains to be approved/implemented |
-| Safety | Proposal only; implementation/release prerequisites remain open |
+| Automatic distress pause | Proposal only. Deferred under #249. |
 | Runtime/feature tests | Existing tests located; proposed gate matrix above has not been implemented |
 | Services / staging schema / credentials | Not inspected or changed by this work |
 | Live audio, 15/30-minute runs, concurrency, PDF | NOT RUN; no authorization consumed |

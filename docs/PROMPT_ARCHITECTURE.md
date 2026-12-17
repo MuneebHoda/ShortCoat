@@ -125,7 +125,7 @@ Sections 4.1–4.3 describe default v1. Section 4.4 specifies the separately gat
 
 ### 4.4 Opt-in v2 Referee, Director and Voice
 
-Architecture and exact prompt/content approval for #138/#140 were relayed by Muneeb Hoda on 2026-11-20; see `DECISIONS.md`. Each runtime issue still requires its own scope/dependency approval, and #146 safety approval is required before pilot. This architecture section alone does not authorize instruction-pack edits, provider/model changes, new storage or a production default switch.
+Architecture and exact prompt/content approval for #138/#140 were relayed by Muneeb Hoda on 2026-11-20; see `DECISIONS.md`. Each runtime issue still requires its own scope/dependency approval. This architecture section alone does not authorize instruction-pack edits, provider/model changes, new storage or a production default switch.
 
 | Responsibility | Input | Output and authority |
 |---|---|---|
@@ -155,7 +155,7 @@ CV callbacks may use only existing approved explicit-ID facts with a retained so
 
 For a 45-second answer corrected in its final five seconds, a candidate prepared at second 30 is stale if any answer text changed. The bounded final request sees the correction and original context. If it cannot complete, ask an authorized non-assumptive next main; do not speak a bridge based on the overturned early account. Record replan/final-answer-relevance results separately from warm-note availability.
 
-**Safety prerequisite:** FR-31 still requires a distress pause and offer to end. The existing pause/end controls do not establish that a distress detector is wired into live input. #146 must approve the concern-to-control seam and exact response policy/text before pilot. The five-field ordinary Director and a blocked-phrase regex are not a complete crisis classifier. No delayed-resources-only substitution, unapproved alert channel or health-status scoring is permitted.
+**Deferred distress response.** [FR-31 and #173](DECISIONS.md#fr-31-release-scope) are deferred across all releases. The existing pause and end controls remain available. Neither the Director nor the blocked-phrase filter provides automatic distress detection. Before introducing this feature, obtain approval for the detection logic, control path, response policy and exact wording proposed in #146. No delayed-resources-only substitution, unapproved alert channel or health-status scoring is permitted.
 
 ## 5. End-of-interview evaluation (all at the end)
 

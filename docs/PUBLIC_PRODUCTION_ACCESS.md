@@ -47,10 +47,11 @@ protected environment. Never put values in source, commands or issue comments.
 
 The [runbook](RELEASE_RUNBOOK.md) and #191 still govern activation. Resolve
 the hosted worker, restricted staging access and privacy and end-to-end checks
-with private evidence, including the work tracked in #173 and #175. Until a
-reviewed change clears the blockers, the handoff, launcher and web child
-refuse production. No runtime setting clears them. Use fictional accounts
-and disposable infrastructure throughout review.
+with private evidence, including the work tracked in #175. The
+[FR-31 deferral](DECISIONS.md#fr-31-release-scope) removes the #173 launch
+dependency only. The handoff, launcher and web child refuse production
+until a reviewed change clears the remaining blockers. No runtime setting
+clears them. Use fictional accounts and disposable infrastructure throughout review.
 
 1. Obtain independent main build evidence for both directions under the
    [handoff procedure](RELEASE_HANDOFF.md). Both packages must be able to
