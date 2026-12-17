@@ -81,10 +81,13 @@ def smoke(root: Path, sha: str) -> None:
             for route, expected in (
                 ("/api/config", 200),
                 ("/api/auth/me", 503),
+                ("/privacy", 200),
+                ("/admin", 200),
                 ("/sign-in", 200),
                 ("/setup/device-check", 200),
                 ("/interview", 200),
                 ("/instruction-sets/RELEASE", 404),
+                ("/public-site/index.html", 404),
             ):
                 if get(route)[0] != expected:
                     raise ReleaseError("mock_route_failed")
@@ -94,6 +97,21 @@ def smoke(root: Path, sha: str) -> None:
             if any(key in config for key in ("databaseUrl", "apiKey", "sessionSecret")):
                 raise ReleaseError("unsafe_public_configuration")
             html = get("/sign-in")[1].decode()
+            # Rollback also smokes verified older packages whose root was the client shell.
+            if any(name.startswith("client/dist/public-site/") for name in manifest.files):
+                pages = root / "client/dist/public-site"
+                for name in (
+                    "index.html",
+                    "privacy.html",
+                    "site.css",
+                    "practice.svg",
+                    "favicon.svg",
+                ):
+                    status, content = get("/" if name == "index.html" else f"/{name}")
+                    if status != 200 or not content or content != (pages / name).read_bytes():
+                        raise ReleaseError("public_page_failed")
+            elif get("/") != (200, html.encode()):
+                raise ReleaseError("legacy_homepage_failed")
             assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
             if not assets or any(get(asset)[0] != 200 for asset in assets):
                 raise ReleaseError("static_asset_failed")

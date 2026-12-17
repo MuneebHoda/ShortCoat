@@ -115,6 +115,24 @@ def build(root: Path, sha: str, destination: Path) -> Path:
         environment = clean_environment() | {"SOURCE_DATE_EPOCH": str(epoch)}
         command(["npm", "ci", "--ignore-scripts"], source / "client", environment=environment)
         command(["npm", "run", "build"], source / "client", environment=environment)
+        # Generate from the same archived commit as the client, before scanning and hashing.
+        command(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "scripts.build_public_site",
+                "--for-app",
+                "client/dist/public-site",
+            ],
+            source,
+            environment=environment,
+        )
+        command(
+            ["node", "scripts/check-production-build.mjs"],
+            source / "client",
+            environment=environment,
+        )
         check_public_assets(source / "client/dist", source / "instruction-sets")
         # Stamp the wheel itself so a stale installation cannot echo the expected SHA.
         revision = source / "web/matchwise_web/_revision.py"

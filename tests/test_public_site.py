@@ -1,12 +1,14 @@
 """Check the standalone build, including the no-destination default."""
 
 import re
+import subprocess
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
-from scripts.build_public_site import build, notice_html
+from scripts.build_public_site import build, build_for_app, notice_html
 
 PUBLIC = "https://www.example.test"
 APP = "https://pilot.example.test"
@@ -141,3 +143,44 @@ def test_rejects_shared_origin_and_reused_directory(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         build(tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+def test_integrated_pages_keep_only_fixed_local_destinations(tmp_path: Path) -> None:
+    standalone = tmp_path / "standalone"
+    packaged = tmp_path / "public-site"
+    build(standalone)
+    build_for_app(packaged)
+    assert {file.name for file in packaged.iterdir()} == PAGES | ASSETS
+    for asset in ASSETS:
+        assert (packaged / asset).read_bytes() == (standalone / asset).read_bytes()
+    home = Page(packaged / "index.html")
+    privacy = Page(packaged / "privacy.html")
+    common = {"#main", "/", "/#practice", "/#pilot", "privacy.html"}
+    assert set(home.links) == common | {"#practice", "/sign-in", "/admin"}
+    assert set(privacy.links) == common
+    assert home.meta["referrer"] == privacy.meta["referrer"] == "no-referrer"
+    if privacy.notice != Page(standalone / "privacy.html").notice:
+        pytest.fail("The application must show the full approved notice")
+
+
+@pytest.mark.parametrize("option", ["--app-origin", "--public-origin"])
+def test_integrated_build_refuses_configured_destinations(tmp_path: Path, option: str) -> None:
+    out = tmp_path / "site"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "scripts.build_public_site",
+            "--for-app",
+            str(out),
+            option,
+            APP,
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert b"does not accept origins" in result.stderr
+    assert not out.exists()
