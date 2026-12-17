@@ -79,7 +79,9 @@ export function LandingView({
         <div className="landing-intro">
           <p className="landing-kicker">
             <span className="landing-kicker-mark" aria-hidden="true" />
-            The residency practice room
+            {studentHome
+              ? "Your residency practice"
+              : "The residency practice room"}
           </p>
           <Heading>
             <span>Find your voice</span>{" "}
@@ -88,19 +90,39 @@ export function LandingView({
             </span>
           </Heading>
           <p className="landing-description">
-            Audio-first practice, made personal.
-            <br />
-            Explore {appName} with {personaName}, an AI interviewer.
+            {studentHome ? (
+              <>
+                Choose your specialty and interview style, then check your audio
+                before you meet {personaName}, your AI interviewer.
+              </>
+            ) : (
+              <>
+                Explore {appName} with {personaName}, an AI interviewer. Try a
+                sample question, read an example answer and see what to work on.
+              </>
+            )}
           </p>
           {studentHome ? (
-            <div className="landing-actions">
-              <Link
-                className="button landing-primary"
-                to={destination("/setup")}
-              >
-                Continue to practice <span aria-hidden="true">→</span>
-              </Link>
-            </div>
+            <>
+              <div className="landing-actions">
+                <Link
+                  className="button landing-primary"
+                  to={destination("/setup")}
+                >
+                  Continue to practice <span aria-hidden="true">→</span>
+                </Link>
+                <button
+                  className="landing-warmup"
+                  type="button"
+                  onClick={() => studio.current?.startPreview()}
+                >
+                  Try a sample question
+                </button>
+              </div>
+              <p className="landing-preview-note">
+                The sample uses no microphone or interview allowance.
+              </p>
+            </>
           ) : (
             <>
               <div className="landing-actions">

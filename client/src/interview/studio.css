@@ -1,11 +1,13 @@
 /* The practice studio is deliberately scoped away from the light setup shell. */
 .interview-page.studio-room {
-  --studio-bg: #071426;
+  --studio-bg: #08152b;
   --studio-panel: #0c1e35;
-  --studio-border: #304760;
+  --studio-border: #334c6a;
   --studio-text: #f1f6ff;
-  --studio-muted: #afc2dc;
-  --studio-accent: #8ecaff;
+  --studio-muted: #b9cbe3;
+  --studio-accent: #96cdff;
+  --studio-listening: #73edd4;
+  --studio-hold: #ffd58c;
   --interview-danger: #b42336;
   display: flex;
   flex-direction: column;
@@ -14,8 +16,9 @@
   border: 0;
   border-radius: 24px;
   background:
-    radial-gradient(ellipse at 15% 35%, #123656 0%, transparent 55%),
-    var(--studio-bg);
+    radial-gradient(ellipse at 22% 54%, #143968 0%, transparent 48%),
+    linear-gradient(145deg, #102748, transparent 55%), var(--studio-bg);
+  box-shadow: 0 18px 48px rgb(7 20 38 / 14%);
   color: var(--studio-text);
   isolation: isolate;
 }
@@ -33,6 +36,7 @@
   margin-bottom: 0;
   color: var(--studio-text);
   font-size: clamp(1.35rem, 2.7vw, 2rem);
+  letter-spacing: -0.035em;
 }
 .studio-clock {
   flex-shrink: 0;
@@ -45,9 +49,11 @@
   font-size: 0.8125rem;
 }
 .studio-clock output {
+  color: var(--studio-text);
   font-size: 1.6rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.035em;
 }
 .studio-stage {
   display: grid;
@@ -91,9 +97,27 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  margin: 12px 0 0;
+  margin: 4px 0 0;
   font-size: 0.875rem;
   line-height: 1.5;
+}
+.studio-activity[data-activity] {
+  max-width: 100%;
+  padding: 5px 14px;
+  border-radius: 16px;
+  background: var(--studio-bg);
+  color: var(--studio-accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.studio-activity[data-activity="listening"] {
+  color: var(--studio-listening);
+}
+.studio-activity:is([data-activity="paused"], [data-activity="reconnecting"]) {
+  color: var(--studio-hold);
+}
+.studio-activity:is([data-activity="idle"], [data-activity="ended"]) {
+  color: var(--studio-muted);
 }
 .studio-activity[data-activity="thinking"] .studio-status-dot {
   background: transparent;
@@ -104,7 +128,7 @@
   height: 7px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--studio-accent);
+  background: currentColor;
 }
 .studio-privacy-note {
   margin: 14px 0;
@@ -130,7 +154,7 @@
 .studio-caption-heading h2 {
   margin: 0;
   color: var(--studio-text);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 600;
 }
 .studio-caption-heading > span {
@@ -177,13 +201,16 @@
   margin: 12px 0 20px;
   color: var(--studio-text);
   font-size: clamp(1.2rem, 2.1vw, 1.8rem);
-  line-height: 1.55;
+  line-height: 1.45;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 .studio-own-caption {
   padding-left: 16px;
-  border-left: 2px solid var(--studio-border);
+  border-left: 2px solid var(--studio-listening);
+}
+.studio-own-caption > span {
+  color: var(--studio-listening);
 }
 .studio-own-caption p {
   color: #cfdded;
@@ -264,10 +291,10 @@
   max-width: 100%;
   margin: 0 auto 24px;
   padding: 10px;
-  border: 1px solid #496481;
+  border: 1px solid var(--studio-border);
   border-radius: 20px;
-  background: #10243d;
-  box-shadow: 0 12px 36px rgb(0 0 0 / 25%);
+  background: var(--studio-panel);
+  box-shadow: 0 8px 24px rgb(2 8 20 / 28%);
 }
 .studio-control {
   display: flex;
@@ -281,7 +308,7 @@
   padding: 10px 14px;
   border: 1px solid transparent;
   border-radius: 12px;
-  background: transparent;
+  background: #172e4b;
   color: var(--studio-text);
   font: inherit;
   font-size: 0.75rem;
@@ -293,12 +320,24 @@
 }
 .studio-control svg {
   flex-shrink: 0;
+  color: var(--studio-accent);
 }
-.studio-control:hover,
-.studio-control[aria-pressed="true"],
+.studio-control:where(:enabled):hover {
+  background: #214062;
+  border-color: #6985a6;
+}
 .studio-control[aria-expanded="true"] {
-  background: #203b5a;
-  border-color: #526e8d;
+  background: #164a82;
+  border-color: var(--studio-accent);
+}
+.studio-control[aria-pressed="true"] {
+  background: #43311e;
+  border-color: var(--studio-hold);
+  color: var(--studio-hold);
+}
+.studio-control[aria-pressed="true"] svg,
+.studio-end-control svg {
+  color: currentColor;
 }
 .studio-control span {
   overflow-wrap: normal;
@@ -313,7 +352,7 @@
   background: #542438;
   color: #ffe9ee;
 }
-.studio-end-control:hover {
+.studio-end-control:enabled:hover {
   background: #733047;
   border-color: #e5a8b8;
 }
@@ -608,6 +647,8 @@
   .studio-room span,
   .studio-room output,
   .studio-room label,
+  .studio-activity[data-activity],
+  .studio-control svg,
   .studio-text-button {
     color: CanvasText;
   }

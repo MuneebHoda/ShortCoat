@@ -58,7 +58,7 @@
   min-height: 44px;
   padding: 0.85rem;
   border: 1px solid var(--color-control-border);
-  border-radius: 999px;
+  border-radius: 10px;
   background: white;
   cursor: pointer;
   font-size: 1rem;
@@ -69,13 +69,10 @@
     border-color 200ms ease;
 }
 .setup-experience .journey-form label.setup-choice:has(input:checked) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: white;
-  box-shadow: 0 10px 22px -16px #1d4ed8b3;
-}
-.setup-choice:has(input:checked) input {
-  accent-color: white;
+  background: var(--color-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary-hover);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 .setup-specialty > span,
 .setup-style > span,
@@ -140,25 +137,15 @@
   font-size: 0.875rem;
   padding-left: 1.5rem;
 }
-.setup-styles {
-  display: grid;
-  gap: 0;
-}
 .setup-experience .journey-form label.setup-style {
-  border: 0;
-  border-bottom: 1px solid var(--color-control-border);
-  border-radius: 0;
-  background: transparent;
-  padding: 0.65rem 0.75rem;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  padding: 0.75rem;
+  gap: 0.625rem;
 }
 .setup-experience .journey-form label.setup-style:has(input:checked) {
   color: #172c58;
-  border-color: #1d4ed8;
-  background: linear-gradient(90deg, #e7efff, transparent);
   box-shadow: none;
-}
-.setup-style:has(input:checked) input {
-  accent-color: #1d4ed8;
 }
 .setup-choice-title {
   display: block;
@@ -171,14 +158,10 @@
   line-height: 1.5;
   margin-top: 0.25rem;
 }
-.setup-choice:has(input:checked) .setup-choice-description {
-  color: #e8f1ff;
-}
 .setup-style:has(input:checked) .setup-choice-description {
   color: #334a70;
 }
 .setup-experience .journey-form .setup-durations label {
-  border-radius: 999px;
   padding: 0.65rem 0.75rem;
 }
 .setup-confidence-scale {
@@ -248,9 +231,6 @@
     background-color: #eef4ff;
   }
   .setup-experience .journey-form label.setup-choice:has(input:checked):hover {
-    background-color: #1e40af;
-  }
-  .setup-experience .journey-form label.setup-style:has(input:checked):hover {
     background-color: #e0ebff;
   }
 }

@@ -144,8 +144,11 @@ export function SetupForm({
               aria-invalid={styleError || undefined}
             >
               <legend>Interview style</legend>
-              <p id="style-hint" className="setup-hint">
+              <p id="style-hint" className="setup-hint style-guidance">
                 Mix your styles. Choose at least one.
+                <span aria-live="polite" aria-atomic="true">
+                  {styles.length} selected
+                </span>
               </p>
               <div className="setup-styles preference-style-choices">
                 {setupStyles.map((style, index) => (

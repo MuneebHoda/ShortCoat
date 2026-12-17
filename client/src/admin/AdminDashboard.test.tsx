@@ -64,6 +64,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("pilot dashboard", () => {
+  it("lets staff jump to the requested aggregate without reloading the data", async () => {
+    const api = client();
+    mount(api);
+    openReports();
+    const chooser = await screen.findByRole("combobox", {
+      name: "Choose a report",
+    });
+    fireEvent.change(chooser, { target: { value: "daily" } });
+    fireEvent.click(screen.getByRole("button", { name: "Go to table" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Usage over time" }),
+    );
+    expect(api.metrics).toHaveBeenCalledTimes(1);
+    expect(api.export).not.toHaveBeenCalled();
+  });
   it("renders every panel, denominators, draft warning and missing data", async () => {
     const api = client();
     mount(api);
@@ -247,6 +262,12 @@ describe("pilot dashboard", () => {
     const api = client();
     mount(api, true);
     expect(await screen.findAllByRole("table")).toHaveLength(15);
+    expect(
+      (screen.getByLabelText("From (UTC)") as HTMLInputElement).value,
+    ).toBe(fixture.filters.start);
+    expect(
+      (screen.getByLabelText("Through (UTC)") as HTMLInputElement).value,
+    ).toBe(fixture.filters.end);
     expect(api.metrics).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "Sign-in codes" })).toBeNull();
   });
