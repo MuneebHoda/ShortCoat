@@ -16,7 +16,7 @@ from matchwise_core.instructions import (
     InstructionSets,
     load_instruction_sets,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from starlette.concurrency import run_in_threadpool
 
 from . import _revision
@@ -49,6 +49,7 @@ from .interview.service import InterviewService
 from .privacy.routes import add_privacy_routes
 from .privacy.store import PrivacyStore
 from .public_config import PublicConfig, build_public_config
+from .public_pilot import PublicPilotMiddleware
 from .spa import add_frontend_routes
 from .surveys.routes import add_survey_routes
 from .surveys.store import SurveyStore
@@ -60,6 +61,7 @@ class HealthResponse(BaseModel):
 
 def create_app(
     *,
+    public_pilot: tuple[str, SecretStr] | None = None,
     environ: Mapping[str, str] | None = None,
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
@@ -248,6 +250,9 @@ def create_app(
     application.add_exception_handler(RequestValidationError, validation_failure)
     # Last added is outermost: the access record sees every final status; headers
     # wrap error replies, which wrap the boundary.
+    if public_pilot is not None:
+        host, health_token = public_pilot
+        application.add_middleware(PublicPilotMiddleware, host=host, health_token=health_token)
     application.add_middleware(RequestBoundaryMiddleware)
     application.add_middleware(ContentFreeErrorMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
@@ -255,6 +260,9 @@ def create_app(
 
     @application.get("/api/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:
+        if public_pilot is not None:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-ShortCoat-Access"] = "public-synthetic"
         sha = _revision.GIT_SHA
         if sha is not None and re.fullmatch(r"[0-9a-f]{40}", sha):
             response.headers["X-ShortCoat-Revision"] = sha
