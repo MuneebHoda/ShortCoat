@@ -80,6 +80,11 @@ def check_repository(root: Path) -> None:
         if name == "agent_task" and not AGENT_FIELDS <= {field.get("id") for field in form["body"]}:
             raise ValueError("Agent tasks must specify scope, requirements and stop conditions")
     workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+    check_workflow(workflow)
+    print("Required scaffolds and governance configuration present.")
+
+
+def check_workflow(workflow: dict[str, Any]) -> None:
     from scripts.check_required_ci import REQUIRED_JOBS
 
     if set(workflow["jobs"]["required-ci"]["needs"]) != REQUIRED_JOBS:
@@ -88,14 +93,19 @@ def check_repository(root: Path) -> None:
         raise ValueError("PR metadata edits must rerun validation")
     if workflow["permissions"] != {"contents": "read"}:
         raise ValueError("Workflow token permissions must default to read-only contents")
-    for job in workflow["jobs"].values():
-        if "if" in job and job is not workflow["jobs"]["required-ci"]:
+    candidate = workflow["jobs"].get("release-candidate", {})
+    if candidate.get("needs") != "required-ci" or candidate.get("if") != (
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+        "github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success'"
+    ):
+        raise ValueError("Release candidates require successful main push checks")
+    for name, job in workflow["jobs"].items():
+        if "if" in job and name not in {"required-ci", "release-candidate"}:
             raise ValueError("Required jobs must not be conditional")
         if job.get("continue-on-error") or any(
             step.get("continue-on-error") for step in job["steps"]
         ):
             raise ValueError("CI may not ignore failed checks")
-    print("Required scaffolds and governance configuration present.")
 
 
 if __name__ == "__main__":
