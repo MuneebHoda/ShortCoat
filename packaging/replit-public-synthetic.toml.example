@@ -1,0 +1,29 @@
+# Reference for an owner-reviewed synthetic pilot only. Never apply automatically.
+# The web VM receives the sealed web archive and its checksum. The hosted worker
+# is installed separately. Both release directions require protected settings
+# and independent operator verification from docs/PUBLIC_SYNTHETIC_ACCESS.md.
+# Render with the reviewed handoff tool. Do not enter credentials in this file.
+[deployment]
+deploymentTarget = "vm"
+build = ["sh", "-ec", '''
+sha=REVIEWED_40_CHARACTER_SHA
+cd release-staging
+sha256sum -c SHA256SUMS
+mkdir -p installed
+tar -xf release.tar -C installed
+uv venv --python REVIEWED_PYTHON_VERSION python
+runtime="$PWD/python/bin/python"
+cd installed
+uv pip install --python "$runtime" --require-hashes -r runtime-requirements.txt
+"$runtime" -B -m scripts.release.preflight --release . --expected-sha "$sha"
+"$runtime" -B -m scripts.release.install --release . --expected-sha "$sha" --python "$runtime"
+''']
+run = ["sh", "-ec", '''
+cd release-staging/installed
+exec ../python/bin/python -B -m scripts.release.run --release . --expected-sha REVIEWED_40_CHARACTER_SHA --profile public-synthetic --port 5000
+''']
+
+# Only the web port is exposed. The homepage is public. Health requires authorization.
+[[ports]]
+localPort = 5000
+externalPort = 80

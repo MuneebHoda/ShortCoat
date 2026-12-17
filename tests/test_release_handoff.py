@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import sys
 import tarfile
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +12,7 @@ import pytest
 from scripts.release import agent_image, handoff, rollback
 from scripts.release.build import deterministic_tar
 from scripts.release.common import ReleaseError, digest
-from scripts.release.manifest import payload_files, save_manifest
+from scripts.release.manifest import payload_files, save_manifest, verify
 from tests.test_release_candidate import fake_stage
 from tests.test_release_manifest import release
 
@@ -33,6 +34,12 @@ def bundle(tmp: Path, tag: str, fault: str = "") -> handoff.Candidate:
     manifest.files = payload_files(web)
     if fault == "schema":
         manifest.schema_revision = "incompatible"
+    if fault == "interpreter":
+        manifest.tools["python"] = "3.12.11"
+    if fault == "installer":
+        manifest.tools["uv"] = "0.13.6"
+    if fault == "invalid_interpreter":
+        manifest.tools["python"] = "3.12.12 --extra-option"
     save_manifest(web, manifest)
     worker = fake_stage(tmp, "c" * 40 if fault == "worker_sha" else sha, root)
     context = root / "context"
@@ -84,6 +91,7 @@ def test_handoff_switches_worker_first_and_pins_both_revisions(tmp_path: Path) -
         assert agent_image.load_build(root / "agent-build.json").git_sha == pin.sha
         config = (root / "replit-deployment.toml").read_text()
         assert f"sha={pin.sha}\n" in config and f"--expected-sha {pin.sha}" in config
+        assert "--profile synthetic " in config and "--profile public-synthetic" not in config
     with pytest.raises(ReleaseError, match="invalid_handoff_target"):
         handoff.prepare(current, previous, output)
 
@@ -128,3 +136,103 @@ def test_failed_handoff_never_publishes(tmp_path: Path, fault: str) -> None:
         handoff.prepare(current, previous, tmp_path / "out")
     assert smoke.call_count == (2 if fault == "smoke" else 0)
     assert not (tmp_path / "out").exists()
+
+
+def test_public_cli_checks_and_pins_both_packages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current, previous = bundle(tmp_path, "a"), bundle(tmp_path, "b")
+    output = tmp_path / "out"
+    args = ["handoff", "--public-synthetic", "--output", str(output)]
+    for prefix, candidate in (("", current), ("previous-", previous)):
+        args.extend(
+            [
+                f"--{prefix}candidate",
+                str(candidate.directory),
+                f"--{prefix}sha",
+                candidate.sha,
+                f"--{prefix}checksums",
+                str(candidate.checksums),
+            ]
+        )
+    monkeypatch.setattr(sys, "argv", ["handoff", "--public-syn", *args[2:]])
+    with patch.object(handoff, "prepare") as prepare, pytest.raises(SystemExit) as rejected:
+        handoff.main()
+    assert rejected.value.code == 2
+    prepare.assert_not_called()
+
+    monkeypatch.setattr(sys, "argv", args)
+    checked: list[str] = []
+
+    def check(web: Path, sha: str) -> None:
+        assert not output.exists()
+        checked.append(verify(web, sha).git_sha)
+
+    with (
+        patch.object(handoff, "check_public_package", check),
+        patch.object(rollback, "smoke") as smoke,
+    ):
+        assert handoff.main() == 0
+    assert sorted(checked) == [current.sha, previous.sha]
+    assert [call.args[1] for call in smoke.call_args_list] == [current.sha, previous.sha]
+    for direction, pin in (("forward", current), ("rollback", previous)):
+        root = output / direction
+        config = (root / "replit-deployment.toml").read_text()
+        assert f"sha={pin.sha}\n" in config
+        assert f"--expected-sha {pin.sha} --profile public-synthetic --port 5000" in config
+        assert "uv venv --python 3.12.12 python" in config
+        assert "SHORTCOAT_PRIVATE_SYNTHETIC" not in config and "--profile synthetic" not in config
+        assert agent_image.load_build(root / "agent-build.json").git_sha == pin.sha
+
+
+@pytest.mark.parametrize("direction", ["forward", "rollback"])
+def test_public_handoff_cannot_fall_back_to_a_private_only_package(
+    tmp_path: Path, direction: str
+) -> None:
+    current, previous = bundle(tmp_path, "a"), bundle(tmp_path, "b")
+    unavailable = current if direction == "forward" else previous
+    output = tmp_path / "out"
+
+    def check(web: Path, sha: str) -> None:
+        if verify(web, sha).git_sha == unavailable.sha:
+            raise ReleaseError("mock_profile_unavailable")
+
+    with (
+        patch.object(handoff, "check_public_package", check),
+        patch.object(rollback, "smoke"),
+        pytest.raises(ReleaseError, match="mock_profile_unavailable"),
+    ):
+        handoff.prepare(current, previous, output, public_synthetic=True)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("same", "invalid_handoff_target"),
+        ("interpreter", "public_interpreter_mismatch"),
+        ("installer", "public_installer_mismatch"),
+        ("invalid_interpreter", "invalid_public_interpreter"),
+        ("untrusted", "independent_checksums_required"),
+        ("schema", "incompatible_release"),
+        ("worker_sha", "agent_build_sha_mismatch"),
+    ],
+)
+def test_public_handoff_preserves_pair_and_integrity_checks(
+    tmp_path: Path, fault: str, reason: str
+) -> None:
+    current, previous = bundle(tmp_path, "a"), bundle(tmp_path, "b", fault)
+    if fault == "same":
+        previous = current
+    elif fault == "untrusted":
+        previous = handoff.Candidate(
+            previous.directory, previous.sha, previous.directory / "SHA256SUMS"
+        )
+    output = tmp_path / "out"
+    with (
+        patch.object(handoff, "check_public_package"),
+        patch.object(rollback, "smoke"),
+        pytest.raises(ReleaseError, match=reason),
+    ):
+        handoff.prepare(current, previous, output, public_synthetic=True)
+    assert not output.exists()

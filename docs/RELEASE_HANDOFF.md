@@ -62,6 +62,10 @@ refuses changed dependency lock digests, including development-only changes.
 
 Run the following in the reviewed checkout using the two candidate directories,
 independently recorded SHAs and checksum files, and a new private output path.
+The default selects the **private synthetic** profile for both directions.
+For a [same-host synthetic pilot](PUBLIC_SYNTHETIC_ACCESS.md), append
+`--public-synthetic` to the handoff command. No host or credentials are needed
+for this offline rehearsal.
 
 ```sh
 .venv/bin/python -B -m scripts.release.handoff \
@@ -73,11 +77,21 @@ independently recorded SHAs and checksum files, and a new private output path.
 The tool checks both packages, compares their manifests and tests both packaged
 web apps with mocks while switching temporary pointers in worker-first order.
 No worker runs during this offline check. The output appears only on success.
-Each of `forward/` and `rollback/` has a web-only `release-staging/`, pinned
-`replit-deployment.toml` reference for the existing **private synthetic** profile,
+Each of `forward/` and `rollback/` has a web-only `release-staging/`, a
+`replit-deployment.toml` VM reference pinned to that direction's SHA,
 a separate `worker-context/` for LiveKit and the two identity files. Never put
 the worker directory or the full handoff in the web workspace. Keep each
 verified bundle immutable and recheck its evidence before use.
+
+With `--public-synthetic`, both references select `--profile public-synthetic`
+and pin the same exact Python version. Verify the target Python and `uv`
+versions against both manifests. The prior release must independently support
+the guarded profile. Stop if it is private-only, lacks verified evidence or
+requires a different Python patch or installer. The tool checks the launcher
+of each extracted package and uses fictional requests for the homepage, login
+entries, private routes, host restrictions and anonymous and authenticated
+health checks. These checks require no database or provider calls and cannot
+verify the hosting proxy.
 
 ## Verify a human-operated release
 
@@ -95,10 +109,16 @@ commit. Run with the authenticated LiveKit CLI on the operator's machine.
   --agent-build "$HANDOFF/$DIRECTION/agent-build.json"
 ```
 
+For a public synthetic handoff, also append `--public-synthetic` to **readback**.
+Verify the [protected settings](PUBLIC_SYNTHETIC_ACCESS.md#configuration-for-an-isolated-rehearsal)
+for the selected direction. A rollback needs its own revision pin and its own
+worker identity file. The web probe credential grants no worker access.
+
 The read-only check requires a healthy web response with the exact stamped
 revision and a single active, current, available worker version with matching
 commit and instruction identity. A login redirect, missing revision, stale
-worker or unavailable service fails verification. Keep private ingress enabled.
+worker or unavailable service fails verification. The default profile
+requires private ingress throughout.
 Use an approved access path. A pass does not establish session registration,
 privacy acceptance, schema readiness or a successful live interview. Finish the
 authorized [smoke checks](LIVE_SMOKE_TEST.md) before the owner decides to reopen.

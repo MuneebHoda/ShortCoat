@@ -39,15 +39,19 @@ profile. The same production-safe mode checks apply, with code login and
 synthetic student and staff lists restricted to the existing test domains.
 At least one invited address must be a staff member and one must be a student.
 Verify both accounts work and the staff account can reach admission controls.
-The current handoff templates still select private synthetic access. Do not
-apply them on this host. A matching deployment configuration and recovery
-target require separate review before publishing.
+The [offline handoff](RELEASE_HANDOFF.md#prepare-the-two-directions) requires
+`--public-synthetic` for this host. Both generated references must select the
+guarded profile. The default private-only references are ineligible.
 
 - Pin `PUBLIC_ORIGIN` to the reviewed bare lowercase HTTPS DNS origin, with no
-  port, path or trailing slash. Confirm the hosting proxy forwards the exact
-  Host header. Test aliases and the direct origin.
+  port, path or trailing slash. Verify that the platform's homepage deployment
+  check forwards the original `Host` header. If the proxy rewrites it, stop
+  and review the host configuration. Keep host validation enabled. Test aliases
+  and the direct origin.
 - Pin `SHORTCOAT_PUBLIC_SYNTHETIC_SHA` to the full reviewed commit. Both the
   launcher and web child verify it. A matching setting does not prove approval.
+  For rollback, independently re-pin the web and verifier environments to the
+  reviewed recovery SHA and confirm the same approved origin.
 - An authorized operator must provision an independent random 32-byte
   `SHORTCOAT_HEALTH_TOKEN` encoded as 64 lowercase hexadecimal characters.
   Supply it to the web process and designated verifier through protected
