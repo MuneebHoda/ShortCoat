@@ -131,15 +131,67 @@ jobs:
     name: required-ci
     if: always()
     needs: [python, client, governance, security, dependencies]
+    outputs:
+      components: ${{ steps.plan.outputs.components }}
+      coordinated: ${{ steps.plan.outputs.coordinated }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'MuneebHoda/ShortCoat' && '0' || '1' }}
       - env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: python3 scripts/check_required_ci.py
+      - name: Select release builds from the verified push
+        id: plan
+        if: >-
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.repository == 'MuneebHoda/ShortCoat'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 -B -m scripts.release.routing plan >> "$GITHUB_OUTPUT"
+
+  component-candidate:
+    name: component-candidate (${{ matrix.component }})
+    needs: required-ci
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success' &&
+      needs.required-ci.outputs.components != '' && needs.required-ci.outputs.components != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.required-ci.outputs.components) }}
+    env:
+      RELEASE_PYTHON: '3.12.12'
+      COMPONENT: ${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: '0.13.7'
+          checksum: c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
+          enable-cache: false
+          python-version: ${{ env.RELEASE_PYTHON }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: matrix.component == 'frontend'
+        with:
+          node-version: '24.15.0'
+      - run: uv sync --all-packages --group dev --locked --python "$RELEASE_PYTHON"
+      - name: Build one verified component
+        run: |
+          actual=$(.venv/bin/python -c 'import platform; print(platform.python_implementation(), platform.python_version())')
+          test "$actual" = "CPython $RELEASE_PYTHON"
+          .venv/bin/python -B -m scripts.release.components --component "$COMPONENT" --sha "$GITHUB_SHA" --output "$RUNNER_TEMP/component"
+      - name: Record only the verified metadata digest
+        shell: bash
+        run: .venv/bin/python -B -m scripts.release.routing record | tee -a "$GITHUB_STEP_SUMMARY"
 
   release-candidate:
     name: release-candidate
@@ -149,7 +201,8 @@ jobs:
     needs: required-ci
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success'
+      github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success' &&
+      needs.required-ci.outputs.coordinated == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

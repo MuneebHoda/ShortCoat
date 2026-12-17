@@ -119,7 +119,8 @@ def test_release_job_is_gated_on_the_full_main_run() -> None:
     assert job["needs"] == "required-ci"
     assert job["if"] == (
         "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
-        "github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success'"
+        "github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success' && "
+        "needs.required-ci.outputs.coordinated == 'true'"
     )
     assert job.get("permissions", workflow["permissions"]) == {"contents": "read"}
     steps = job["steps"]
@@ -232,7 +233,7 @@ def test_visibility_check_rejects_stale_private_event(visibility: str) -> None:
     assert (result.returncode == 0) == (visibility == "private")
 
 
-@pytest.mark.parametrize("job", ["release-candidate", "security"])
+@pytest.mark.parametrize("job", ["release-candidate", "component-candidate", "security"])
 def test_conditional_job_exception_is_narrow(job: str) -> None:
     workflow = yaml.safe_load(WORKFLOW.read_text())
     workflow["jobs"][job]["if"] = "always()"

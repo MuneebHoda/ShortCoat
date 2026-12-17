@@ -6,6 +6,11 @@ V1 is the engine rollback. Complete the safety, privacy and live acceptance belo
 before production activation. The [FR-31 decision](DECISIONS.md#fr-31-release-scope)
 supersedes the #173 dependency in #191 for all releases, including real interviews.
 
+Use [component releases](COMPONENT_RELEASES.md) for the additional build,
+compatibility, readback and recovery checks on a single-component update.
+The coordinated procedure below remains mandatory for first adoption and
+shared changes. All access, privacy and operator approvals still apply.
+
 Owner approval to implement #48 was relayed to the coding agent on 2026-11-11.
 On 2026-11-12 the owner (Taha Nasim) recorded decisions D1 to D6 in
 [decisions](DECISIONS.md#release-and-pilot-operations): hosting Option A,

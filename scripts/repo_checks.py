@@ -93,14 +93,55 @@ def check_workflow(workflow: dict[str, Any]) -> None:
         raise ValueError("PR metadata edits must rerun validation")
     if workflow["permissions"] != {"contents": "read"}:
         raise ValueError("Workflow token permissions must default to read-only contents")
-    candidate = workflow["jobs"].get("release-candidate", {})
-    if candidate.get("needs") != "required-ci" or candidate.get("if") != (
+    main = (
         "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
-        "github.repository == 'MuneebHoda/ShortCoat' && needs.required-ci.result == 'success'"
+        "github.repository == 'MuneebHoda/ShortCoat'"
+    )
+    aggregate = workflow["jobs"]["required-ci"]
+    if (
+        aggregate.get("if") != "always()"
+        or aggregate.get("outputs")
+        != {
+            "components": "${{ steps.plan.outputs.components }}",
+            "coordinated": "${{ steps.plan.outputs.coordinated }}",
+        }
+        or aggregate["steps"][-2]
+        != {
+            "env": {"NEEDS_JSON": "${{ toJSON(needs) }}"},
+            "run": "python3 scripts/check_required_ci.py",
+        }
+        or aggregate["steps"][-1].get("id") != "plan"
+        or aggregate["steps"][-1].get("env") != {"BEFORE_SHA": "${{ github.event.before }}"}
+        or aggregate["steps"][-1].get("if") != f"success() && {main}"
+        or aggregate["steps"][-1].get("run")
+        != 'python3 -B -m scripts.release.routing plan >> "$GITHUB_OUTPUT"'
     ):
-        raise ValueError("Release candidates require successful main push checks")
+        raise ValueError("Plan only after successful main push checks")
+    gates = {
+        "release-candidate": "needs.required-ci.outputs.coordinated == 'true'",
+        "component-candidate": (
+            "needs.required-ci.outputs.components != '' && "
+            "needs.required-ci.outputs.components != '[]'"
+        ),
+    }
+    for name, gate in gates.items():
+        candidate = workflow["jobs"].get(name, {})
+        if (
+            candidate.get("needs") != "required-ci"
+            or candidate.get("permissions", workflow["permissions"]) != {"contents": "read"}
+            or candidate.get("if") != f"{main} && needs.required-ci.result == 'success' && {gate}"
+        ):
+            raise ValueError("Release candidates require successful main push checks")
+    component = workflow["jobs"]["component-candidate"]
+    if component.get("strategy") != {
+        "fail-fast": False,
+        "matrix": {"component": "${{ fromJSON(needs.required-ci.outputs.components) }}"},
+    } or any(
+        step.get("uses", "").startswith("actions/upload-artifact@") for step in component["steps"]
+    ):
+        raise ValueError("Only independent offline component jobs may consume the plan")
     for name, job in workflow["jobs"].items():
-        if "if" in job and name not in {"required-ci", "release-candidate"}:
+        if "if" in job and name != "required-ci" and name not in gates:
             raise ValueError("Required jobs must not be conditional")
         if job.get("continue-on-error") or any(
             step.get("continue-on-error") for step in job["steps"]
