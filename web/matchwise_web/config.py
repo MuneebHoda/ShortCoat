@@ -181,9 +181,7 @@ class WebSettings(RuntimeSettings):
                 pass
             if not valid:
                 raise ConfigurationError("DATABASE_URL", "invalid_value")
-        if self.dev_audio_enabled:
-            self.require("livekit_url", "livekit_api_key", "livekit_api_secret")
-        elif not self.mock_mode:
+        if not self.dev_audio_enabled and not self.mock_mode:
             if self.auth_mode != "code":
                 raise ConfigurationError("AUTH_MODE", "unverified_contract")
             self.require(
@@ -193,6 +191,15 @@ class WebSettings(RuntimeSettings):
                 "pilot_code_secret",
                 "pilot_allowed_emails",
                 "admin_emails",
+            )
+        self._check_interview_services()
+        return self
+
+    def _check_interview_services(self) -> None:
+        if self.dev_audio_enabled:
+            self.require("livekit_url", "livekit_api_key", "livekit_api_secret")
+        elif not self.mock_mode:
+            self.require(
                 "livekit_url",
                 "livekit_api_key",
                 "livekit_api_secret",
@@ -200,4 +207,23 @@ class WebSettings(RuntimeSettings):
                 "anthropic_api_key",
             )
             self.check_llm("setup", "claude-haiku-5-5")
-        return self
+
+
+class PausedWebSettings(WebSettings):
+    """The guarded, sign-in-only app never needs a room, planner or worker credential."""
+
+    eye_tracking_enabled: bool = False
+
+    def _check_interview_services(self) -> None:
+        audio = (self.livekit_url, self.livekit_api_key, self.livekit_api_secret)
+        if (
+            self.app_env != "production"
+            or self.mock_mode
+            or self.dev_audio_enabled
+            or self.setup_planner_enabled
+            or self.eye_tracking_enabled
+            or any(value is not None for value in audio)
+            or self.anthropic_api_key is not None
+            or self.agent_shared_secret is not None
+        ):
+            raise ConfigurationError("PUBLIC_PAUSED", "unsafe_mode")

@@ -28,7 +28,7 @@ from .analytics.routes import add_analytics_routes
 from .analytics.service import AnalyticsService
 from .auth.routes import add_auth_routes
 from .auth.service import AuthService
-from .config import WebSettings
+from .config import PausedWebSettings, WebSettings
 from .cv.planner import build_setup_planner
 from .cv.routes import add_cv_routes
 from .cv.service import CvService
@@ -62,7 +62,9 @@ class HealthResponse(BaseModel):
 def create_app(
     *,
     public_pilot: tuple[str, SecretStr] | None = None,
-    public_profile: Literal["public-synthetic", "public-production"] = "public-synthetic",
+    public_profile: Literal[
+        "public-synthetic", "public-production", "public-paused"
+    ] = "public-synthetic",
     environ: Mapping[str, str] | None = None,
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
@@ -79,12 +81,17 @@ def create_app(
     privacy_store_factory: Callable[[WebSettings], PrivacyStore] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
-    if public_profile == "public-production" and public_pilot is None:
+    paused = public_profile == "public-paused"
+    if public_profile != "public-synthetic" and public_pilot is None:
         raise ValueError("public_guard_required")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        settings = WebSettings.from_environment(environ)
+        settings = (PausedWebSettings if paused else WebSettings).from_environment(environ)
+        if paused and (
+            public_pilot is None or settings.public_origin != f"https://{public_pilot[0]}"
+        ):
+            raise ValueError("public_guard_required")
         # The web and the production agent load the same owner-approved list (D2).
         instructions = load_instruction_sets(
             instruction_root if instruction_root is not None else Path("instruction-sets"),
@@ -101,7 +108,7 @@ def create_app(
         )
         service = (
             interview_service_factory(settings, instructions)
-            if interview_service_factory is not None
+            if not paused and interview_service_factory is not None
             else None
         )
         application.state.interview_service = service
@@ -126,6 +133,26 @@ def create_app(
                 startup.push_async_callback(allowance.aclose)
             if service is not None:
                 startup.push_async_callback(service.aclose)
+            admin = (
+                admin_service_factory(settings)
+                if admin_service_factory is not None
+                else AdminService.from_settings(settings, instructions.instruction_version)
+                if settings.database_url is not None
+                else None
+            )
+            application.state.admin_service = admin
+            if admin is not None:
+                startup.push_async_callback(run_in_threadpool, admin.close)
+            if paused:
+                # Do not construct participant services, provider clients or maintenance jobs.
+                if auth is None or allowance is None or admin is None:
+                    raise ValueError("paused_services_required")
+                redaction = AccessLogRedaction()
+                logger = logging.getLogger(ACCESS_LOGGER)
+                logger.addFilter(redaction)
+                startup.callback(logger.removeFilter, redaction)
+                yield
+                return
             survey_store = (
                 survey_store_factory(settings)
                 if survey_store_factory is not None
@@ -150,16 +177,6 @@ def create_app(
             application.state.analytics_service = analytics
             if analytics is not None:
                 startup.push_async_callback(run_in_threadpool, analytics.close)
-            admin = (
-                admin_service_factory(settings)
-                if admin_service_factory is not None
-                else AdminService.from_settings(settings, instructions.instruction_version)
-                if settings.database_url is not None
-                else None
-            )
-            application.state.admin_service = admin
-            if admin is not None:
-                startup.push_async_callback(run_in_threadpool, admin.close)
             planner = (
                 build_setup_planner(settings, instructions) if cv_service_factory is None else None
             )
@@ -255,7 +272,9 @@ def create_app(
     # wrap error replies, which wrap the boundary.
     if public_pilot is not None:
         host, health_token = public_pilot
-        application.add_middleware(PublicPilotMiddleware, host=host, health_token=health_token)
+        application.add_middleware(
+            PublicPilotMiddleware, host=host, health_token=health_token, paused=paused
+        )
     application.add_middleware(RequestBoundaryMiddleware)
     application.add_middleware(ContentFreeErrorMiddleware)
     application.add_middleware(SecurityHeadersMiddleware)
@@ -272,19 +291,23 @@ def create_app(
         return HealthResponse()
 
     @application.get("/api/config", response_model=PublicConfig)
-    def public_config(request: Request) -> PublicConfig:
+    def public_config(request: Request, response: Response) -> PublicConfig:
+        if paused:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-ShortCoat-Interviews"] = "paused"
         value: PublicConfig = request.app.state.public_config
         return value
 
-    add_development_audio_route(application, development_audio_client_factory)
     add_auth_routes(application)
-    add_admin_routes(application)
-    add_analytics_routes(application)
-    add_allowance_routes(application)
-    add_survey_routes(application)
-    add_privacy_routes(application)
-    add_cv_routes(application)
-    add_interview_routes(application)
+    add_admin_routes(application, paused=paused)
+    if not paused:
+        add_development_audio_route(application, development_audio_client_factory)
+        add_analytics_routes(application)
+        add_allowance_routes(application)
+        add_survey_routes(application)
+        add_privacy_routes(application)
+        add_cv_routes(application)
+        add_interview_routes(application)
 
     add_frontend_routes(
         application, frontend_root if frontend_root is not None else Path("client/dist")

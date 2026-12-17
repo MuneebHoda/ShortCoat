@@ -211,18 +211,45 @@ export function LandingView({
   );
 }
 
+export function InterviewsPaused() {
+  return (
+    <section
+      className="access-page access-copy access-paused"
+      aria-labelledby="page-title"
+    >
+      <VoicePresence variant="static" className="access-presence" />
+      <p className="access-eyebrow">You’re signed in</p>
+      <Heading>Interviews are paused</Heading>
+      <p className="access-intro">
+        Your invitation worked. You can close this page and check back later to
+        see when practice is available.
+      </p>
+      <div className="access-actions">
+        <a className="button access-primary" href="/">
+          Back to home
+        </a>
+        <a className="access-text-link" href="/privacy.html">
+          Read the privacy notice <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+  );
+}
+
 export function SignInView({
   snapshot,
   onLogin,
   onRetry,
   destination,
   staff = false,
+  paused = false,
 }: {
   snapshot: PilotSnapshot;
   onLogin: (email: string, code: string) => Promise<void>;
   onRetry: () => void;
   destination: Destination;
   staff?: boolean;
+  paused?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -324,14 +351,14 @@ export function SignInView({
         )}
         {snapshot.notice === "signed-out" && (
           <p className="access-notice" role="status">
-            {staff
+            {staff || paused
               ? "You’re signed out."
               : "You’re signed out. Your in-memory practice view has been cleared."}
           </p>
         )}
         {snapshot.notice === "logout-unconfirmed" && (
           <p className="access-error" role="alert">
-            {staff
+            {staff || paused
               ? "Server sign-out could not be confirmed. Retry sign-out before leaving a shared device."
               : "The practice view has been cleared, but server sign-out could not be confirmed. Retry sign-out before leaving a shared device."}
           </p>
@@ -530,8 +557,16 @@ export function SignInView({
         )}
         {!staff && (
           <div className="access-form-boundary">
-            <p>Signing in does not start an interview.</p>
-            <Link className="access-text-link" to={destination("/privacy")}>
+            <p>
+              {paused
+                ? "Interviews are paused. You can still sign in."
+                : "Signing in does not start an interview."}
+            </p>
+            <Link
+              className="access-text-link"
+              reloadDocument={paused}
+              to={paused ? "/privacy.html" : destination("/privacy")}
+            >
               Read the privacy notice <span aria-hidden="true">→</span>
             </Link>
           </div>

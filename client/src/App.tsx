@@ -19,6 +19,7 @@ import {
 import {
   createConfigClient,
   type ConfigClient,
+  type LoadedConfig,
   type PublicConfig,
 } from "./config/client";
 import {
@@ -44,6 +45,7 @@ import {
 } from "./access/controller";
 import {
   AllowancePanel,
+  InterviewsPaused,
   LandingView,
   SignInView,
   ComingSoonView,
@@ -71,13 +73,13 @@ const pageTitles: Record<string, string> = {
   "/admin": "Staff area",
 };
 
-function PageFocus({ appName }: { appName: string }) {
+function PageFocus({ appName, title }: { appName: string; title?: string }) {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    document.title = `${pageTitles[pathname] ?? "Page not found"} · ${appName}`;
+    document.title = `${title ?? pageTitles[pathname] ?? "Page not found"} · ${appName}`;
     document.getElementById("page-title")?.focus();
-  }, [appName, pathname]);
+  }, [appName, pathname, title]);
 
   return null;
 }
@@ -160,30 +162,45 @@ function SessionAction({
   ) : null;
 }
 
-function StaffWorkspace({
+// Staff and paused students only need account access. Neither mounts the
+// interview journey, analytics, privacy acknowledgement or allowance requests.
+function AccessWorkspace({
   config,
+  staff,
   preview,
   pilot,
   snapshot,
 }: {
-  config: PublicConfig;
+  config: LoadedConfig;
+  staff: boolean;
   preview: boolean;
   pilot: PilotController;
   snapshot: PilotSnapshot;
 }) {
   const destination = (path: string) => (preview ? `${path}?mock=1` : path);
   const recheckAccess = useCallback(() => void pilot.restore(false), [pilot]);
+  const paused = config.interviewsPaused === true;
   return (
     <div className="app-shell staff-shell">
-      <PageFocus appName={config.appName} />
+      <PageFocus
+        appName={config.appName}
+        title={
+          paused && !staff && snapshot.session
+            ? "Interviews are paused"
+            : undefined
+        }
+      />
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
       <header className="site-header">
         <Link
           className="brand"
-          to={destination("/admin")}
-          aria-label={`${config.appName} staff area`}
+          to={staff ? destination("/admin") : "/"}
+          reloadDocument={!staff}
+          aria-label={
+            staff ? `${config.appName} staff area` : `${config.appName} home`
+          }
         >
           <span className="brand-symbol" aria-hidden="true">
             S
@@ -194,7 +211,13 @@ function StaffWorkspace({
       </header>
       <main id="main-content" className="main-content" tabIndex={-1}>
         {preview || snapshot.session?.isAdmin ? (
-          <AdminDashboard preview={preview} onAccessDenied={recheckAccess} />
+          <AdminDashboard
+            preview={preview}
+            paused={paused}
+            onAccessDenied={recheckAccess}
+          />
+        ) : snapshot.session && paused ? (
+          <InterviewsPaused />
         ) : snapshot.session ? (
           <section className="content-page">
             <PageHeading>Administration</PageHeading>
@@ -205,7 +228,8 @@ function StaffWorkspace({
           </section>
         ) : (
           <SignInView
-            staff
+            staff={staff}
+            paused={paused}
             snapshot={snapshot}
             onLogin={(email, code) => pilot.login(email, code, false)}
             onRetry={recheckAccess}
@@ -749,7 +773,7 @@ function Application({
   );
   const snapshot = useSyncExternalStore(pilot.subscribe, pilot.snapshot);
   const pilotLifetime = useRef(0);
-  const [config, setConfig] = useState<PublicConfig | null>(null);
+  const [config, setConfig] = useState<LoadedConfig | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -769,7 +793,7 @@ function Application({
   useEffect(() => {
     if (!config) return;
     const generation = ++pilotLifetime.current;
-    void pilot.restore(!initialStaffRoute);
+    void pilot.restore(!initialStaffRoute && !config.interviewsPaused);
     const finish = () => {
       if (pilotLifetime.current === generation) pilot.dispose();
     };
@@ -780,7 +804,7 @@ function Application({
     if (!config) return;
     const revalidate = () => {
       if (document.visibilityState === "visible" && pilot.snapshot().session)
-        void pilot.restore(!staffRoute);
+        void pilot.restore(!staffRoute && !config.interviewsPaused);
     };
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", revalidate);
@@ -829,10 +853,17 @@ function Application({
   if (snapshot.session?.isAdmin && pathname !== "/admin") {
     return <Navigate to={preview ? "/admin?mock=1" : "/admin"} replace />;
   }
-  if (staffRoute) {
+  if (config.interviewsPaused && !snapshot.session?.isAdmin) {
+    if (snapshot.session && pathname !== "/setup")
+      return <Navigate to="/setup" replace />;
+    if (!snapshot.session && !staffRoute && pathname !== "/sign-in")
+      return <Navigate to="/sign-in" replace />;
+  }
+  if (staffRoute || config.interviewsPaused) {
     return (
-      <StaffWorkspace
+      <AccessWorkspace
         key={snapshot.lifecycle}
+        staff={staffRoute}
         config={config}
         preview={preview}
         pilot={pilot}

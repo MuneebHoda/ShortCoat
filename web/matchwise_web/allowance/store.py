@@ -607,6 +607,11 @@ class AllowanceStore:
         with self._transaction() as (connection, _now):
             return self._admission_status(connection)
 
+    def locked_admission(self) -> AdmissionStatus:
+        """Report the effective web lock without expiring or refunding any interviews."""
+        with self._transaction(sweep=False) as (connection, _now):
+            return self._admission_status(connection).model_copy(update={"paused": True})
+
     def set_admission(self, paused: bool) -> AdmissionStatus:
         """Admin-only caller. Serialized with reservations by the same advisory lock."""
         if type(paused) is not bool:

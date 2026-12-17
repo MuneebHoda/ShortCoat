@@ -7,7 +7,7 @@ const code = "ABCD-EFGH";
 test.beforeEach(async ({ page }) => {
   await useStaticGraphics(page);
 });
-async function install(page: Page, status = 200) {
+async function install(page: Page, status = 200, paused = false) {
   const grants: { email: string; requestId: string }[] = [];
   const filters: URLSearchParams[] = [];
   const consoleText: string[] = [];
@@ -22,6 +22,7 @@ async function install(page: Page, status = 200) {
     if (path === "/api/events") return route.fulfill({ status: 204 });
     if (path === "/api/config")
       return route.fulfill({
+        headers: paused ? { "X-ShortCoat-Interviews": "paused" } : {},
         json: {
           appName: "ShortCoat",
           personaName: "Dr. Morgan",
@@ -114,6 +115,46 @@ async function install(page: Page, status = 200) {
   }
   return { grants, filters, consoleText, paths, loseAccess };
 }
+
+test("paused staff see charts and invitations only, then lose staff tools on a role change", async ({
+  page,
+}) => {
+  const state = await install(page, 200, true);
+  await page.goto("/sign-in");
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByText("Interviews are paused.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Interview activity" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /availability|export|grant/i }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Invitations" }).click();
+  await expect(page.getByRole("form", { name: "Session grants" })).toHaveCount(
+    0,
+  );
+  await page.getByLabel("Email for sign-in code").fill(email);
+  await page.getByRole("button", { name: "Generate sign-in code" }).click();
+  await expect(page.getByText(code, { exact: true })).toBeVisible();
+  state.loseAccess(403);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(
+    page.getByRole("heading", { name: "Interviews are paused" }),
+  ).toBeVisible();
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Invitations" })).toHaveCount(
+    0,
+  );
+  expect(new Set(state.paths)).toEqual(
+    new Set([
+      "/api/config",
+      "/api/auth/me",
+      "/api/admin/metrics",
+      "/api/admin/generate-code",
+    ]),
+  );
+});
 
 test("admin filters, aggregate export and retry-safe pilot tools", async ({
   page,

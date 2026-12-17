@@ -1,3 +1,10 @@
+.access-paused {
+  max-width: 580px;
+  margin: clamp(12px, 6vh, 80px) auto;
+}
+.access-paused .access-actions {
+  margin-top: 28px;
+}
 .access-sign-in,
 .access-privacy,
 .access-coming-soon {

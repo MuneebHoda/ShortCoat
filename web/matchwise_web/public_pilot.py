@@ -1,4 +1,4 @@
-"""Default-deny entry rules shared by both guarded public profiles."""
+"""Default-deny entry rules shared by guarded public profiles."""
 
 import hmac
 import re
@@ -54,6 +54,10 @@ _API = {
         "/api/admin/admission",
     },
 }
+_PAUSED_API = {
+    "GET": {"/api/config", "/api/auth/me", "/api/admin/metrics", "/api/admin/admission"},
+    "POST": {"/api/auth/code", "/api/auth/logout", "/api/admin/generate-code"},
+}
 _ID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 _END = re.compile(rf"/api/interview/{_ID}/client-end")
 _WORKER = re.compile(
@@ -86,7 +90,10 @@ async def _document(request: Request) -> Response | None:
 
 
 class PublicPilotMiddleware:
-    def __init__(self, app: ASGIApp, *, host: str, health_token: SecretStr) -> None:
+    def __init__(
+        self, app: ASGIApp, *, host: str, health_token: SecretStr, paused: bool = False
+    ) -> None:
+        self.paused = paused
         self.app = app
         self.host = host
         self.health_token = health_token
@@ -112,6 +119,12 @@ class PublicPilotMiddleware:
 
         auth = headers.getlist("authorization")
         health = method == "GET" and path == "/api/health"
+        if self.paused and not health:
+            document = method in {"GET", "HEAD"} and (
+                path in _PUBLIC or path in {"/setup", "/admin"} or path.startswith("/assets/")
+            )
+            if not document and path not in _PAUSED_API.get(method, set()):
+                return Response(status_code=404, headers=_NO_STORE)
         if health or (method == "POST" and _WORKER.fullmatch(path)):
             if (
                 len(auth) != 1
