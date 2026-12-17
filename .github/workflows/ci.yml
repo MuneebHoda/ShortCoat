@@ -143,6 +143,9 @@ jobs:
 
   release-candidate:
     name: release-candidate
+    # The web installer requires the exact Python patch recorded in the manifest.
+    env:
+      RELEASE_PYTHON: '3.12.12'
     needs: required-ci
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -158,16 +161,24 @@ jobs:
           version: '0.13.7'
           checksum: c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
           enable-cache: false
-          python-version: '3.12'
+          python-version: ${{ env.RELEASE_PYTHON }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.15.0'
-      - run: uv sync --all-packages --group dev --locked
-      - name: Build and verify the web release and worker context
+      - run: uv sync --all-packages --group dev --locked --python "$RELEASE_PYTHON"
+      - name: Build the web release and worker context
         run: |
+          actual=$(.venv/bin/python -c 'import platform; print(platform.python_implementation(), platform.python_version())')
+          test "$actual" = "CPython $RELEASE_PYTHON"
           .venv/bin/python -B -m scripts.release.candidate --sha "$GITHUB_SHA" --output "$RUNNER_TEMP/candidate"
+      - name: Verify and record candidate checksums
+        shell: bash
+        run: |
           cd "$RUNNER_TEMP/candidate"
+          # Reject unexpected names or records before printing anything from the file.
+          sha256sum agent-build.json manifest.json release.tar worker-context.tar | cmp -s - SHA256SUMS
           sha256sum --strict --check SHA256SUMS
+          sed "s/^/release-sha256 $GITHUB_SHA /" SHA256SUMS
           {
             echo "### Offline candidate verified for $GITHUB_SHA"
             echo
