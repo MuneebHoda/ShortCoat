@@ -207,6 +207,8 @@ class InterviewState:
     follow_up_count: int = 0
     nudge_count: int = 0
     silence_ns: int = 0
+    # A voice edge can fall between heartbeats. None holds the timer during speech.
+    silence_from_ns: int | None = 0
     answer_has_started: bool = False
     red_flag_asked: bool = False
     asked_item_ids: tuple[str, ...] = ()
@@ -294,9 +296,18 @@ class InterviewState:
         return self.silence_ns / _NS
 
     @property
+    def user_speaking(self) -> bool:
+        return self.silence_from_ns is None
+
+    def with_speech_activity(self, speaking: bool, *, clock: Clock) -> "InterviewState":
+        """Restart quiet time independently of the interview clock and its pending effects."""
+        return replace(self, silence_ns=0, silence_from_ns=None if speaking else _now(clock))
+
+    @property
     def nudge_due(self) -> bool:
         return (
             self.stage == "waiting"
+            and not self.user_speaking
             and not self.answer_has_started
             and self.nudge_count < 2
             and not self.paused
@@ -542,11 +553,14 @@ def _advance_time(state: InterviewState, now: int) -> tuple[InterviewState, tupl
         and not state.answer_has_started
         and not state.end_confirmation_pending
     )
+    quiet_delta = 0
+    if waiting and state.silence_from_ns is not None:
+        quiet_delta = max(0, until - max(state.last_clock_ns, state.silence_from_ns))
     updated = replace(
         state,
         last_clock_ns=now,
         active_elapsed_ns=state.active_elapsed_ns + (delta if running else 0),
-        silence_ns=state.silence_ns + (delta if waiting else 0),
+        silence_ns=state.silence_ns + quiet_delta,
     )
     if deadline is not None and deadline[0] <= now:
         ended = _end(updated, deadline[2], deadline[3])

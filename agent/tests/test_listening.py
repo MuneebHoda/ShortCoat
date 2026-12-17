@@ -11,6 +11,7 @@ from livekit.agents import AgentSession
 from livekit.agents.voice.agent_activity import AgentActivity
 from livekit.agents.voice.audio_recognition import _EndOfTurnInfo, _EndOfTurnMetrics
 from matchwise_agent.controls import InterviewRuntime
+from matchwise_agent.state import Action, ActionKind
 from matchwise_agent.structured_agent import StructuredInterviewAgent
 from test_controls import Lifecycle, Transport
 from test_interview import bounded, harness, reach
@@ -159,6 +160,50 @@ def test_wordless_activity_cancels_a_queued_nudge_then_allows_real_silence(tmp_p
         value.clock.advance(1)
         await coordinator.tick()
         assert coordinator.state.nudge_count == 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+@pytest.mark.parametrize(
+    "suspend,restore", [("mute", "unmute"), ("pause", "resume"), ("disconnect", "reconnect")]
+)
+@pytest.mark.parametrize("noise,quiet", [("none", 19), ("ongoing", 0), ("ended", 7)])
+def test_nudge_counts_only_quiet_since_last_voice_across_suspension(
+    tmp_path: Path,
+    version: Literal["v1", "v2"],
+    suspend: ActionKind,
+    restore: ActionKind,
+    noise: str,
+    quiet: int,
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version=version)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "COMM-1")
+        value.clock.advance(19)
+        if noise != "none":
+            coordinator.speech_activity(True)
+            value.clock.advance(1)
+            if noise == "ended":
+                coordinator.speech_activity(False)
+                # No intervening heartbeat. Only this interval counts toward silence.
+                value.clock.advance(quiet)
+        assert (await coordinator.handle(Action(suspend, source="system"))).accepted
+        value.clock.advance(30)
+        assert (await coordinator.handle(Action(restore, source="system"))).accepted
+        before = len(value.speech.calls)
+        await coordinator.tick()
+        assert coordinator.state.nudge_count == 0
+        assert coordinator.state.silence_seconds == quiet
+        value.clock.advance(19.999 - quiet)
+        await coordinator.tick()
+        assert coordinator.state.nudge_count == 0 and len(value.speech.calls) == before
+        value.clock.advance(0.001)
+        await coordinator.tick()
+        assert coordinator.state.nudge_count == 1 and len(value.speech.calls) == before + 1
         await coordinator.aclose()
 
     asyncio.run(scenario())
