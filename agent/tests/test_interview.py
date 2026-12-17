@@ -178,13 +178,15 @@ async def reach(value: Harness, item_id: str) -> None:
     raise AssertionError("Synthetic plan did not reach its approved item")
 
 
-def director_note(value: Harness, *, follow_up: bool = False) -> DirectorCandidate:
+def director_note(
+    value: Harness, *, follow_up: bool = False, probe: str = "What did you learn?"
+) -> DirectorCandidate:
     coordinator = value.coordinator
     authority = coordinator.current_director_authority()
     stamp = coordinator.current_director_stamp
     assert stamp is not None
     item = authority.parent_item_id if follow_up else authority.next_items[0].id
-    ask = "What did you learn?" if follow_up else authority.next_items[0].stem
+    ask = probe if follow_up else authority.next_items[0].stem
     return validate_director_note(
         json.dumps(
             {
@@ -778,6 +780,64 @@ def test_v2_legacy_completed_without_evidence_remains_unassessed(tmp_path: Path)
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_duplicate_follow_up_advances_once_without_replaying_or_retrying(
+    tmp_path: Path, version: Literal["v1", "v2"]
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version=version)
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        parent = value.selection.random_item_ids[0] if version == "v1" else "PROF-1"
+        await reach(value, parent)
+        for attempt in range(2):
+            assert (await coordinator.record_answer("Synthetic answer.")).accepted
+            if version == "v1":
+                value.model.responses.append(f"<<action=probe; item={parent}; probe=1>>{GENERATED}")
+            else:
+                value.model.responses.extend(
+                    [
+                        json.dumps(
+                            dict(move="follow_up", item=parent, cv=[], hook="", ask="What changed?")
+                        ),
+                        "Let's explore another aspect." if not attempt else "Let's move on.",
+                    ]
+                )
+            calls = len(value.speech.calls)
+            requests = len(value.model.requests)
+            result = await coordinator.respond()
+            assert result.delivered and len(value.speech.calls) == calls + 1
+            if not attempt:
+                assert result.item_id == parent and coordinator.state.follow_up_count == 1
+                if version == "v2":
+                    assert value.speech.calls[-1].text.startswith("Let's explore another aspect.")
+            else:
+                assert result.item_id != parent and coordinator.state.follow_up_count == 0
+                assert coordinator.state.output_kind == "main"
+                assert len(value.model.requests) == requests + 1
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_incomplete_follow_up_does_not_block_a_later_attempt(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        assert (await coordinator.record_answer("Synthetic main answer.")).accepted
+        value.speech.outcomes.append(PlaybackResult(True, False, "", "sdk_partial"))
+        first = await coordinator.deliver_director_candidate(director_note(value, follow_up=True))
+        assert not first.delivered
+        assert (await coordinator.record_answer("Synthetic interruption.")).accepted
+        retry = await coordinator.deliver_director_candidate(director_note(value, follow_up=True))
+        assert retry.delivered and retry.item_id == "PROF-1"
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
 def test_v2_followups_stop_at_two_and_pause_resume_typed_control_survives(tmp_path: Path) -> None:
     async def scenario() -> None:
         value = harness(tmp_path, conversation_version="v2")
@@ -791,10 +851,12 @@ def test_v2_followups_stop_at_two_and_pause_resume_typed_control_survives(tmp_pa
         parent = coordinator.current_director_item
         assert parent is not None and parent.id == "PROF-1"
         assert parent.stem == "Synthetic PROF question 1?"
-        for count in (1, 2):
+        for count, probe in enumerate(("What did you learn?", "What changed?"), 1):
             assert (await coordinator.record_answer("Typed synthetic answer.", typed=True)).accepted
             assert (
-                await coordinator.deliver_director_candidate(director_note(value, follow_up=True))
+                await coordinator.deliver_director_candidate(
+                    director_note(value, follow_up=True, probe=probe)
+                )
             ).delivered
             assert coordinator.state.follow_up_count == count
         assert (await coordinator.record_answer("Last synthetic answer.", typed=True)).accepted

@@ -251,7 +251,8 @@ async def _v2_snapshot(
     if answer is not None:
         await coordinator.record_answer(answer, typed=typed)
     for index in range(2 if answer is not None else 0):
-        note = director_note(value, follow_up=True)
+        probe = "What did you learn?" if index == 0 else "What changed?"
+        note = director_note(value, follow_up=True, probe=probe)
         coordinator._model = FakeModel("Let's explore another aspect.")
         if interrupted:
             value.speech.outcomes.append(
@@ -284,6 +285,7 @@ def test_v2_main_and_followups_keep_one_rubric_and_actual_words(
         assert len(context.completed_segments("PROF-1")) == 3
         assert all(s.typed is typed for s in segments if s.role == "user")
         assert segments[2].text.startswith("Let's explore another aspect.")
+        assert segments[2].text != segments[4].text
         payload = json.loads(prompts.item_data(context, "PROF-1", snapshot.application_items))
         bank_item = next(q for q in prompts.specialty.questions.questions if q.id == "PROF-1")
         assert payload["rubric"]["stem"] == bank_item.stem

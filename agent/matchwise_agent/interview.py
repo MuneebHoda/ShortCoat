@@ -53,7 +53,6 @@ from .prompts import (
 )
 from .speech import LiveKitSpeech, SpeechPort
 from .state import (
-    NO_ANSWER_SECONDS,
     Action,
     Clock,
     InterviewState,
@@ -242,6 +241,7 @@ class InterviewCoordinator:
         self._speech = speech
         self._provider_recovery = provider_recovery
         self._history: list[ConversationTurn] = []
+        self._last_follow_up: tuple[str | None, str] | None = None
         self._metrics = CoordinatorMetrics()
         self._ready = False
         self._closed = False
@@ -249,9 +249,7 @@ class InterviewCoordinator:
         self._epoch = 0
         self._task: asyncio.Task[object] | None = None
         self._delivery: _Delivery | None = None
-        self._user_speaking = False
         self._speech_turn_id: int | None = None
-        self._speech_ended_at = float("-inf")
         self._end_prompt_started = False
         self._terminal_handled = False
         self._assets: dict[str, str] = {}
@@ -302,7 +300,7 @@ class InterviewCoordinator:
         state = self._state
         if (
             self._closed
-            or self._user_speaking == speaking
+            or state.user_speaking == speaking
             or state.paused
             or state.muted
             or state.disconnected
@@ -310,19 +308,13 @@ class InterviewCoordinator:
             or state.end_reason is not None
         ):
             return
-        self._user_speaking = speaking
-        if not speaking:
-            self._speech_ended_at = self._clock.now()
-        else:
+        self._state = state.with_speech_activity(speaking, clock=self._clock)
+        if speaking:
             self._speech_turn_id = self._state.turn_id
             self._cancel_queued_nudge()
 
     def _can_nudge(self) -> bool:
-        return (
-            self._state.nudge_due
-            and not self._user_speaking
-            and self._clock.now() - self._speech_ended_at >= NO_ANSWER_SECONDS
-        )
+        return self._state.nudge_due
 
     def _cancel_queued_nudge(self) -> None:
         delivery = self._delivery
@@ -752,6 +744,8 @@ class InterviewCoordinator:
                 current_stamp=stamp,
                 guard=self._guard,
             )
+            if checked.move == "follow_up" and self._last_follow_up == (checked.item, checked.ask):
+                return TurnResult("rejected")
             command = Action(
                 checked.move,
                 self._state.current_item_id,
@@ -1295,6 +1289,14 @@ class InterviewCoordinator:
             self._state = result.state
             if result.accepted:
                 self._count("delivered_turns")
+                # A partial utterance is not a completed probe. Compare the approved
+                # question itself so a different voice bridge cannot hide a repeat.
+                if choice.mode == "question":
+                    if self._state.output_kind == "follow_up":
+                        note = choice.director_candidate
+                        self._last_follow_up = (choice.item_id, note.ask if note else choice.text)
+                    elif self._state.output_kind == "main":
+                        self._last_follow_up = None
                 if (
                     self._provider_recovery
                     and self._state.conversation_version == "v2"
@@ -1454,6 +1456,21 @@ class InterviewCoordinator:
             "fallback" if delivered else "cancelled", delivered, choice.item_id, regenerated, True
         )
 
+    async def _advance_question(self, epoch: int) -> TurnResult:
+        commands = (self._scope("next_question"),)
+        candidate = self._trial(commands)
+        if candidate is None:
+            return TurnResult("not_ready")
+        if candidate.block == "close":
+            self._state = candidate
+            await self.handle(Action("close", source="system"))
+            return TurnResult("closed")
+        choice = self._source_question(commands, candidate)
+        if choice is None:
+            return TurnResult("rejected")
+        delivered = await self._deliver(choice, epoch)
+        return TurnResult("delivered" if delivered else "cancelled", delivered, choice.item_id)
+
     async def respond(self) -> TurnResult:
         if self._closed:
             return TurnResult("closed")
@@ -1518,21 +1535,7 @@ class InterviewCoordinator:
                         if result.code != "rejected":
                             return result
                         self._task = asyncio.current_task()
-                commands = (self._scope("next_question"),)
-                candidate = self._trial(commands)
-                if candidate is None:
-                    return TurnResult("not_ready")
-                if candidate.block == "close":
-                    self._state = candidate
-                    await self.handle(Action("close", source="system"))
-                    return TurnResult("closed")
-                choice = self._source_question(commands, candidate)
-                if choice is None:
-                    return TurnResult("rejected")
-                delivered = await self._deliver(choice, epoch)
-                return TurnResult(
-                    "delivered" if delivered else "cancelled", delivered, choice.item_id
-                )
+                return await self._advance_question(epoch)
             await self._maybe_acknowledge(epoch)
             if epoch != self._epoch:
                 return TurnResult("cancelled")
@@ -1575,6 +1578,11 @@ class InterviewCoordinator:
                     if attempt == 0:
                         continue
                     return await self._fallback(epoch, True)
+                if parsed.control.action in ("follow_up", "probe") and self._last_follow_up == (
+                    choice.item_id,
+                    choice.text,
+                ):
+                    return await self._advance_question(epoch)
                 delivered = await self._deliver(choice, epoch)
                 return TurnResult(
                     "delivered" if delivered else "cancelled",
@@ -1773,10 +1781,12 @@ class InterviewCoordinator:
             return Transition(self._state, False, reason="unauthorized")
         result = transition(self._state, action, clock=self._clock)
         self._state = result.state
-        if result.accepted and action.kind in ("pause", "mute", "disconnect", "request_end"):
-            if self._user_speaking:
-                self._speech_ended_at = self._clock.now()
-            self._user_speaking = False
+        if (
+            result.accepted
+            and action.kind in ("pause", "mute", "disconnect", "request_end")
+            and self._state.user_speaking
+        ):
+            self._state = self._state.with_speech_activity(False, clock=self._clock)
         if self._state.conversation_version == "v2" and (
             self._state.end_reason is not None
             or result.accepted
@@ -1927,6 +1937,7 @@ class InterviewCoordinator:
     def _clear_private(self) -> None:
         self._closed = True
         self._history.clear()
+        self._last_follow_up = None
         self._assets.clear()
         self._items.clear()
         self._application = ()
