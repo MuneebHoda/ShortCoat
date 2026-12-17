@@ -66,7 +66,21 @@ class PrivacyGate:
     def pytest_deselected(self, items: list[pytest.Item]) -> None:
         self.omitted.update(suite(item.nodeid) for item in items if critical(item.nodeid))
 
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_testnodedown(self, node: object) -> None:
+        # xdist forwards individual test reports, but collection and deselection
+        # happen on the workers. A missing worker summary cannot certify the run.
+        output = getattr(node, "workeroutput", {})
+        omitted = output.get("privacy_omissions")
+        if not isinstance(omitted, list) or any(path not in REQUIRED for path in omitted):
+            self.omitted.update(REQUIRED)
+        else:
+            self.omitted.update(omitted)
+
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        output = getattr(session.config, "workeroutput", None)
+        if output is not None:
+            output["privacy_omissions"] = sorted(self.omitted)
         if self.omitted:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
             reporter = session.config.pluginmanager.get_plugin("terminalreporter")
