@@ -1,5 +1,6 @@
 """Exercise a verified package's public entry rules with fictional, process-local settings."""
 
+import argparse
 import os
 import secrets
 import sys
@@ -16,12 +17,13 @@ from scripts.release.smoke import unpack_wheels
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
+    from scripts.release.public_synthetic import PublicProfile
     from scripts.release.supervisor import Child
 
 _SUCCESS = "guarded_package_verified"
 
 
-def check_public_package(web: Path, sha: str) -> None:
+def check_public_package(web: Path, sha: str, *, profile: "PublicProfile") -> None:
     """Run this reviewed probe against the extracted package, never the working tree."""
     web = web.resolve()
     if not (web / "scripts/release/public_synthetic.py").is_file():
@@ -37,7 +39,7 @@ def check_public_package(web: Path, sha: str) -> None:
             "PYTHONPATH": os.pathsep.join((str(site), str(web))),
         }
         result = command(
-            [sys.executable, "-B", "-P", str(Path(__file__).resolve()), sha],
+            [sys.executable, "-B", "-P", str(Path(__file__).resolve()), sha, profile],
             web,
             environment=environment,
             timeout=30,
@@ -46,7 +48,7 @@ def check_public_package(web: Path, sha: str) -> None:
             raise ReleaseError("public_package_unverified")
 
 
-def _probe(sha: str) -> None:
+def _probe(sha: str, profile: "PublicProfile") -> None:
     # Import the package only inside the isolated subprocess. Do not start the
     # production lifespan, connect to a database, or send a network request.
     from fastapi.testclient import TestClient
@@ -64,6 +66,10 @@ def _probe(sha: str) -> None:
         raise ReleaseError("public_package_source_mismatch")
     origin = "https://pilot.example.test"
     token = secrets.token_hex(32)
+    # Keep expectations independent of the package under test. Use a reserved
+    # domain outside the pilot allowlist to detect a synthetic-only fallback.
+    production = profile == "public-production"
+    domain = "school.example" if production else "example.test"
     os.environ.update(
         APP_ENV="production",
         MOCK_MODE="false",
@@ -71,22 +77,26 @@ def _probe(sha: str) -> None:
         AVATAR_MODE="none",
         PUBLIC_ORIGIN=origin,
         AUTH_MODE="code",
-        PILOT_ALLOWED_EMAILS="student@example.test,staff@example.test",
-        ADMIN_EMAILS="staff@example.test",
+        PILOT_ALLOWED_EMAILS=f"student@{domain},staff@{domain}",
+        ADMIN_EMAILS=f"staff@{domain}",
         AGENT_SHARED_SECRET=secrets.token_hex(32),
-        SHORTCOAT_PUBLIC_SYNTHETIC_SHA=sha,
         SHORTCOAT_HEALTH_TOKEN=token,
     )
-    environment = _launch_environment(web, sha)
+    pin = "SHORTCOAT_PUBLIC_PRODUCTION_SHA" if production else "SHORTCOAT_PUBLIC_SYNTHETIC_SHA"
+    os.environ[pin] = sha
+    environment = _launch_environment(web, sha, profile)
     with patch.dict(os.environ, environment, clear=True):
-        client = TestClient(run.public_synthetic_app(), base_url=origin, follow_redirects=False)
+        factory = run.public_production_app if production else run.public_synthetic_app
+        client = TestClient(factory(), base_url=origin, follow_redirects=False)
         try:
-            _check_routes(client, sha, token)
+            _check_routes(client, sha, token, profile)
         finally:
             client.close()
 
 
-def _launch_environment(web: Path, sha: str) -> dict[str, str]:
+def _launch_environment(
+    web: Path, sha: str, profile: "PublicProfile" = "public-synthetic"
+) -> dict[str, str]:
     """Check the packaged CLI all the way to process creation without binding a port."""
     from scripts.release import run
     from scripts.release.install import verify_installed
@@ -98,7 +108,7 @@ def _launch_environment(web: Path, sha: str) -> dict[str, str]:
         "--expected-sha",
         sha,
         "--profile",
-        "public-synthetic",
+        profile,
         "--port",
         "5000",
     ]
@@ -125,7 +135,9 @@ def _launch_environment(web: Path, sha: str) -> dict[str, str]:
         "-B",
         "-m",
         "uvicorn",
-        "scripts.release.run:public_synthetic_app",
+        "scripts.release.run:public_production_app"
+        if profile == "public-production"
+        else "scripts.release.run:public_synthetic_app",
         "--factory",
         "--host",
         "0.0.0.0",
@@ -141,7 +153,9 @@ def _launch_environment(web: Path, sha: str) -> dict[str, str]:
     return child.environment
 
 
-def _check_routes(client: "TestClient", sha: str, token: str) -> None:
+def _check_routes(
+    client: "TestClient", sha: str, token: str, profile: "PublicProfile" = "public-synthetic"
+) -> None:
     operator = {"Authorization": f"Bearer {token}"}
     for path in ("/", "/privacy.html", "/sign-in", "/admin"):
         response = client.get(path)
@@ -157,6 +171,7 @@ def _check_routes(client: "TestClient", sha: str, token: str) -> None:
     if (
         denied.status_code != 401
         or "X-ShortCoat-Revision" in denied.headers
+        or "X-ShortCoat-Access" in denied.headers
         or private.status_code != 303
         or private.headers.get("location") != "/sign-in"
         or client.get("/", headers={"Host": "wrong.example.test"}).status_code != 403
@@ -167,12 +182,16 @@ def _check_routes(client: "TestClient", sha: str, token: str) -> None:
     if (
         health.status_code != 200
         or health.headers.get("X-ShortCoat-Revision") != sha
-        or health.headers.get("X-ShortCoat-Access") != "public-synthetic"
+        or health.headers.get("X-ShortCoat-Access") != profile
         or health.json() != {"status": "ok"}
     ):
         raise ReleaseError("public_health_unverified")
 
 
 if __name__ == "__main__":
-    _probe(sys.argv[1])
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("sha")
+    parser.add_argument("profile", choices=["public-synthetic", "public-production"])
+    args = parser.parse_args()
+    _probe(args.sha, args.profile)
     print(_SUCCESS)

@@ -73,18 +73,21 @@ def _public_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SHORTCOAT_HEALTH_TOKEN", HEALTH_TOKEN)
 
 
-@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("profile", [None, "public-synthetic", "public-production"])
 def test_authenticated_probe_requires_explicit_opt_in(
     services: tuple[MagicMock, MagicMock],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    enabled: bool,
+    profile: str | None,
 ) -> None:
     _public_settings(monkeypatch)
     tls, lk = services
     headers = {"Cache-Control": "no-cache"}
-    if enabled:
-        sys.argv.append("--public-synthetic")
+    if profile == "public-production":
+        monkeypatch.delenv("SHORTCOAT_PUBLIC_SYNTHETIC_SHA")
+        monkeypatch.setenv("SHORTCOAT_PUBLIC_PRODUCTION_SHA", SHA)
+    if profile:
+        sys.argv.append(f"--{profile}")
         headers.update({"Host": "pilot.example.test", "Authorization": f"Bearer {HEALTH_TOKEN}"})
         anonymous = MagicMock()
         denied = anonymous.getresponse.return_value.__enter__.return_value
@@ -92,19 +95,58 @@ def test_authenticated_probe_requires_explicit_opt_in(
         denied.getheader.return_value = None
         tls.side_effect = [anonymous, tls.return_value]
         verified = tls.return_value.getresponse.return_value.__enter__.return_value
-        verified.getheader.side_effect = ["public-synthetic", SHA]
+        verified.getheader.side_effect = [profile, SHA]
     assert readback.main() == 0
-    if enabled:
+    if profile:
         anonymous.request.assert_called_once_with(
             "GET", "/api/health", headers={"Cache-Control": "no-cache"}
         )
         anonymous.close.assert_called_once()
-    assert tls.call_count == (2 if enabled else 1)
+    assert tls.call_count == (2 if profile else 1)
     tls.assert_called_with("pilot.example.test", None, timeout=10)
     tls.return_value.request.assert_called_once_with("GET", "/api/health", headers=headers)
     lk.assert_called_once()
     assert HEALTH_TOKEN not in repr(lk.call_args)
     assert capsys.readouterr() == ("readback: web_and_worker_verified\n", "")
+
+
+@pytest.mark.parametrize("fault", ["conflict", "wrong_pin", "both_flags", "pilot_header", "worker"])
+def test_production_readback_rejects_profile_or_identity_mismatch(
+    services: tuple[MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+) -> None:
+    _public_settings(monkeypatch)
+    sys.argv.append("--public-production")
+    tls, lk = services
+    if fault == "both_flags":
+        sys.argv.append("--public-synthetic")
+        with pytest.raises(SystemExit) as rejected:
+            readback.main()
+        assert rejected.value.code == 2
+        tls.assert_not_called()
+        lk.assert_not_called()
+        return
+    if fault != "conflict":
+        monkeypatch.delenv("SHORTCOAT_PUBLIC_SYNTHETIC_SHA")
+    monkeypatch.setenv("SHORTCOAT_PUBLIC_PRODUCTION_SHA", "b" * 40 if fault == "wrong_pin" else SHA)
+    first = MagicMock()
+    denied = first.getresponse.return_value.__enter__.return_value
+    denied.status = 401
+    denied.getheader.return_value = None
+    tls.side_effect = [first, tls.return_value]
+    verified = tls.return_value.getresponse.return_value.__enter__.return_value
+    verified.getheader.side_effect = [
+        "public-synthetic" if fault == "pilot_header" else "public-production",
+        SHA,
+    ]
+    if fault == "worker":
+        lk.return_value = json.dumps({"versions": []})
+    assert readback.main() == 1
+    assert capsys.readouterr() == (FAILED, "")
+    assert tls.call_count == (0 if fault in {"conflict", "wrong_pin"} else 2)
+    assert lk.call_count == (1 if fault == "worker" else 0)
 
 
 @pytest.mark.parametrize("status,stamp", [(200, SHA), (302, None), (401, SHA), (401, None)])

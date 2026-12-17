@@ -62,6 +62,7 @@ class HealthResponse(BaseModel):
 def create_app(
     *,
     public_pilot: tuple[str, SecretStr] | None = None,
+    public_profile: Literal["public-synthetic", "public-production"] = "public-synthetic",
     environ: Mapping[str, str] | None = None,
     instruction_root: Path | None = None,
     frontend_root: Path | None = None,
@@ -78,6 +79,8 @@ def create_app(
     privacy_store_factory: Callable[[WebSettings], PrivacyStore] | None = None,
 ) -> FastAPI:
     """Create the ASGI app; validate on startup without reading secret files."""
+    if public_profile == "public-production" and public_pilot is None:
+        raise ValueError("public_guard_required")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -262,7 +265,7 @@ def create_app(
     def health(response: Response) -> HealthResponse:
         if public_pilot is not None:
             response.headers["Cache-Control"] = "no-store"
-            response.headers["X-ShortCoat-Access"] = "public-synthetic"
+            response.headers["X-ShortCoat-Access"] = public_profile
         sha = _revision.GIT_SHA
         if sha is not None and re.fullmatch(r"[0-9a-f]{40}", sha):
             response.headers["X-ShortCoat-Revision"] = sha

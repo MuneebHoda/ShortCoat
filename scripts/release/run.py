@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from .common import ReleaseError, command
 from .manifest import verify
 from .preflight import STAGING_BLOCKERS
-from .public_synthetic import probe_headers
+from .public_synthetic import REVISION_KEYS, PublicProfile, probe_headers
 from .supervisor import Child, process_environment, supervise
 
 if TYPE_CHECKING:
@@ -33,7 +33,12 @@ _LIVE_REQUIRED = {
 
 
 def web_child(
-    root: Path, *, host: str, port: int, environment: dict[str, str], public_pilot: bool = False
+    root: Path,
+    *,
+    host: str,
+    port: int,
+    environment: dict[str, str],
+    profile: PublicProfile | None = None,
 ) -> Child:
     """Exactly one uvicorn process with one worker; tickets live in this process."""
     if not 1024 <= port <= 65535:
@@ -41,17 +46,18 @@ def web_child(
     # Loopback for the offline mock; all interfaces only for the single VM web process.
     if host not in {"127.0.0.1", "0.0.0.0"}:
         raise ReleaseError("invalid_host")
+    target = ["matchwise_web.main:app"]
+    if profile is not None:
+        if profile not in REVISION_KEYS:
+            raise ReleaseError("invalid_public_profile")
+        target = [f"scripts.release.run:{profile.replace('-', '_')}_app", "--factory"]
     return Child(
         [
             sys.executable,
             "-B",
             "-m",
             "uvicorn",
-            *(
-                ["scripts.release.run:public_synthetic_app", "--factory"]
-                if public_pilot
-                else ["matchwise_web.main:app"]
-            ),
+            *target,
             "--host",
             host,
             "--port",
@@ -95,7 +101,11 @@ def _check_synthetic_accounts(environment: Mapping[str, str]) -> None:
             raise ReleaseError("synthetic_accounts_required")
 
 
-def public_synthetic_environment(source: Mapping[str, str], sha: str) -> dict[str, str]:
+def public_web_environment(
+    source: Mapping[str, str], sha: str, *, profile: PublicProfile
+) -> dict[str, str]:
+    from matchwise_web.auth.codes import normalize_email
+
     environment = live_web_environment(source)
     if (
         source.get("SHORTCOAT_PRIVATE_SYNTHETIC")
@@ -103,32 +113,61 @@ def public_synthetic_environment(source: Mapping[str, str], sha: str) -> dict[st
         or not environment.get("AGENT_SHARED_SECRET", "").strip()
     ):
         raise ReleaseError("conflicting_pilot_configuration")
-    _check_synthetic_accounts(environment)
-    invited = {email.strip().lower() for email in environment["PILOT_ALLOWED_EMAILS"].split(",")}
-    staff = {email.strip().lower() for email in environment["ADMIN_EMAILS"].split(",")}
+    if profile == "public-synthetic":
+        _check_synthetic_accounts(environment)
+    try:
+        invited = {
+            normalize_email(e) for e in environment.get("PILOT_ALLOWED_EMAILS", "").split(",")
+        }
+        staff = {normalize_email(e) for e in environment.get("ADMIN_EMAILS", "").split(",")}
+    except ValueError:
+        raise ReleaseError("invalid_invitation_configuration") from None
+    if profile == "public-production" and not staff.issubset(invited):
+        raise ReleaseError("uninvited_staff")
     if not (invited & staff) or not (invited - staff):
         raise ReleaseError("invited_student_and_staff_required")
-    probe_headers(source, sha, environment.get("PUBLIC_ORIGIN", ""))
-    environment["SHORTCOAT_PUBLIC_SYNTHETIC_SHA"] = sha
+    probe_headers(source, sha, environment.get("PUBLIC_ORIGIN", ""), profile=profile)
+    environment[REVISION_KEYS[profile]] = sha
     environment["SHORTCOAT_HEALTH_TOKEN"] = source["SHORTCOAT_HEALTH_TOKEN"]
     return environment
 
 
 def public_synthetic_app() -> "FastAPI":
+    return _public_app("public-synthetic")
+
+
+def public_production_app() -> "FastAPI":
+    return _public_app("public-production")
+
+
+def _public_app(profile: PublicProfile) -> "FastAPI":
     """Revalidate the actual wheel and child environment before opening any route."""
+    if profile == "public-production" and STAGING_BLOCKERS:
+        raise ReleaseError("public_production_blocked")
+
     from matchwise_web import _revision
     from matchwise_web.main import create_app
     from pydantic import SecretStr
 
     if _revision.GIT_SHA is None:
         raise ReleaseError("missing_public_pilot_revision")
-    env = public_synthetic_environment(os.environ, _revision.GIT_SHA)
+    env = public_web_environment(os.environ, _revision.GIT_SHA, profile=profile)
     host = env["PUBLIC_ORIGIN"].removeprefix("https://")
-    return create_app(public_pilot=(host, SecretStr(env["SHORTCOAT_HEALTH_TOKEN"])))
+    return create_app(
+        public_pilot=(host, SecretStr(env["SHORTCOAT_HEALTH_TOKEN"])), public_profile=profile
+    )
 
 
-def web_ready(port: int, expected_sha: str, *, headers: dict[str, str] | None = None) -> bool:
+def web_ready(
+    port: int,
+    expected_sha: str,
+    *,
+    headers: dict[str, str] | None = None,
+    profile: PublicProfile | None = None,
+) -> bool:
     """Probe the local child directly, without following redirects or using proxies."""
+    if (profile is None) != (headers is None):
+        raise ReleaseError("web_probe_profile_required")
     connection = HTTPConnection("127.0.0.1", port, timeout=0.5)
     try:
         if headers is None:
@@ -140,7 +179,7 @@ def web_ready(port: int, expected_sha: str, *, headers: dict[str, str] | None = 
                 return False
             if reply.headers.get_all("X-ShortCoat-Revision") != [expected_sha]:
                 raise ReleaseError("web_revision_mismatch")
-            if headers and reply.headers.get_all("X-ShortCoat-Access") != ["public-synthetic"]:
+            if profile is not None and reply.headers.get_all("X-ShortCoat-Access") != [profile]:
                 raise ReleaseError("web_profile_mismatch")
             return True
     except (OSError, HTTPException):
@@ -165,30 +204,34 @@ def _verify_installed(root: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--expected-sha", required=True)
     parser.add_argument(
-        "--profile", choices=["mock-web", "staging", "synthetic", "public-synthetic"], required=True
+        "--profile", choices=["mock-web", "staging", "synthetic", *REVISION_KEYS], required=True
     )
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     try:
         root = args.release.resolve()
         manifest = verify(root, args.expected_sha)
+        # Clear these fixed codes only by reviewed changes (runbook section 1).
+        if args.profile in {"staging", "public-production"} and STAGING_BLOCKERS:
+            reason = "staging_blocked" if args.profile == "staging" else "public_production_blocked"
+            print(f"release: {reason} " + ",".join(STAGING_BLOCKERS))
+            return 2
         headers = None
-        if args.profile == "public-synthetic":
-            environment = public_synthetic_environment(os.environ, manifest.git_sha)
-            headers = probe_headers(environment, manifest.git_sha, environment["PUBLIC_ORIGIN"])
+        profile: PublicProfile | None = args.profile if args.profile in REVISION_KEYS else None
+        if profile is not None:
             _verify_installed(root)
+            environment = public_web_environment(os.environ, manifest.git_sha, profile=profile)
+            headers = probe_headers(
+                environment, manifest.git_sha, environment["PUBLIC_ORIGIN"], profile=profile
+            )
             child = web_child(
-                root, host="0.0.0.0", port=args.port, environment=environment, public_pilot=True
+                root, host="0.0.0.0", port=args.port, environment=environment, profile=profile
             )
         elif args.profile in {"staging", "synthetic"}:
-            # Fixed blocker codes; cleared only by reviewed changes (runbook section 1).
-            if args.profile == "staging" and STAGING_BLOCKERS:
-                print("release: staging_blocked " + ",".join(STAGING_BLOCKERS))
-                return 2
             environment = (
                 synthetic_web_environment(os.environ)
                 if args.profile == "synthetic"
@@ -209,7 +252,10 @@ def main() -> int:
                 },
             )
             child = web_child(root, host="127.0.0.1", port=args.port, environment=environment)
-        supervise([child], lambda: web_ready(args.port, manifest.git_sha, headers=headers))
+        supervise(
+            [child],
+            lambda: web_ready(args.port, manifest.git_sha, headers=headers, profile=profile),
+        )
     except (ReleaseError, OSError, ValueError):
         print("release: startup_failed")
         return 1
