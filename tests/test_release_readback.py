@@ -236,12 +236,18 @@ def test_web_rejects_redirects_or_invalid_evidence(
     if authenticated:
         _public_settings(monkeypatch)
         sys.argv.append("--public-synthetic")
+        anonymous = MagicMock()
+        denied = anonymous.getresponse.return_value.__enter__.return_value
+        denied.status = 401
+        denied.getheader.return_value = None
+        tls.side_effect = [anonymous, tls.return_value]
     response = tls.return_value.getresponse.return_value.__enter__.return_value
     response.status = status
-    response.getheader.return_value = revision
+    response.getheader.side_effect = ["public-synthetic", revision] if authenticated else [revision]
     response.read.return_value = body
     assert readback.main() == 1
     assert capsys.readouterr() == (FAILED, "")
+    assert tls.call_count == (2 if authenticated else 1)
     tls.return_value.request.assert_called_once()
     tls.return_value.close.assert_called_once()
     lk.assert_not_called()
