@@ -50,6 +50,12 @@ and review of the features being released remain required.
 
 ## B. Artifact checks (every candidate)
 
+For [component releases](COMPONENT_RELEASES.md), retain the coordinated
+baseline record and attach the three independent pins, both rehearsal results
+and all three readbacks privately. Apply the same-SHA checks to coordinated
+builds. A mixed revision requires the component checks for each direction.
+All staging, privacy and live acceptance requirements still apply.
+
 - [ ] Built from a clean checkout of the reviewed SHA with the pinned toolchain
       (`scripts.release.build`).
 - [ ] Fresh-clone reproducibility: two independent builds produce identical

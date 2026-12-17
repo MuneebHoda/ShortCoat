@@ -5,6 +5,11 @@ This prepares files and verifies versions. Only the release owner can authorize
 publication, a real rollback or reopening interviews. Keep the [release
 checklist](RELEASE_CHECKLIST.md) and [runbook](RELEASE_RUNBOOK.md) in force.
 
+These commands cover the coordinated candidate. For an isolated UI, API or
+worker change, follow [component releases](COMPONENT_RELEASES.md). First
+prove that the three packages reproduce a verified coordinated baseline.
+The commands below continue to require the same web and worker revision.
+
 ## Gather independent evidence
 
 For each of the reviewed candidate and the previous known-good release, verify

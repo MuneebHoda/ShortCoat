@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import agent_image, rollback
 from .common import ReleaseError, digest
-from .manifest import verify
+from .manifest import Manifest, verify
 from .preflight import STAGING_BLOCKERS, check_agent_build
 from .public_smoke import check_public_package
 from .public_synthetic import REVISION_KEYS, PublicProfile, add_public_profiles
@@ -91,6 +91,12 @@ def stage(
     ):
         raise ReleaseError("worker_identity_mismatch")
     worker_tar.unlink()
+    render_vm(web, output, manifest, profile)
+    return worker, manifest.tools
+
+
+def render_vm(web: Path, output: Path, manifest: Manifest, profile: PublicProfile | None) -> None:
+    """Render the same checked VM reference for coordinated and composed web targets."""
     python = manifest.tools["python"]
     if profile is not None:
         # The first guarded build predates the new template. Use the same reviewed
@@ -132,7 +138,6 @@ def stage(
         if config != tomllib.loads(expected):
             raise ReleaseError("public_deployment_mismatch")
     (output / "replit-deployment.toml").write_text(rendered)
-    return worker, manifest.tools
 
 
 def prepare(
