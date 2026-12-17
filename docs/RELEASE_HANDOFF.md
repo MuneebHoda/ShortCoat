@@ -67,6 +67,11 @@ For a [same-host synthetic pilot](PUBLIC_SYNTHETIC_ACCESS.md), append
 `--public-synthetic` to the handoff command. No host or credentials are needed
 for this offline rehearsal.
 
+For [invited production access](PUBLIC_PRODUCTION_ACCESS.md), select
+`--public-production` on **both** handoff and readback. Both directions
+must support that same profile. Only one public option may be selected.
+Production handoff remains blocked pending the reviewed release checks.
+
 ```sh
 .venv/bin/python -B -m scripts.release.handoff \
   --candidate "$NEW" --sha "$NEW_SHA" --checksums "$NEW_EVIDENCE" \

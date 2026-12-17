@@ -9,8 +9,9 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from matchwise_web import _revision
+from matchwise_web.main import create_app
 
-from scripts.release import run
+from scripts.release import preflight, public_smoke, run
 from scripts.release.common import ReleaseError
 from scripts.release.public_synthetic import probe_headers
 from scripts.release.supervisor import process_environment
@@ -31,6 +32,121 @@ ENV = {
     "SHORTCOAT_PUBLIC_SYNTHETIC_SHA": SHA,
     "SHORTCOAT_HEALTH_TOKEN": TOKEN,
 }
+PRODUCTION = {
+    **{key: value for key, value in ENV.items() if key != "SHORTCOAT_PUBLIC_SYNTHETIC_SHA"},
+    "SHORTCOAT_PUBLIC_PRODUCTION_SHA": SHA,
+    "PILOT_ALLOWED_EMAILS": "student@school.example, Staff@school.example",
+    "ADMIN_EMAILS": "staff@school.example",
+}
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("SHORTCOAT_PRIVATE_SYNTHETIC", "true"),
+        ("SHORTCOAT_PUBLIC_SYNTHETIC_SHA", SHA),
+        ("SHORTCOAT_PUBLIC_PRODUCTION_SHA", "b" * 40),
+        ("PUBLIC_ORIGIN", "http://pilot.example.test"),
+        ("SHORTCOAT_HEALTH_TOKEN", ""),
+        ("AGENT_SHARED_SECRET", TOKEN),
+        ("AGENT_SHARED_SECRET", " "),
+        ("PILOT_CODE_SECRET", TOKEN),
+        ("AUTH_MODE", "email_link"),
+        ("APP_ENV", "development"),
+        ("MOCK_MODE", "true"),
+        ("DEV_AUDIO_ENABLED", "true"),
+        ("AVATAR_MODE", "other"),
+        ("PILOT_ALLOWED_EMAILS", ""),
+        ("PILOT_ALLOWED_EMAILS", "staff@school.example, staff@school.example"),
+        ("PILOT_ALLOWED_EMAILS", "staff@school.example,malformed"),
+        ("PILOT_ALLOWED_EMAILS", "staff@school.example,student@school.example,"),
+        ("ADMIN_EMAILS", ""),
+        ("ADMIN_EMAILS", "staff@school.example,other@school.example"),
+        ("ADMIN_EMAILS", "staff@school.example,invalid@@school.example"),
+    ],
+)
+def test_production_rejects_unsafe_or_incomplete_invitations(key: str, value: str) -> None:
+    with pytest.raises(ReleaseError) as caught:
+        run.public_web_environment(PRODUCTION | {key: value}, SHA, profile="public-production")
+    assert "@" not in str(caught.value) and TOKEN not in str(caught.value)
+
+
+def test_public_profiles_do_not_share_pins_or_relax_pilot_domains() -> None:
+    with pytest.raises(ReleaseError, match="synthetic_accounts_required"):
+        run.public_web_environment(
+            ENV | {"PILOT_ALLOWED_EMAILS": PRODUCTION["PILOT_ALLOWED_EMAILS"]},
+            SHA,
+            profile="public-synthetic",
+        )
+    with pytest.raises(ReleaseError, match="target_invalid"):
+        probe_headers(ENV, SHA, ORIGIN, profile="public-production")
+    with pytest.raises(ReleaseError, match="target_invalid"):
+        probe_headers(ENV | {"SHORTCOAT_PUBLIC_PRODUCTION_SHA": SHA}, SHA, ORIGIN)
+    with pytest.raises(ValueError, match="public_guard_required"):
+        create_app(public_profile="public-production")
+
+
+def test_production_gate_stops_parent_and_factory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    web = tmp_path / "web"
+    release(web, SHA)
+    monkeypatch.setattr(_revision, "GIT_SHA", SHA)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run", "--release", str(web), "--expected-sha", SHA, "--profile", "public-production"],
+    )
+    with (
+        patch.dict(os.environ, PRODUCTION, clear=True),
+        patch.object(run, "_verify_installed") as installed,
+        patch.object(run, "supervise") as supervise,
+    ):
+        assert run.main() == 2
+        assert (
+            capsys.readouterr().out
+            == "release: public_production_blocked " + ",".join(preflight.STAGING_BLOCKERS) + "\n"
+        )
+        with pytest.raises(ReleaseError, match="public_production_blocked"):
+            run.public_production_app()
+        installed.assert_not_called()
+        supervise.assert_not_called()
+
+
+def test_production_launch_contract_with_simulated_future_clearance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    web = tmp_path / "web"
+    release(web, SHA)
+    monkeypatch.chdir(web)
+    # Only this in-process unit test simulates a future reviewed release.
+    # _launch_environment intercepts supervision, so no listener can start.
+    with patch.object(run, "STAGING_BLOCKERS", ()), patch.dict(os.environ, PRODUCTION, clear=True):
+        child = public_smoke._launch_environment(web, SHA, "public-production")
+        assert child["SHORTCOAT_PUBLIC_PRODUCTION_SHA"] == SHA
+        assert "SHORTCOAT_PUBLIC_SYNTHETIC_SHA" not in child
+        monkeypatch.setattr(_revision, "GIT_SHA", "b" * 40)
+        with pytest.raises(ReleaseError, match="target_invalid"):
+            run.public_production_app()
+        monkeypatch.setattr(_revision, "GIT_SHA", SHA)
+        with patch.dict(os.environ, child, clear=True):
+            client = TestClient(run.public_production_app(), base_url=ORIGIN)
+            try:
+                assert client.get("/api/health").status_code == 401
+                headers = probe_headers(child, SHA, ORIGIN, profile="public-production")
+                response = client.get("/api/health", headers=headers)
+                assert response.status_code == 200
+                assert response.headers["X-ShortCoat-Revision"] == SHA
+                assert response.headers["X-ShortCoat-Access"] == "public-production"
+                assert response.headers["cache-control"] == "no-store"
+            finally:
+                client.close()
+    with patch.object(run, "HTTPConnection") as http:
+        reply = http.return_value.getresponse.return_value.__enter__.return_value
+        reply.status = 200
+        reply.headers.get_all.side_effect = [[SHA], ["public-synthetic"]]
+        with pytest.raises(ReleaseError, match="web_profile_mismatch"):
+            run.web_ready(5000, SHA, headers=headers, profile="public-production")
 
 
 @pytest.mark.parametrize(
@@ -59,7 +175,7 @@ ENV = {
 )
 def test_reject_unsafe_configuration(key: str, value: str) -> None:
     with pytest.raises(ReleaseError) as caught:
-        run.public_synthetic_environment(ENV | {key: value}, SHA)
+        run.public_web_environment(ENV | {key: value}, SHA, profile="public-synthetic")
     assert TOKEN not in str(caught.value)
 
 

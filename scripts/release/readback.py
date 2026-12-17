@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from .agent_image import AgentBuild, load_build
 from .common import ReleaseError, command
-from .public_synthetic import probe_headers
+from .public_synthetic import PublicProfile, add_public_profiles, probe_headers
 
 
 def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -22,7 +22,7 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return fields
 
 
-def check_web(origin: str, sha: str, *, public_synthetic: bool = False) -> None:
+def check_web(origin: str, sha: str, *, profile: PublicProfile | None = None) -> None:
     # Validate the raw input first. URL parsing alone may discard control characters.
     if not re.fullmatch(r"https://(?:[A-Za-z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]{1,5})?/?", origin):
         raise ReleaseError("invalid_origin")
@@ -32,16 +32,20 @@ def check_web(origin: str, sha: str, *, public_synthetic: bool = False) -> None:
     # Bind the credential to the independent origin and revision before opening TLS.
     # The default request never looks up a credential.
     headers = (
-        probe_headers(os.environ, sha, origin)
-        if public_synthetic
+        probe_headers(os.environ, sha, origin, profile=profile)
+        if profile is not None
         else {"Cache-Control": "no-cache"}
     )
-    if public_synthetic:
+    if profile is not None:
         anonymous = HTTPSConnection(url.hostname, url.port, timeout=10)
         try:
             anonymous.request("GET", "/api/health", headers={"Cache-Control": "no-cache"})
             with anonymous.getresponse() as rejected:
-                if rejected.status != 401 or rejected.getheader("X-ShortCoat-Revision") is not None:
+                if (
+                    rejected.status != 401
+                    or rejected.getheader("X-ShortCoat-Revision") is not None
+                    or rejected.getheader("X-ShortCoat-Access") is not None
+                ):
                     raise ReleaseError("anonymous_health_not_denied")
         finally:
             anonymous.close()
@@ -49,7 +53,7 @@ def check_web(origin: str, sha: str, *, public_synthetic: bool = False) -> None:
     try:
         connection.request("GET", "/api/health", headers=headers)
         with connection.getresponse() as response:
-            if public_synthetic and response.getheader("X-ShortCoat-Access") != "public-synthetic":
+            if profile is not None and response.getheader("X-ShortCoat-Access") != profile:
                 raise ReleaseError("web_profile_unverified")
             if response.status != 200 or response.getheader("X-ShortCoat-Revision") != sha:
                 raise ReleaseError("web_revision_unverified")
@@ -122,9 +126,7 @@ def main() -> int:
     parser.add_argument("--origin", required=True)
     parser.add_argument("--lk-config", required=True, type=Path)
     parser.add_argument("--agent-build", required=True, type=Path)
-    parser.add_argument(
-        "--public-synthetic", action="store_true", help="Authenticate the pinned pilot health check"
-    )
+    add_public_profiles(parser)
     args = parser.parse_args()
     try:
         build = load_build(args.agent_build)
@@ -135,7 +137,7 @@ def main() -> int:
         ):
             raise ReleaseError("invalid_build")
         _validate_config(args.lk_config)
-        check_web(args.origin, build.git_sha, public_synthetic=args.public_synthetic)
+        check_web(args.origin, build.git_sha, profile=args.profile)
         check_worker(args.lk_config, build)
     except (ReleaseError, HTTPException, OSError, ValueError, RecursionError):
         print("readback: verification_failed")

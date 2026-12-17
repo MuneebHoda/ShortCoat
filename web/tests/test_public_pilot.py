@@ -1,4 +1,4 @@
-"""Exercise same-host entry rules against the real handlers using a synthetic session store."""
+"""Exercise same-host entry rules against real handlers with fictional accounts."""
 
 from collections.abc import Iterator
 from hashlib import sha256
@@ -10,12 +10,16 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from matchwise_web.auth.codes import derive_code
 from matchwise_web.auth.cookies import SESSION_COOKIE
 from matchwise_web.auth.policy import AuthPolicy
 from matchwise_web.auth.service import AuthService
 from matchwise_web.auth.store import AuthPrincipal, AuthStore
 from matchwise_web.main import create_app
 from pydantic import SecretStr
+from sqlalchemy import Engine
+
+pytest_plugins = ["postgres_fixtures"]
 
 HOST = "pilot.example.test"
 ORIGIN = f"https://{HOST}"
@@ -27,7 +31,7 @@ STAFF = "staff@example.test"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
+def frontend(tmp_path: Path) -> Path:
     pages = tmp_path / "public-site"
     pages.mkdir()
     for name in ("index.html", "privacy.html", "site.css", "practice.svg", "favicon.svg"):
@@ -35,9 +39,72 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     (tmp_path / "assets").mkdir()
     (tmp_path / "assets/index-AbCd1234.js").write_text("")
     (tmp_path / "index.html").write_text('<script src="/assets/index-AbCd1234.js"></script>')
+    return tmp_path
+
+
+@pytest.mark.parametrize("staff", [False, True])
+def test_production_roles_and_revoked_session_on_disposable_database(
+    postgres_engine: Engine, frontend: Path, staff: bool
+) -> None:
+    student, admin = "student@school.example", "staff@school.example"
+    email = admin if staff else student
+    code_secret = SecretStr("synthetic-code-for-test-only")
+    config = {
+        "MOCK_MODE": "true",
+        "PUBLIC_ORIGIN": ORIGIN,
+        "SESSION_SECRET": "synthetic-session-signing-key-for-tests",
+        "EMAIL_HASH_SECRET": "synthetic-email-hashing-key-for-tests",
+        "PILOT_CODE_SECRET": code_secret.get_secret_value(),
+        "PILOT_ALLOWED_EMAILS": f"{student}, {admin.upper()}",
+        "ADMIN_EMAILS": admin,
+        "DATABASE_URL": postgres_engine.url.set(drivername="postgresql").render_as_string(
+            hide_password=False
+        ),
+    }
     app = create_app(
         public_pilot=(HOST, PROBE),
-        frontend_root=tmp_path,
+        public_profile="public-production",
+        environ=config,
+        frontend_root=frontend,
+    )
+    headers = {"Origin": ORIGIN}
+    metrics = "/api/admin/metrics?start=2026-11-01&end=2026-11-03"
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as browser:
+        for path in ("/", "/privacy.html", "/sign-in", "/admin"):
+            assert browser.get(path).status_code == 200
+        assert browser.get("/interview").status_code == 303
+        assert browser.get(metrics).status_code == 401
+        assert browser.post("/api/auth/register", headers=headers).status_code == 404
+
+        def login(identity: str, code_for: str) -> int:
+            return browser.post(
+                "/api/auth/code",
+                headers=headers,
+                json={"email": identity, "code": derive_code(code_for, code_secret, 1)},
+            ).status_code
+
+        outsider = "outsider@school.example"
+        assert login(outsider, outsider) == 401
+        assert login(email, outsider) == 401
+        assert SESSION_COOKIE not in browser.cookies
+        assert login(email, email) == 200
+        assert browser.get("/api/auth/me").json() == {"authenticated": True, "isAdmin": staff}
+        assert browser.get("/interview").status_code == (403 if staff else 200)
+        for path in ("/admin", metrics, "/api/admin/admission"):
+            assert browser.get(path).status_code == (200 if staff else 403)
+        session = browser.cookies[SESSION_COOKIE]
+        assert browser.post("/api/auth/logout", headers=headers).status_code == 200
+        browser.cookies.set(SESSION_COOKIE, session)
+        assert browser.get("/api/auth/me").status_code == 401
+        assert browser.get("/interview").status_code == 303
+        assert browser.get(metrics).status_code == 401
+
+
+@pytest.fixture
+def client(frontend: Path) -> Iterator[TestClient]:
+    app = create_app(
+        public_pilot=(HOST, PROBE),
+        frontend_root=frontend,
         environ={
             "MOCK_MODE": "true",
             "PUBLIC_ORIGIN": ORIGIN,

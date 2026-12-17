@@ -78,6 +78,8 @@ def test_packaged_route_expectations(
                 )
         else:
             public_smoke._check_routes(client, SHA, "synthetic")
+            with pytest.raises(ReleaseError, match="public_health_unverified"):
+                public_smoke._check_routes(client, SHA, "synthetic", "public-production")
     finally:
         client.close()
 
@@ -85,11 +87,11 @@ def test_packaged_route_expectations(
 def test_private_only_release_fails_before_launch(tmp_path: Path) -> None:
     with patch.object(public_smoke, "command") as command:
         with pytest.raises(ReleaseError, match="missing_public_profile"):
-            public_smoke.check_public_package(tmp_path, SHA)
+            public_smoke.check_public_package(tmp_path, SHA, profile="public-synthetic")
         (tmp_path / "scripts/release").mkdir(parents=True)
         (tmp_path / "scripts/release/public_synthetic.py").write_text("")
         with pytest.raises(ReleaseError, match="missing_public_guard"):
-            public_smoke.check_public_package(tmp_path, SHA)
+            public_smoke.check_public_package(tmp_path, SHA, profile="public-synthetic")
         command.assert_not_called()
 
 
@@ -110,9 +112,16 @@ def test_rehearsal_uses_only_disposable_environment(
         patch.object(public_smoke, "command", return_value="unexpected") as command,
         pytest.raises(ReleaseError, match="unverified"),
     ):
-        public_smoke.check_public_package(tmp_path, SHA)
+        public_smoke.check_public_package(tmp_path, SHA, profile="public-synthetic")
     argv, cwd = command.call_args.args
-    assert argv == [sys.executable, "-B", "-P", str(Path(public_smoke.__file__).resolve()), SHA]
+    assert argv == [
+        sys.executable,
+        "-B",
+        "-P",
+        str(Path(public_smoke.__file__).resolve()),
+        SHA,
+        "public-synthetic",
+    ]
     assert cwd == tmp_path.resolve()
     env = command.call_args.kwargs["environment"]
     assert set(env) == {"HOME", "PYTHONNOUSERSITE", "PYTHONPATH"}
@@ -139,5 +148,7 @@ def test_public_template_rejects_scope_drift(
     monkeypatch.setattr(handoff, "PUBLIC_TEMPLATE", copy)
     output = tmp_path / "out"
     with pytest.raises(ReleaseError, match="template|deployment"):
-        handoff.prepare(bundle(tmp_path, "a"), bundle(tmp_path, "b"), output, public_synthetic=True)
+        handoff.prepare(
+            bundle(tmp_path, "a"), bundle(tmp_path, "b"), output, profile="public-synthetic"
+        )
     assert not output.exists()

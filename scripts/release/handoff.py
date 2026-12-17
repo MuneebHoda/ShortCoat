@@ -12,8 +12,9 @@ from pathlib import Path
 from . import agent_image, rollback
 from .common import ReleaseError, digest
 from .manifest import verify
-from .preflight import check_agent_build
+from .preflight import STAGING_BLOCKERS, check_agent_build
 from .public_smoke import check_public_package
+from .public_synthetic import REVISION_KEYS, PublicProfile, add_public_profiles
 
 FILES = ("agent-build.json", "manifest.json", "release.tar", "worker-context.tar")
 PUBLIC_TEMPLATE = (
@@ -45,7 +46,7 @@ def unpack(archive: Path, target: Path) -> None:
 
 
 def stage(
-    source: Candidate, web: Path, output: Path, *, public_synthetic: bool
+    source: Candidate, web: Path, output: Path, *, profile: PublicProfile | None
 ) -> tuple[Path, dict[str, str]]:
     # Work on a private copy so inputs cannot change between hashing and use.
     original = source.directory
@@ -91,16 +92,18 @@ def stage(
         raise ReleaseError("worker_identity_mismatch")
     worker_tar.unlink()
     python = manifest.tools["python"]
-    if public_synthetic:
+    if profile is not None:
         # The first guarded build predates the new template. Use the same reviewed
         # reference in both directions, never a private command from an older archive.
         if not re.fullmatch(r"3\.12\.(?:0|[1-9][0-9]?)", python):
             raise ReleaseError("invalid_public_interpreter")
-        template = PUBLIC_TEMPLATE.read_text().replace("REVIEWED_PYTHON_VERSION", python)
-        profile = "public-synthetic"
+        template = (
+            PUBLIC_TEMPLATE.read_text()
+            .replace("REVIEWED_PYTHON_VERSION", python)
+            .replace("--profile public-synthetic ", f"--profile {profile} ")
+        )
     else:
         template = (web / "packaging/replit-staging.toml.example").read_text()
-        profile = "synthetic"
     rendered = template.replace("REVIEWED_40_CHARACTER_SHA", manifest.git_sha)
     config = tomllib.loads(rendered)
     deployment = config.get("deployment", {})
@@ -112,18 +115,18 @@ def stage(
             and any(isinstance(arg, str) and needle in arg for arg in deployment[key])
             for key, needle in (
                 ("build", f"sha={manifest.git_sha}\n"),
-                ("run", f"--expected-sha {manifest.git_sha} --profile {profile}"),
+                ("run", f"--expected-sha {manifest.git_sha} --profile {profile or 'synthetic'}"),
             )
         )
     ):
         raise ReleaseError("invalid_release_template")
-    if public_synthetic:
+    if profile is not None:
         # Only the profile and exact Python patch may differ from the reviewed
         # private VM commands. Do not accept extra ports, flags or shell commands.
         baseline = PUBLIC_TEMPLATE.with_name("replit-staging.toml.example").read_text()
         expected = (
             baseline.replace("REVIEWED_40_CHARACTER_SHA", manifest.git_sha)
-            .replace("--profile synthetic ", "--profile public-synthetic ")
+            .replace("--profile synthetic ", f"--profile {profile} ")
             .replace("uv venv --python 3.12 python", f"uv venv --python {python} python")
         )
         if config != tomllib.loads(expected):
@@ -133,8 +136,12 @@ def stage(
 
 
 def prepare(
-    current: Candidate, previous: Candidate, output: Path, *, public_synthetic: bool = False
+    current: Candidate, previous: Candidate, output: Path, *, profile: PublicProfile | None = None
 ) -> None:
+    if profile is not None and profile not in REVISION_KEYS:
+        raise ReleaseError("invalid_public_profile")
+    if profile == "public-production" and STAGING_BLOCKERS:
+        raise ReleaseError("public_production_blocked")
     if current.sha == previous.sha or output.exists() or output.is_symlink():
         raise ReleaseError("invalid_handoff_target")
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
@@ -142,17 +149,15 @@ def prepare(
         ready = work / "ready"
         ready.mkdir(mode=0o700)
         web, old_web = work / "web", work / "previous-web"
-        worker, tools = stage(current, web, ready / "forward", public_synthetic=public_synthetic)
-        old_worker, old_tools = stage(
-            previous, old_web, ready / "rollback", public_synthetic=public_synthetic
-        )
-        if public_synthetic:
+        worker, tools = stage(current, web, ready / "forward", profile=profile)
+        old_worker, old_tools = stage(previous, old_web, ready / "rollback", profile=profile)
+        if profile is not None:
             if tools["python"] != old_tools["python"]:
                 raise ReleaseError("public_interpreter_mismatch")
             if tools["uv"] != old_tools["uv"]:
                 raise ReleaseError("public_installer_mismatch")
-            check_public_package(web, current.sha)
-            check_public_package(old_web, previous.sha)
+            check_public_package(web, current.sha, profile=profile)
+            check_public_package(old_web, previous.sha, profile=profile)
         rollback.rehearse(
             web, current.sha, old_web, previous.sha, worker_contexts=(worker, old_worker)
         )
@@ -166,16 +171,14 @@ def main() -> int:
         parser.add_argument(f"--{prefix}sha", required=True)
         parser.add_argument(f"--{prefix}checksums", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument(
-        "--public-synthetic", action="store_true", help="Require guarded access in both directions"
-    )
+    add_public_profiles(parser)
     args = parser.parse_args()
     try:
         prepare(
             Candidate(args.candidate, args.sha, args.checksums),
             Candidate(args.previous_candidate, args.previous_sha, args.previous_checksums),
             args.output,
-            public_synthetic=args.public_synthetic,
+            profile=args.profile,
         )
     except (ReleaseError, OSError, ValueError, tarfile.TarError):
         print("release: handoff_failed")

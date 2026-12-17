@@ -1,4 +1,4 @@
-"""Additional, default-deny entry rules for the same-host synthetic pilot only."""
+"""Default-deny entry rules shared by both guarded public profiles."""
 
 import hmac
 import re

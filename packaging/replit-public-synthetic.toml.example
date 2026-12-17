@@ -1,7 +1,8 @@
-# Reference for an owner-reviewed synthetic pilot only. Never apply automatically.
+# Guarded public VM reference. Defaults to synthetic. Never apply automatically.
 # The web VM receives the sealed web archive and its checksum. The hosted worker
 # is installed separately. Both release directions require protected settings
-# and independent operator verification from docs/PUBLIC_SYNTHETIC_ACCESS.md.
+# and independent verification per docs/PUBLIC_SYNTHETIC_ACCESS.md (test accounts)
+# or docs/PUBLIC_PRODUCTION_ACCESS.md (invited accounts).
 # Render with the reviewed handoff tool. Do not enter credentials in this file.
 [deployment]
 deploymentTarget = "vm"

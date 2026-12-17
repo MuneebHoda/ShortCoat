@@ -13,6 +13,7 @@ from scripts.release import agent_image, handoff, rollback
 from scripts.release.build import deterministic_tar
 from scripts.release.common import ReleaseError, digest
 from scripts.release.manifest import payload_files, save_manifest, verify
+from scripts.release.public_synthetic import PublicProfile
 from tests.test_release_candidate import fake_stage
 from tests.test_release_manifest import release
 
@@ -138,12 +139,26 @@ def test_failed_handoff_never_publishes(tmp_path: Path, fault: str) -> None:
     assert not (tmp_path / "out").exists()
 
 
+def test_production_handoff_stops_before_writing_with_open_blockers(tmp_path: Path) -> None:
+    output = tmp_path / "out"
+    with (
+        patch.object(handoff, "stage") as stage,
+        pytest.raises(ReleaseError, match="production_blocked"),
+    ):
+        handoff.prepare(
+            bundle(tmp_path, "a"), bundle(tmp_path, "b"), output, profile="public-production"
+        )
+    stage.assert_not_called()
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("expected", ["public-synthetic", "public-production"])
 def test_public_cli_checks_and_pins_both_packages(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expected: PublicProfile
 ) -> None:
     current, previous = bundle(tmp_path, "a"), bundle(tmp_path, "b")
     output = tmp_path / "out"
-    args = ["handoff", "--public-synthetic", "--output", str(output)]
+    args = ["handoff", f"--{expected}", "--output", str(output)]
     for prefix, candidate in (("", current), ("previous-", previous)):
         args.extend(
             [
@@ -163,8 +178,11 @@ def test_public_cli_checks_and_pins_both_packages(
 
     monkeypatch.setattr(sys, "argv", args)
     checked: list[str] = []
+    if expected == "public-production":
+        monkeypatch.setattr(handoff, "STAGING_BLOCKERS", ())
 
-    def check(web: Path, sha: str) -> None:
+    def check(web: Path, sha: str, *, profile: PublicProfile) -> None:
+        assert profile == expected
         assert not output.exists()
         checked.append(verify(web, sha).git_sha)
 
@@ -179,21 +197,25 @@ def test_public_cli_checks_and_pins_both_packages(
         root = output / direction
         config = (root / "replit-deployment.toml").read_text()
         assert f"sha={pin.sha}\n" in config
-        assert f"--expected-sha {pin.sha} --profile public-synthetic --port 5000" in config
+        assert f"--expected-sha {pin.sha} --profile {expected} --port 5000" in config
         assert "uv venv --python 3.12.12 python" in config
         assert "SHORTCOAT_PRIVATE_SYNTHETIC" not in config and "--profile synthetic" not in config
         assert agent_image.load_build(root / "agent-build.json").git_sha == pin.sha
 
 
+@pytest.mark.parametrize("expected", ["public-synthetic", "public-production"])
 @pytest.mark.parametrize("direction", ["forward", "rollback"])
 def test_public_handoff_cannot_fall_back_to_a_private_only_package(
-    tmp_path: Path, direction: str
+    tmp_path: Path, direction: str, expected: PublicProfile, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    if expected == "public-production":
+        monkeypatch.setattr(handoff, "STAGING_BLOCKERS", ())
     current, previous = bundle(tmp_path, "a"), bundle(tmp_path, "b")
     unavailable = current if direction == "forward" else previous
     output = tmp_path / "out"
 
-    def check(web: Path, sha: str) -> None:
+    def check(web: Path, sha: str, *, profile: PublicProfile) -> None:
+        assert profile == expected
         if verify(web, sha).git_sha == unavailable.sha:
             raise ReleaseError("mock_profile_unavailable")
 
@@ -202,7 +224,7 @@ def test_public_handoff_cannot_fall_back_to_a_private_only_package(
         patch.object(rollback, "smoke"),
         pytest.raises(ReleaseError, match="mock_profile_unavailable"),
     ):
-        handoff.prepare(current, previous, output, public_synthetic=True)
+        handoff.prepare(current, previous, output, profile=expected)
     assert not output.exists()
 
 
@@ -234,5 +256,5 @@ def test_public_handoff_preserves_pair_and_integrity_checks(
         patch.object(rollback, "smoke"),
         pytest.raises(ReleaseError, match=reason),
     ):
-        handoff.prepare(current, previous, output, public_synthetic=True)
+        handoff.prepare(current, previous, output, profile="public-synthetic")
     assert not output.exists()

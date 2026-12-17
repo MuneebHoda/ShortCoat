@@ -1,19 +1,37 @@
-"""Credential checks shared by the public synthetic launcher and explicit readback."""
+"""Credential checks shared by guarded public launchers and explicit readback."""
 
+import argparse
 import re
 from collections.abc import Mapping
+from typing import Literal
 
 from .common import ReleaseError
+
+PublicProfile = Literal["public-synthetic", "public-production"]
+REVISION_KEYS: dict[PublicProfile, str] = {
+    "public-synthetic": "SHORTCOAT_PUBLIC_SYNTHETIC_SHA",
+    "public-production": "SHORTCOAT_PUBLIC_PRODUCTION_SHA",
+}
 
 _LABEL = r"(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _ORIGIN = re.compile(rf"https://(?:{_LABEL}\.)+[a-z]{{2,63}}")
 
 
-def probe_headers(source: Mapping[str, str], sha: str, origin: str) -> dict[str, str]:
+def add_public_profiles(parser: argparse.ArgumentParser) -> None:
+    profiles = parser.add_mutually_exclusive_group()
+    for name in REVISION_KEYS:
+        profiles.add_argument(f"--{name}", dest="profile", action="store_const", const=name)
+
+
+def probe_headers(
+    source: Mapping[str, str], sha: str, origin: str, *, profile: PublicProfile = "public-synthetic"
+) -> dict[str, str]:
     """Bind the read-only probe credential to one operator-configured host and revision."""
     if (
         not re.fullmatch(r"[0-9a-f]{40}", sha)
-        or sha != source.get("SHORTCOAT_PUBLIC_SYNTHETIC_SHA")
+        or profile not in REVISION_KEYS
+        or sha != source.get(REVISION_KEYS[profile])
+        or any(key in source for name, key in REVISION_KEYS.items() if name != profile)
         or origin != source.get("PUBLIC_ORIGIN")
         or not _ORIGIN.fullmatch(origin)
         or len(origin) > len("https://") + 253
