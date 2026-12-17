@@ -8,6 +8,7 @@ import {
   type Dashboard,
   type Filters,
 } from "./api";
+import { Insights } from "./Insights";
 import "./admin.css";
 
 // Release admission (#109, decision D3): pause new starts, watch the drain, reopen.
@@ -425,35 +426,38 @@ function DashboardView({
     }
   }
   const denied = error?.status === 401 || error?.status === 403;
+  const displayedFilters = synthetic && data ? data.filters : draft;
   useEffect(() => {
     if (denied) onAccessDenied?.();
   }, [denied, onAccessDenied]);
   return (
     <section className="content-page admin-page">
-      <h1 id="page-title" tabIndex={-1}>
-        Administration
-      </h1>
-      {!denied && !synthetic && (
-        <nav className="admin-nav" aria-label="Dashboard sections">
-          {(
-            [
-              ["access", "Access & grants"],
-              ["reports", "Reports & analytics"],
-              ["admission", "Interview availability"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={view === key}
-              disabled={grantLocked && key !== view}
-              onClick={() => openView(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      )}
+      <div className="admin-heading">
+        <h1 id="page-title" tabIndex={-1}>
+          Administration
+        </h1>
+        {!denied && !synthetic && (
+          <nav className="admin-nav" aria-label="Dashboard sections">
+            {(
+              [
+                ["access", "Access & grants"],
+                ["reports", "Reports & analytics"],
+                ["admission", "Interview availability"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                disabled={grantLocked && key !== view}
+                onClick={() => openView(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
       {synthetic && (
         <p className="admin-banner">
           Synthetic development data. Filters, exports and pilot tools are
@@ -496,10 +500,6 @@ function DashboardView({
       )}
       {!denied && view === "reports" && (
         <>
-          <p className="page-intro">
-            Aggregate pilot activity and outcomes. Missing values appear as “Not
-            available.”
-          </p>
           <form
             className="admin-filters"
             onSubmit={(event) => {
@@ -514,7 +514,7 @@ function DashboardView({
               <input
                 type="date"
                 required
-                value={draft.start}
+                value={displayedFilters.start}
                 disabled={loading || synthetic}
                 onChange={(event) =>
                   setDraft({ ...draft, start: event.target.value })
@@ -526,7 +526,7 @@ function DashboardView({
               <input
                 type="date"
                 required
-                value={draft.end}
+                value={displayedFilters.end}
                 disabled={loading || synthetic}
                 onChange={(event) =>
                   setDraft({ ...draft, end: event.target.value })
@@ -536,7 +536,7 @@ function DashboardView({
             <label>
               Specialty
               <select
-                value={draft.specialty ?? ""}
+                value={displayedFilters.specialty ?? ""}
                 disabled={loading || synthetic}
                 onChange={(event) =>
                   setDraft({
@@ -558,6 +558,29 @@ function DashboardView({
             <button type="submit" disabled={loading || synthetic}>
               Apply filters
             </button>
+            {data && (
+              <button
+                className="admin-export"
+                type="button"
+                disabled={synthetic || exporting}
+                onClick={() => void download()}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                </svg>
+                {exporting ? "Exporting…" : "Export aggregate CSV"}
+              </button>
+            )}
           </form>
           {loading && <p role="status">Loading aggregate metrics…</p>}
           {data && (
@@ -581,18 +604,39 @@ function DashboardView({
                       ? "Content status: owner marked reviewed"
                       : "Content review status is unconfigured."}
                 </p>
-                <button
-                  type="button"
-                  disabled={synthetic || exporting}
-                  onClick={() => void download()}
+              </div>
+              <Insights tables={data.tables} />
+              <div className="admin-details-heading">
+                <div>
+                  <h2>Detailed reports</h2>
+                  <p>Missing values appear as “Not available.”</p>
+                </div>
+                <form
+                  className="admin-jump"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const target =
+                      event.currentTarget.querySelector("select")?.value;
+                    if (target)
+                      document.getElementById(`admin-${target}`)?.focus();
+                  }}
                 >
-                  {exporting ? "Exporting…" : "Export aggregate CSV"}
-                </button>
+                  <select aria-label="Choose a report">
+                    {data.tables.map((table) => (
+                      <option value={table.id} key={table.id}>
+                        {table.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit">Go to table</button>
+                </form>
               </div>
               <div className="admin-panels">
                 {data.tables.map((table) => (
                   <section key={table.id} aria-labelledby={`admin-${table.id}`}>
-                    <h2 id={`admin-${table.id}`}>{table.title}</h2>
+                    <h3 tabIndex={-1} id={`admin-${table.id}`}>
+                      {table.title}
+                    </h3>
                     <p id={`note-${table.id}`} className="admin-note">
                       {table.note}
                     </p>

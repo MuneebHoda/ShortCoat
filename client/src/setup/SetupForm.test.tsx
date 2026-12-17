@@ -137,6 +137,7 @@ describe("synthetic interview setup", () => {
     mount();
     format();
     for (const name of styles) fireEvent.click(style(name));
+    expect(screen.getByText("0 selected")).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Add optional details" }),
     );
@@ -149,6 +150,7 @@ describe("synthetic interview setup", () => {
     expect(screen.queryByText("Your setup preview is ready.")).toBeNull();
     fireEvent.click(style(styles[1]));
     expect(style(styles[1]).checked).toBe(true);
+    expect(screen.getByText("1 selected")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     personalise();
     fireEvent.click(screen.getByRole("button", { name: "Preview my setup" }));

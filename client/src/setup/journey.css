@@ -221,6 +221,12 @@
   min-width: max-content;
   white-space: nowrap;
 }
+.journey-progress li:not(:last-child)::after {
+  content: "";
+  flex-grow: 1;
+  margin-inline: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
 .journey-progress li span {
   flex-shrink: 0;
   width: 1.5rem;
@@ -254,18 +260,26 @@
   margin: 0 0 1rem;
 }
 .preference-workspace {
+  --setup-rule: #dbe4f0;
+  --setup-confirmed: #096962;
+  --setup-confirmed-bg: #e7f7f4;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.43fr);
-  gap: clamp(2rem, 6vw, 5rem);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.44fr);
+  gap: clamp(1rem, 2vw, 1.5rem);
   align-items: start;
   margin-top: 0;
 }
+.preference-form,
+.preference-workspace .session-summary {
+  background: var(--color-surface);
+  border: 1px solid var(--setup-rule);
+  border-radius: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  box-shadow: 0 6px 20px -12px rgb(15 23 42 / 12%);
+}
 .preference-form {
   margin: 0;
-  gap: 1.25rem;
-  background: transparent;
-  border: 0;
-  padding: 0;
+  container-type: inline-size;
 }
 .preference-tabs {
   list-style: none;
@@ -279,8 +293,8 @@
 }
 .preference-tabs li {
   min-width: max-content;
-  flex: 0 1 auto;
-  border-bottom: 2px solid transparent;
+  flex: 1;
+  border-bottom: 2px solid var(--setup-rule);
 }
 .preference-tabs button,
 .preference-tab-label {
@@ -299,6 +313,7 @@
 .preference-tabs button {
   cursor: pointer;
   border-radius: inherit;
+  color: var(--setup-confirmed);
   transition: background-color 200ms ease;
 }
 .preference-tabs button > span,
@@ -311,27 +326,33 @@
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   flex-shrink: 0;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+}
+.preference-tabs button > span {
+  border-color: transparent;
+  background: var(--setup-confirmed-bg);
 }
 .preference-tabs [aria-current] {
-  color: #1d4ed8;
-  border-bottom-color: #2563eb;
+  color: var(--color-primary-hover);
+  border-bottom-color: var(--color-primary);
   font-weight: 700;
 }
 .preference-tabs [aria-current] .preference-tab-label > span {
   color: white;
   background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 .preference-tabs button:hover {
   color: #1d4ed8;
   background: #eef4ff;
 }
 .preference-heading h2 {
-  max-width: 24ch;
-  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
   font-weight: 750;
   line-height: 1.2;
   letter-spacing: -0.035em;
-  margin: 0;
+  margin: 0.25rem 0;
   text-wrap: balance;
 }
 .preference-fields {
@@ -342,14 +363,16 @@
 }
 .preference-actions {
   margin-top: 0;
-  padding-top: 0.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--setup-rule);
   justify-content: space-between;
 }
 .preference-actions .button {
   gap: 0.75rem;
-  border-radius: 999px;
+  border-radius: 10px;
 }
 .preference-actions .button[type="submit"] {
+  margin-inline-start: auto;
   box-shadow: 0 8px 20px -12px #1d4ed8b3;
 }
 .preference-form fieldset {
@@ -358,7 +381,7 @@
 .preference-form select,
 .preference-form input:not([type="checkbox"]):not([type="radio"]) {
   padding-block: 0.5rem;
-  background: #f8faff;
+  background: var(--color-surface);
   border-color: var(--color-control-border);
   border-radius: 10px;
 }
@@ -377,10 +400,10 @@
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;
-  flex: 1 1 6.5rem;
+  flex: 1 1 5.5rem;
   border: 1px solid var(--color-control-border);
-  border-radius: 999px;
-  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  padding: 0.625rem;
   color: var(--color-ink);
   font-weight: 650;
   cursor: pointer;
@@ -397,13 +420,10 @@
   margin-left: auto;
 }
 .journey-form .preference-segments label:has(input:checked) {
-  border-color: #1d4ed8;
-  background: #1d4ed8;
-  color: white;
-  box-shadow: 0 8px 18px -12px #1d4ed8b3;
-}
-.preference-segments label:has(input:checked) input {
-  accent-color: white;
+  border-color: var(--color-primary);
+  background: var(--color-soft);
+  color: var(--color-primary-hover);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 .preference-duration-label strong {
   font-size: 1.25rem;
@@ -414,17 +434,27 @@
   outline: 3px solid var(--color-primary);
   outline-offset: 3px;
 }
-.journey-form .journey-choices,
+.style-guidance {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.style-guidance span {
+  color: var(--setup-confirmed);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 .journey-form .preference-style-choices {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  gap: 0.625rem;
 }
 .journey-choices label {
-  border: 0;
-  border-bottom: 1px solid var(--color-control-border);
-  border-radius: 0;
-  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 0.75rem;
   align-items: center;
   flex-wrap: nowrap;
   cursor: pointer;
@@ -435,8 +465,8 @@
     border-color 200ms ease;
 }
 .journey-choices label:has(input:checked) {
-  border-color: #1d4ed8;
-  background: linear-gradient(90deg, #e7efff, transparent);
+  border-color: var(--color-primary);
+  background: var(--color-soft);
   color: #172c58;
 }
 .journey-choices label:has(input:checked) input {
@@ -448,8 +478,20 @@
 }
 .journey-choices input {
   flex-shrink: 0;
-  margin-top: 0.2rem;
+  margin: 0;
   order: 1;
+}
+@container (min-width: 42rem) {
+  .journey-form .preference-style-choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .journey-choices label,
+  .setup-experience .journey-form label.setup-style {
+    align-items: flex-start;
+  }
+  .preference-style-choices input {
+    margin-top: 0.15rem;
+  }
 }
 .journey-choices strong,
 .journey-choices small {
@@ -496,8 +538,8 @@
   padding: 0;
 }
 .summary-presence {
-  --voice-size: 10rem;
-  margin: -0.75rem auto 0.75rem;
+  --voice-size: 9rem;
+  margin: -0.5rem auto 0.75rem;
 }
 .summary-presence .sculpture-light {
   inset-inline: 0;
@@ -574,8 +616,15 @@
   line-height: 1.5;
 }
 .summary-style-list li > span {
-  color: #1d4ed8;
+  color: var(--setup-confirmed, var(--color-primary-hover));
   margin-right: 0.15rem;
+}
+.preference-workspace .summary-style-list li {
+  background: var(--setup-confirmed-bg);
+  color: var(--setup-confirmed);
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  font-weight: 550;
 }
 .session-summary dd {
   margin: 0;
@@ -604,9 +653,6 @@
   .journey-choices label:hover {
     border-color: var(--color-primary);
     background-color: #eef4ff;
-  }
-  .preference-segments label:has(input:checked):hover {
-    background-color: #1e40af;
   }
 }
 .document-cards {
@@ -753,8 +799,8 @@
     gap: 0.25rem;
     font-size: 0.75rem;
   }
-  .preference-form {
-    padding: 0;
+  .journey-progress li:not(:last-child)::after {
+    display: none;
   }
   .journey-hint,
   .journey-choices small,
@@ -762,12 +808,9 @@
   .summary-footnote {
     font-size: 1rem;
   }
-  .journey-form .preference-style-choices {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
   .preference-tabs {
     gap: 0.375rem;
+    font-size: 0.8125rem;
   }
   .preference-tabs button,
   .preference-tab-label {
@@ -777,6 +820,9 @@
   .preference-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+  .preference-actions .button[type="submit"] {
+    margin-inline-start: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -833,9 +879,9 @@
 
 /* Coming-soon specialties (#114): visible, not selectable, taps counted. */
 .preference-extra {
-  margin-top: 1.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--color-control-border);
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--setup-rule);
 }
 .coming-soon-specialties .preference-segments {
   gap: 0.375rem;
@@ -843,6 +889,9 @@
 .coming-soon-specialties .button-small {
   padding-inline: 12px;
   color: var(--color-muted);
+  border-color: var(--setup-rule);
+  background: var(--color-background);
+  border-radius: 10px;
 }
 .coming-soon-specialties legend {
   margin-bottom: 0.25rem;

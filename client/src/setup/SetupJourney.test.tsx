@@ -207,8 +207,19 @@ describe("integrated setup journey", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Choose your practice mix" }),
     );
+    const mix = screen.getByRole("form", { name: "Choose your practice mix" });
+    expect(within(mix).getByText("3 selected").getAttribute("aria-live")).toBe(
+      "polite",
+    );
+    expect(
+      within(mix).getByRole("checkbox", {
+        name: "Behavioral",
+        description: "Experiences and how you respond",
+      }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "30 minutes" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Behavioral" }));
+    expect(within(mix).getByText("2 selected")).toBeTruthy();
     const summary = screen.getByRole("complementary", {
       name: "Your session summary",
     });

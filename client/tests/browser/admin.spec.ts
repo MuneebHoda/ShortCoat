@@ -186,6 +186,31 @@ test("admin filters, aggregate export and retry-safe pilot tools", async ({
   await page.screenshot({ path: info.outputPath("admin-mobile.png") });
 });
 
+test("mobile report bars retain their scale and the table picker transfers focus", async ({
+  page,
+}) => {
+  await install(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Reports & analytics" }).click();
+  const bars = page.locator(".insights-days li").first().locator("span");
+  await expect(bars).toHaveCount(2);
+  const [started, completed] = await bars.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().width),
+  );
+  // The first fixture date has two starts and one completion.
+  expect(completed).toBeGreaterThan(0);
+  expect(started).toBeCloseTo(completed * 2, 0);
+  await page.getByLabel("Choose a report").selectOption("daily");
+  await page.getByRole("button", { name: "Go to table" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Usage over time" }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+});
+
 test("staff can switch sections by keyboard on a narrow screen without retaining a code", async ({
   page,
   browserName,

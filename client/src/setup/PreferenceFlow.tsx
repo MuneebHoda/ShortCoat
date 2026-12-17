@@ -67,6 +67,7 @@ export function PreferenceFlow({
   backgroundExtra?: ReactNode;
 }) {
   const [panel, setPanel] = useState(0);
+  const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const previous = useRef(panel);
   useEffect(() => {
@@ -92,7 +93,11 @@ export function PreferenceFlow({
   const action = ["Continue to format", formatAction, completionLabel][panel];
   return (
     <div className="preference-workspace">
-      <form onSubmit={submit} className="journey-form preference-form">
+      <form
+        onSubmit={submit}
+        className="journey-form preference-form"
+        aria-labelledby={headingId}
+      >
         <fieldset
           className="preference-controls"
           disabled={busy}
@@ -123,7 +128,7 @@ export function PreferenceFlow({
             ))}
           </ol>
           <div className="preference-heading">
-            <h2 ref={heading} tabIndex={-1}>
+            <h2 ref={heading} id={headingId} tabIndex={-1}>
               {panels[panel]!.title}
             </h2>
           </div>

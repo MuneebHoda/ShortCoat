@@ -286,6 +286,32 @@ describe("invitation form", () => {
 });
 
 describe("truthful pilot and allowance views", () => {
+  it("lets a signed-in student rehearse locally before continuing to setup", () => {
+    render(
+      <MemoryRouter>
+        <LandingView
+          appName="ShortCoat"
+          personaName="Dr. Morgan"
+          destination={destination}
+          studentHome
+        />
+      </MemoryRouter>,
+    );
+    const studio = screen.getByRole("region", { name: "Your practice room" });
+    studio.scrollIntoView = vi.fn();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Try a sample question" }),
+    );
+    expect(document.activeElement).toBe(studio);
+    expect(screen.getByRole("button", { name: "Pause preview" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Continue to practice" })
+        .getAttribute("href"),
+    ).toBe("/setup");
+    expect(screen.queryByRole("link", { name: "Pilot sign-in" })).toBeNull();
+  });
+
   it("explains invited access and fallible AI feedback without unsupported privacy claims", () => {
     render(
       <MemoryRouter>

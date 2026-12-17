@@ -3,6 +3,8 @@
   --landing-muted: var(--color-muted);
   --landing-blue: var(--color-primary);
   --landing-rule: #dbe4f0;
+  --landing-teal: #0f766e;
+  --landing-mint: #e2f6f2;
   display: block;
   padding-block: 28px 12px;
   overflow-wrap: anywhere;
@@ -30,21 +32,22 @@
   text-transform: uppercase;
 }
 .landing-kicker-mark {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 8px;
-  border-radius: 2px;
-  background: var(--landing-blue);
-  box-shadow: 0 0 0 5px #e3edff;
-  margin-inline: 5px;
+  height: 20px;
+  flex: 0 0 3px;
+  border-radius: 4px;
+  background: var(--landing-teal);
+  box-shadow:
+    -6px 0 var(--landing-teal),
+    6px 0 var(--landing-teal);
+  margin-inline: 7px;
 }
 .landing .landing-intro h1 {
-  max-width: 13ch;
+  max-width: 15ch;
   margin: 0 0 22px;
-  font-size: clamp(2.5rem, 4.6vw, 4.5rem);
-  font-weight: 780;
-  letter-spacing: -0.06em;
-  line-height: 1.04;
+  font-size: clamp(2.5rem, 4.35vw, 4rem);
+  font-weight: 730;
+  letter-spacing: -0.05em;
+  line-height: 1.07;
   text-wrap: balance;
 }
 .landing-intro h1 > span {
@@ -54,10 +57,10 @@
   color: var(--landing-blue);
 }
 .landing-description {
-  max-width: 48ch;
+  max-width: 43ch;
   margin: 0 0 24px;
   color: var(--landing-muted);
-  font-size: 1rem;
+  font-size: 1.0625rem;
   line-height: 1.6;
 }
 .landing-actions {
@@ -69,13 +72,25 @@
 .landing .landing-primary {
   min-height: 48px;
   padding: 12px 18px;
-  border-radius: 999px;
+  border-radius: 0.875rem;
   font-size: 1rem;
   box-shadow: 0 12px 28px -12px #2563eb99;
 }
 .landing-primary > span {
   font-size: 1.25rem;
   line-height: 1;
+}
+.landing-warmup {
+  padding: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--color-primary-hover);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
 }
 .landing-preview-note {
   max-width: 44ch;
@@ -88,16 +103,18 @@
   margin-top: 4px;
 }
 
-/* The scene is an open composition: only the controls carry boundaries. */
+/* Group the sample playback controls separately from the practice action. */
 .landing .studio {
   --studio-ink: var(--landing-ink);
   --studio-line: #8aa3ca;
   position: relative;
   isolation: isolate;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: clamp(1rem, 1.65vw, 1.5rem);
+  border: 1px solid var(--landing-rule);
+  border-radius: 1.5rem;
+  background: var(--color-surface);
+  box-shadow: 0 18px 54px -30px rgb(30 64 175 / 32%);
   color: var(--studio-ink);
   scroll-margin-block: 24px;
 }
@@ -105,10 +122,9 @@
   content: "";
   position: absolute;
   z-index: -1;
-  top: -28px;
-  right: -12px;
-  width: min(100%, 440px);
-  height: 360px;
+  inset: 0 0 auto;
+  height: min(48%, 290px);
+  border-radius: inherit;
   pointer-events: none;
   background: radial-gradient(
     ellipse at 65% 40%,
@@ -129,7 +145,7 @@
   flex: 1 1 9rem;
 }
 .studio-header .landing-studio-presence {
-  --voice-size: 280px;
+  --voice-size: clamp(12rem, 17vw, 15rem);
   flex: 0 1 var(--voice-size);
   width: min(100%, var(--voice-size));
   margin: 0 auto;
@@ -143,7 +159,7 @@
 }
 .studio-topline {
   margin: 0 0 8px;
-  color: var(--landing-muted);
+  color: var(--landing-teal);
   font-size: 0.75rem;
   font-weight: 550;
   line-height: 1.5;
@@ -173,11 +189,12 @@
 }
 .landing-conversation-stack {
   margin: 0 0 12px;
-  padding-left: 18px;
-  border-left: 2px solid var(--landing-blue);
+  padding: 0.25rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--color-soft);
 }
 .studio-scene {
-  min-height: 152px;
+  min-height: 128px;
   padding: 8px 0 12px;
   color: var(--landing-ink);
   overflow-wrap: anywhere;
@@ -185,7 +202,7 @@
 }
 .studio-scene h3 {
   margin: 0 0 8px;
-  color: var(--landing-blue);
+  color: var(--color-primary-hover);
   font-size: 0.875rem;
   font-weight: 650;
   line-height: 1.5;
@@ -232,7 +249,7 @@
   min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--studio-line);
-  border-radius: 999px;
+  border-radius: 0.75rem;
   background: transparent;
   color: var(--studio-ink);
   font-size: 0.875rem;
@@ -291,7 +308,7 @@
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--studio-line);
-  border-radius: 999px;
+  border-radius: 0.75rem;
   background: transparent;
   color: var(--studio-ink);
   font-size: 0.875rem;
@@ -371,9 +388,9 @@
   place-items: center;
   flex: 0 0 2rem;
   min-height: 2rem;
-  color: #1d4ed8;
-  background: #e7efff;
-  border-radius: 50%;
+  color: var(--landing-teal);
+  background: var(--landing-mint);
+  border-radius: 0.625rem;
   font-size: 0.75rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -477,6 +494,9 @@
   }
   .landing .studio {
     padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
   }
   .studio-header {
     gap: 4px;
@@ -495,7 +515,7 @@
     display: none;
   }
   .landing-conversation-stack {
-    padding-left: 12px;
+    padding-inline: 0.625rem;
   }
   .studio-scene {
     min-height: 0;

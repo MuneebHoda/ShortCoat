@@ -416,7 +416,12 @@ export function SetupJourney({
               <>
                 <fieldset>
                   <legend>Interview styles</legend>
-                  <p className="journey-hint">Choose at least one.</p>
+                  <p className="journey-hint style-guidance">
+                    Choose at least one.
+                    <span aria-live="polite" aria-atomic="true">
+                      {draft.styles.length} selected
+                    </span>
+                  </p>
                   <div className="journey-choices preference-style-choices">
                     {config.styles.map((style, index) => (
                       <label key={style.id}>
@@ -425,9 +430,7 @@ export function SetupJourney({
                           aria-label={style.name}
                           ref={index === 0 ? firstStyle : undefined}
                           aria-invalid={styleError || undefined}
-                          aria-describedby={
-                            styleError ? "journey-style-error" : undefined
-                          }
+                          aria-describedby={`style-${style.id}-description${styleError ? " journey-style-error" : ""}`}
                           checked={draft.styles.includes(style.id)}
                           onChange={() => {
                             edit({
@@ -440,7 +443,7 @@ export function SetupJourney({
                         />
                         <span>
                           <strong>{style.name}</strong>
-                          <small>
+                          <small id={`style-${style.id}-description`}>
                             {style.id === "traditional"
                               ? "Your story, motivation and goals"
                               : style.id === "behavioral"
