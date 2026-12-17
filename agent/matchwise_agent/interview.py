@@ -25,7 +25,14 @@ from matchwise_core.selection import (
     project_live_plan,
 )
 
-from .control import Control, ControlParser, OutputGuard, ParsedReply, student_end_action
+from .control import (
+    Control,
+    ControlError,
+    ControlParser,
+    OutputGuard,
+    ParsedReply,
+    student_end_action,
+)
 from .latency import mark_reply_ready
 from .live_llm import LiveInterviewLLM
 from .prompts import (
@@ -1127,10 +1134,24 @@ class InterviewCoordinator:
             ).state
 
     async def _deliver(self, choice: _Choice, epoch: int) -> bool:
+        approved_question = choice.text
         if self._state.conversation_version == "v2" and choice.mode == "question":
             choice = replace(choice, asset_key=None)
             if choice.director_candidate is not None:
                 choice = await self._voice_choice(choice, epoch)
+            elif self._state.block == "fit" and choice.commands[0].kind == "next_question":
+                # Join an eligible fixed phrase to this single guarded utterance.
+                # The existing playback-start callback commits the phrase ID.
+                index = self._acknowledgment_index()
+                if index is not None:
+                    try:
+                        text = validate_voice_bridge(
+                            self._assets[f"ack:{index}"], question=choice.text, guard=self._guard
+                        )
+                    except (ControlError, PromptError):
+                        pass  # The optional prefix must never block the approved question.
+                    else:
+                        choice = replace(choice, text=text, ack_id=index)
         self._guard.validate_fixed(choice.text)
         if choice.asset_key is None:
             await self._yield_tts_to_foreground()
@@ -1217,7 +1238,7 @@ class InterviewCoordinator:
                         question_turn=candidate.turn_id,
                         question_item=choice.item_id,
                         question_kind=candidate.output_kind,
-                        approved_question=evidence_note.ask if evidence_note else choice.text,
+                        approved_question=approved_question,
                         playback="unknown",
                         callback_source=evidence_note.stamp.source if evidence_note else None,
                     )
@@ -1344,6 +1365,16 @@ class InterviewCoordinator:
         utterance = await self._optional_wording(bridge, self._final_deadline)
         if self._closed or epoch != self._epoch:
             raise asyncio.CancelledError
+        if utterance and utterance != question and len(self._history) >= 2:
+            previous = self._history[-2]
+            if (
+                previous.role == "assistant"
+                and previous.playback == "complete"
+                and previous.approved_question
+                and previous.text.removesuffix(previous.approved_question).strip().casefold()
+                == utterance.removesuffix(question).strip().casefold()
+            ):
+                return choice
         return replace(choice, text=utterance) if utterance is not None else choice
 
     async def _optional_wording(
@@ -1406,7 +1437,7 @@ class InterviewCoordinator:
                 return _Choice((command,), "reply", text, audio_key, state.current_item_id, ack_id)
         return _Choice((), "advance", text, audio_key)
 
-    async def _maybe_acknowledge(self, epoch: int) -> None:
+    def _acknowledgment_index(self) -> int | None:
         state = self._state
         eligible = tuple(
             n
@@ -1424,16 +1455,21 @@ class InterviewCoordinator:
             ).accepted
         )
         if not eligible:
-            return
+            return None
         probability = self._rng.random()
         if type(probability) not in (int, float) or not 0 <= probability < 1:
             raise CoordinatorError("invalid_rng")
         if probability >= self._core.acknowledgments.probability:
-            return
+            return None
         roll = self._rng.random()
         if type(roll) not in (int, float) or not 0 <= roll < 1:
             raise CoordinatorError("invalid_rng")
-        index = eligible[int(roll * len(eligible))]
+        return eligible[int(roll * len(eligible))]
+
+    async def _maybe_acknowledge(self, epoch: int) -> None:
+        index = self._acknowledgment_index()
+        if index is None:
+            return
         choice = self._fixed_choice(f"ack:{index}", ack_id=index)
         if choice.mode == "reply":
             await self._deliver(choice, epoch)

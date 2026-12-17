@@ -1219,6 +1219,72 @@ def test_director_builder_excludes_current_final_from_recent_and_earlier_context
     )
 
 
+@pytest.mark.parametrize("final", [False, True])
+def test_director_receives_only_the_confirmed_follow_up_for_this_answer(
+    director_build_inputs: DirectorBuildInputs, final: bool
+) -> None:
+    instructions, authority, state = director_build_inputs
+    state = replace(
+        state,
+        conversation_version="v2",
+        block="competency",
+        stage="answered" if final else "answering",
+        output_kind="follow_up",
+        follow_up_count=1,
+        asked_item_ids=("PROF-1",),
+        turn_id=7,
+    )
+    ask = "How did you check the result?"
+    question = ConversationTurn(
+        "assistant",
+        "Let's look closer. " + ask,
+        item_id="PROF-1",
+        question_turn=7,
+        question_item="PROF-1",
+        question_kind="follow_up",
+        approved_question=ask,
+    )
+    answer = ConversationTurn(
+        "user", "I measured the change.", item_id="PROF-1", question_turn=7, question_item="PROF-1"
+    )
+
+    def payload(
+        prompt: ConversationTurn,
+        response: ConversationTurn = answer,
+        active: InterviewState = state,
+    ) -> dict[str, Any]:
+        history = authority.history[:-1] + (prompt,) + ((response,) if final else ())
+        prepared = build_director_prompt(
+            instructions.core,
+            authority=replace(authority, history=history),
+            state=active,
+            answer=response.text,
+        )
+        assert prepared is not None
+        assert prepared.source == (1, "TEAM-0", 0, len("An older experience."))
+        assert "Let's look closer." not in prepared.prompt.turn
+        return director_input_data(prepared.prompt)
+
+    data = payload(question)
+    assert data["current_follow_up"] == ask
+    assert data["current_answer"] == answer.text
+    assert len(data["recent_exchanges"]) == 2
+    for invalid in (
+        replace(question, playback="unknown"),
+        replace(question, question_turn=6),
+        replace(question, question_item="TEAM-1"),
+        replace(question, item_id=None),
+        replace(question, question_kind="main"),
+        replace(question, text="Partial playback"),
+        replace(question, approved_question="x" * 601, text="x" * 601),
+    ):
+        assert "current_follow_up" not in payload(invalid)
+    assert "current_follow_up" not in payload(question, active=replace(state, interrupted=True))
+    if final:
+        assert "current_follow_up" not in payload(question, replace(answer, question_turn=5))
+        assert "current_follow_up" not in payload(question, replace(answer, item_id=None))
+
+
 def test_director_builder_selects_newest_older_whole_short_answer_with_unicode_offsets(
     director_build_inputs: DirectorBuildInputs,
 ) -> None:
