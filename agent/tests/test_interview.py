@@ -204,6 +204,84 @@ def director_note(
     )
 
 
+@pytest.mark.parametrize("roll,expected", [(0.0, 1), (0.3, 0)])
+def test_v2_fit_acknowledgment_shares_playback_and_preserves_question_evidence(
+    tmp_path: Path, roll: float, expected: int
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2", rng=ConstantRandom(roll))
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        turns = [turn for turn in coordinator.history if turn.role == "assistant"]
+        assert len(turns) == len(value.speech.calls) == 4
+        assert not value.model.requests
+        assert all(turn.playback == "complete" for turn in turns)
+        assert all(turn.text.endswith(turn.approved_question) for turn in turns)
+        assert [turn.text != turn.approved_question for turn in turns] == [
+            False,
+            False,
+            bool(expected),
+            False,
+        ]
+        if expected:
+            phrase = value.bundle.core.acknowledgments.phrases[0]
+            assert turns[2].text == f"{phrase} {turns[2].approved_question}"
+        assert len(coordinator.state.used_acknowledgment_ids) == expected
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("interrupted", [True, False])
+def test_v2_optional_acknowledgment_never_substitutes_for_question_playback(
+    tmp_path: Path, interrupted: bool
+) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2", rng=ConstantRandom(0.0))
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "FIT-1")
+        assert (await coordinator.record_answer("Synthetic answer.")).accepted
+        if interrupted:
+            phrase = value.bundle.core.acknowledgments.phrases[0]
+            value.speech.outcomes.append(PlaybackResult(True, False, phrase, "sdk_partial"))
+        else:
+            coordinator._assets["ack:0"] = "A second question?"
+        result = await coordinator.respond()
+        turn = coordinator.history[-1]
+        if interrupted:
+            assert not result.delivered and "FIT-2" not in coordinator.state.asked_item_ids
+            assert turn.playback == "unknown" and not turn.text
+        else:
+            assert result.delivered and turn.text == turn.approved_question
+            assert not coordinator.state.used_acknowledgment_ids
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_v2_repeated_bridge_drops_only_the_prefix(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        value = harness(tmp_path, conversation_version="v2")
+        coordinator = value.coordinator
+        await coordinator.prepare()
+        await reach(value, "PROF-1")
+        bridge = "Let's explore another aspect."
+        voice = FakeModel(bridge, bridge)
+        coordinator._model = voice
+        for follow_up in (True, False):
+            assert (await coordinator.record_answer("Synthetic final answer.")).accepted
+            note = director_note(value, follow_up=follow_up)
+            assert (await coordinator.deliver_director_candidate(note)).delivered
+            assert value.speech.calls[-1].text == (f"{bridge} " if follow_up else "") + note.ask
+            assert coordinator.history[-1].approved_question == note.ask
+        assert len(voice.requests) == 2
+        await coordinator.aclose()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("follow_up", [False, True])
 def test_voice_bridge_appends_only_authorized_question(tmp_path: Path, follow_up: bool) -> None:
     async def scenario() -> None:

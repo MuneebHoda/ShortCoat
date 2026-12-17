@@ -653,6 +653,30 @@ def build_director_prompt(
         "facts": [{"id": fact_id, "text": text} for fact_id, text in authority.facts],
         "earlier_answer": earlier,
     }
+    # The active question has no completed pair yet. Only its confirmed wording
+    # belongs beside this answer, never a bridge or an older probe on the same item.
+    if (
+        end
+        and state.conversation_version == "v2"
+        and state.block == "competency"
+        and state.stage in ("answering", "answered")
+        and state.output_kind == "follow_up"
+        and not state.interrupted
+        and state.current_item_id == authority.parent_item_id
+        and state.current_item_id in state.asked_item_ids
+        and (active := history[end - 1]).role == "assistant"
+        and active.question_kind == "follow_up"
+        and active.playback == "complete"
+        and all(
+            entry.question_turn == state.turn_id
+            and entry.item_id == entry.question_item == state.current_item_id
+            for entry in history[end - 1 :]
+        )
+        and _director_text(active.approved_question, 600)
+        and active.approved_question.strip()
+        and active.text.endswith(active.approved_question)
+    ):
+        data["current_follow_up"] = active.approved_question
     prompt = PromptBlocks(
         core.director_v2, "", (), "<untrusted_data>\n" + _json(data) + "\n</untrusted_data>"
     )
