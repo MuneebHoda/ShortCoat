@@ -3,7 +3,8 @@
 **Status: not release-ready. Nothing in this document authorizes a deployment.**
 V2 Referee–Director–Voice is the production target ([#191](https://github.com/MuneebHoda/ShortCoat/issues/191)).
 V1 is the engine rollback. Complete the safety, privacy and live acceptance below
-before production activation.
+before production activation. The [FR-31 decision](DECISIONS.md#fr-31-release-scope)
+supersedes the #173 dependency in #191 for all releases, including real interviews.
 
 Owner approval to implement #48 was relayed to the coding agent on 2026-11-11.
 On 2026-11-12 the owner (Taha Nasim) recorded decisions D1 to D6 in
@@ -48,7 +49,7 @@ through.
 | B4 | Schema authority. | (cleared) | **Decided 2026-11-12: Alembic only (D4), external staging PostgreSQL.** | Provisioning and schema verification remain pending. Replit Publish does not migrate the external database; do not assume managed schema publishing can be disabled for a Replit-managed database. |
 | B5 | **Private access unverified:** Reserved VM private access, tester access and denial of anonymous users. | `private_staging_permissions_unverified` | Open | Operator readback recorded per the [pilot setup checklist](PILOT_SETUP_CHECKLIST.md) step 2. |
 | B6 | **Privacy and end-to-end gates incomplete.** See the list below this table. | `privacy_and_end_to_end_release_gates_incomplete` | Open | Every item below evidenced in the [release checklist](RELEASE_CHECKLIST.md). |
-| B7 | **V2 acceptance and release sign-off.** | Owner release decision | Open | Complete #173 and #175, then sign the [release checklist](RELEASE_CHECKLIST.md). |
+| B7 | **V2 acceptance and release sign-off.** | Owner release decision | Open | Complete #175, then sign the [release checklist](RELEASE_CHECKLIST.md). |
 
 B6 covers these items:
 
@@ -63,9 +64,6 @@ B6 covers these items:
    Capture real timings, corrections, interruptions, contextual follow-ups,
    progression, concurrency, refunds and rollback in
    [#175](https://github.com/MuneebHoda/ShortCoat/issues/175).
-4. Record approved distress wording, trigger, paused controls, evidence handling
-   and privacy determination. Complete implementation and independent review in
-   [#173](https://github.com/MuneebHoda/ShortCoat/issues/173).
 
 ### V2 issue review
 
@@ -75,7 +73,7 @@ B6 covers these items:
 | #169 | Delivery metrics filter to eligible answer turns. | Confirm interruption, correction and report behavior under #175. |
 | #174, #177 | The worker supplies engine selection. The owner decision excludes V2 prior-question history. | Verify startup selection and rollback under #175. |
 | #139, #147, #175 | Offline benchmark and acceptance plan. | Measure published guarded audio and report latency, record the clock and the sample set, and verify provider compatibility, concurrency and refunds. |
-| #146, #173 | Policy and wording record. The live distress trigger and pause response are missing. | Complete #173 and record clinical and privacy acceptance. |
+| #146, #173 | Automatic distress pause and offer to end are deferred. | Outside release acceptance. Require clinical and privacy review before introducing the feature. |
 | FR-22 and FR-26 | V2 uses code-owned progression after the applicant-question block and has no natural-language end request path. The explicit End control works. | Restore guarded program-question coaching and voice-requested end confirmation, then verify with spoken and typed input. |
 
 ## 2. Production target and current state
@@ -288,8 +286,8 @@ verify its checksum.
    configuration in section 6.1). The persistent admission pause stays in force.
 6. **Verify while paused.** Check web health, the published revision, the exact
    HTTPS origin, the paused start response, access controls and both worker
-   identity attributes. Review the signed isolated V2 smoke results and the #173
-   safety evidence before reopening.
+   identity attributes. Review the signed isolated V2 smoke results, including
+   student pause, resume and end controls, before reopening.
 7. **Reopen.** In the same panel choose "Reopen new interviews" and confirm,
    then check that `GET /api/admin/admission` reports `"paused": false`. Run
    the authorized synthetic production smoke after this owner-approved

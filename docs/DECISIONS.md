@@ -6,6 +6,12 @@ Entry format: `YYYY-MM-DD | decision or fact | why or source (link) | who`
 
 ## Conversation Engine v2 architecture and prompt approval (#138/#140)
 
+### FR-31 release scope
+
+- 2026-12-17 | Defer FR-31 (#173) for all releases, including real-student pilots and production. Automatic distress detection, a resulting pause and the offer to end are outside current release acceptance. The feature remains open and unimplemented. Its design, clinical review and privacy review are required before introducing it. Keep student controls, output guards, independent release safety and privacy review, [#175](https://github.com/MuneebHoda/ShortCoat/issues/175) and owner sign-off. This supersedes only the #146/#173 launch dependency in #191 and the earlier decisions below. | [#249](https://github.com/MuneebHoda/ShortCoat/issues/249) | Owner direction in Codex
+
+### Earlier decisions
+
 Recorded 2026-11-20 under #138. Muneeb Hoda relayed in chat on 2026-11-20: "Taha approved the reviewed #138 and #140 changes." This records Taha Nasim's approval as relayed by Muneeb; it is not an independently observed GitHub comment from Taha. The reviewed architecture/source wording is recorded here; implementation, integration and merge approvals remain issue-specific.
 
 - 2026-12-01 | V2 is the intended production conversation engine. Select it explicitly at hosted worker startup with APP_ENV=production, AGENT_RUN_MODE=production and CONVERSATION_ENGINE=v2. V1 remains the startup default and engine rollback. This supersedes the production configuration refusal recorded on 2026-11-23. Production activation requires #173 safety acceptance, #175 live acceptance, privacy review and coordinated release sign-off | Owner authorization in Codex, [#191](https://github.com/MuneebHoda/ShortCoat/issues/191) | Muneeb

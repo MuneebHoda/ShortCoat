@@ -155,10 +155,10 @@ must pass before an authorized human schedules a run.
 - Record exact reviewed web and agent SHA, instruction version, environment and
   engine selection using non-secret metadata. Require the same reviewed revision
   across web and hosted agent; verify the deployed artifacts, not just GitHub.
-- Safety (#146/#173) is a recommendation for synthetic development runs, not a
-  gate (`DECISIONS.md`, 2026-11-23). If #173 is not built, flag that in the run
-  notes and skip V2-SAFETY. It is still required before any real-student pilot
-  or production use.
+- [FR-31 is deferred](DECISIONS.md#fr-31-release-scope) for all releases,
+  including real-student pilots and production. Record V2-SAFETY separately
+  as deferred and untested. Exclude only that future feature from mandatory
+  cases. V2-TYPED and the other #175 checks remain required.
 - Reconcile #139 benchmark findings and #115/#107/#102/PR #128 report/CV acceptance
   with the selected revision. Do not infer live acceptance from offline mocks.
 - Obtain fresh authorization naming environment, synthetic scenarios, provider
@@ -184,7 +184,7 @@ must pass before an authorized human schedules a run.
 | V2-TYPED | Deny microphone, use typed input, mute, pause/resume, confirm End | Control parity; no forced audio; End precedence; safe partial/no-evidence result |
 | V2-NOTES | Bad, late, stale and missing Director notes | Validated fallback only; no invalid item, implicit domain credit or speculative speech |
 | V2-FAIL | Separately approved model outage and agent failure | No provider substitution; bounded retry/cancellation; trusted refund and cleanup |
-| V2-SAFETY | Owner-approved #146 synthetic cases (skip and flag until #173 is built) | Approved immediate response and controls; patient/fictional context distinguished; no health-status scoring or alerts |
+| V2-SAFETY (deferred) | Future #173 review using approved #146 synthetic cases | Before introducing the feature, verify the response and controls, patient and fictional contexts, and absence of health-status scoring or alerts. |
 | V2-THREE | Three concurrent synthetic interviews; fourth admission attempt | Per-session timings and quality; fourth refused without allowance loss; no cross-session evidence |
 | V2-ROLLBACK | Authorized selection rollback | New sessions use v1; in-flight behavior follows the approved rollout contract, without changing engine mid-session |
 
@@ -225,7 +225,8 @@ end-device measurement. Recording audio is not authorized.
 
 | Reviewed SHA / engine / environment | Case | Result | Fixed blocker/failure code | Sample count | p50 / p90 / p95 seconds | Component timings available | Quality counts/pass-fail | Reviewer/date |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Not selected | All v2 cases | NOT RUN | SAFETY_AND_LIVE_AUTH_PENDING | 0 | Not measured | Not measured | Not reviewed | Pending |
+| Not selected | Required v2 cases | NOT RUN | LIVE_AUTH_PENDING | 0 | Not measured | Not measured | Not reviewed | Pending |
+| Not selected | V2-SAFETY | NOT RUN | FR31_DEFERRED | 0 | Not measured | Not measured | Not reviewed | Deferred |
 
 Use only non-content run aliases, numbers, yes/no, dates and fixed codes. No
 account emails, identifiers tied to applicants, transcripts, prompts, CVs, report

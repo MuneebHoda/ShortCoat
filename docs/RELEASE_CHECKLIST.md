@@ -21,6 +21,10 @@ Companion documents:
 
 ## A. Release record
 
+[FR-31 is deferred](DECISIONS.md#fr-31-release-scope) for all releases. Do not
+report automatic distress pauses as implemented or tested. Student controls
+and review of the features being released remain required.
+
 | Field | Value |
 | --- | --- |
 | Reviewed Git SHA (40 characters) | |
@@ -34,7 +38,7 @@ Companion documents:
 | Agent artifact identity under Option A: `agent-build.json` from `scripts.release.agent_image stage` (Git SHA, `instruction_version`, `context_sha256`), `preflight --agent-build` result, and the LiveKit version ID whose `git_commit` and `instruction_version` attributes match ([LiveKit deploy](LIVEKIT_DEPLOY.md) steps 4 and 7) | Available after #106 (PR #108) and PR #110 |
 | Web and agent built from the **same** reviewed SHA (record both; runbook 5.2) | |
 | Worker engine and rollback readback | V2 selected for release. Record V2 and V1 synthetic session indicators. |
-| V2 safety, clinical and privacy acceptance (#173) | |
+| Safety and privacy acceptance for the features being released | |
 | Isolated real-provider acceptance and timings (#175) | |
 | Hosting option (runbook section 4) | **Option A, decided by Taha 2026-11-12 (D1)** |
 | Release and rollback order (runbook section 5) | **Decided by Taha 2026-11-12 (D3, resolves OD-11)**; pause and count code pending |

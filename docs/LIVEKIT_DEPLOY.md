@@ -190,7 +190,7 @@ lk --project matchwise-dev agent deploy --config "$HOME/shortcoat-deploy/livekit
 
 For an existing production agent, use the recorded `git_sha` and
 `instruction_version` from step 4. The two projects have independent credentials.
-Pause and drain, then run the following only after #173, #175 and the release
+Pause and drain, then run the following only after #175 and the release
 checklist are accepted. Set the non-secret startup selectors on this deployment
 and preserve the stored provider and service credentials.
 
