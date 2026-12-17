@@ -12,11 +12,16 @@ import sys
 from collections.abc import Mapping
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .common import ReleaseError, command
 from .manifest import verify
 from .preflight import STAGING_BLOCKERS
+from .public_synthetic import probe_headers
 from .supervisor import Child, process_environment, supervise
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 # The live web profile must run with the production safety settings.
 _LIVE_REQUIRED = {
@@ -27,7 +32,9 @@ _LIVE_REQUIRED = {
 }
 
 
-def web_child(root: Path, *, host: str, port: int, environment: dict[str, str]) -> Child:
+def web_child(
+    root: Path, *, host: str, port: int, environment: dict[str, str], public_pilot: bool = False
+) -> Child:
     """Exactly one uvicorn process with one worker; tickets live in this process."""
     if not 1024 <= port <= 65535:
         raise ReleaseError("invalid_port")
@@ -40,7 +47,11 @@ def web_child(root: Path, *, host: str, port: int, environment: dict[str, str]) 
             "-B",
             "-m",
             "uvicorn",
-            "matchwise_web.main:app",
+            *(
+                ["scripts.release.run:public_synthetic_app", "--factory"]
+                if public_pilot
+                else ["matchwise_web.main:app"]
+            ),
             "--host",
             host,
             "--port",
@@ -69,6 +80,11 @@ def synthetic_web_environment(source: Mapping[str, str]) -> dict[str, str]:
     # of a successful access readback, and it is never forwarded to the app.
     if source.get("SHORTCOAT_PRIVATE_SYNTHETIC") != "true":
         raise ReleaseError("private_synthetic_deployment_required")
+    _check_synthetic_accounts(environment)
+    return environment
+
+
+def _check_synthetic_accounts(environment: Mapping[str, str]) -> None:
     for name in ("PILOT_ALLOWED_EMAILS", "ADMIN_EMAILS"):
         emails = environment.get(name, "").split(",")
         if not all(
@@ -77,19 +93,55 @@ def synthetic_web_environment(source: Mapping[str, str]) -> dict[str, str]:
             for email in emails
         ):
             raise ReleaseError("synthetic_accounts_required")
+
+
+def public_synthetic_environment(source: Mapping[str, str], sha: str) -> dict[str, str]:
+    environment = live_web_environment(source)
+    if (
+        source.get("SHORTCOAT_PRIVATE_SYNTHETIC")
+        or environment.get("AUTH_MODE", "code") != "code"
+        or not environment.get("AGENT_SHARED_SECRET", "").strip()
+    ):
+        raise ReleaseError("conflicting_pilot_configuration")
+    _check_synthetic_accounts(environment)
+    invited = {email.strip().lower() for email in environment["PILOT_ALLOWED_EMAILS"].split(",")}
+    staff = {email.strip().lower() for email in environment["ADMIN_EMAILS"].split(",")}
+    if not (invited & staff) or not (invited - staff):
+        raise ReleaseError("invited_student_and_staff_required")
+    probe_headers(source, sha, environment.get("PUBLIC_ORIGIN", ""))
+    environment["SHORTCOAT_PUBLIC_SYNTHETIC_SHA"] = sha
+    environment["SHORTCOAT_HEALTH_TOKEN"] = source["SHORTCOAT_HEALTH_TOKEN"]
     return environment
 
 
-def web_ready(port: int, expected_sha: str) -> bool:
+def public_synthetic_app() -> "FastAPI":
+    """Revalidate the actual wheel and child environment before opening any route."""
+    from matchwise_web import _revision
+    from matchwise_web.main import create_app
+    from pydantic import SecretStr
+
+    if _revision.GIT_SHA is None:
+        raise ReleaseError("missing_public_pilot_revision")
+    env = public_synthetic_environment(os.environ, _revision.GIT_SHA)
+    host = env["PUBLIC_ORIGIN"].removeprefix("https://")
+    return create_app(public_pilot=(host, SecretStr(env["SHORTCOAT_HEALTH_TOKEN"])))
+
+
+def web_ready(port: int, expected_sha: str, *, headers: dict[str, str] | None = None) -> bool:
     """Probe the local child directly, without following redirects or using proxies."""
     connection = HTTPConnection("127.0.0.1", port, timeout=0.5)
     try:
-        connection.request("GET", "/api/health")
+        if headers is None:
+            connection.request("GET", "/api/health")
+        else:
+            connection.request("GET", "/api/health", headers=headers)
         with connection.getresponse() as reply:
             if reply.status != 200:
                 return False
             if reply.headers.get_all("X-ShortCoat-Revision") != [expected_sha]:
                 raise ReleaseError("web_revision_mismatch")
+            if headers and reply.headers.get_all("X-ShortCoat-Access") != ["public-synthetic"]:
+                raise ReleaseError("web_profile_mismatch")
             return True
     except (OSError, HTTPException):
         return False
@@ -116,13 +168,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--expected-sha", required=True)
-    parser.add_argument("--profile", choices=["mock-web", "staging", "synthetic"], required=True)
+    parser.add_argument(
+        "--profile", choices=["mock-web", "staging", "synthetic", "public-synthetic"], required=True
+    )
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     try:
         root = args.release.resolve()
         manifest = verify(root, args.expected_sha)
-        if args.profile in {"staging", "synthetic"}:
+        headers = None
+        if args.profile == "public-synthetic":
+            environment = public_synthetic_environment(os.environ, manifest.git_sha)
+            headers = probe_headers(environment, manifest.git_sha, environment["PUBLIC_ORIGIN"])
+            _verify_installed(root)
+            child = web_child(
+                root, host="0.0.0.0", port=args.port, environment=environment, public_pilot=True
+            )
+        elif args.profile in {"staging", "synthetic"}:
             # Fixed blocker codes; cleared only by reviewed changes (runbook section 1).
             if args.profile == "staging" and STAGING_BLOCKERS:
                 print("release: staging_blocked " + ",".join(STAGING_BLOCKERS))
@@ -147,7 +209,7 @@ def main() -> int:
                 },
             )
             child = web_child(root, host="127.0.0.1", port=args.port, environment=environment)
-        supervise([child], lambda: web_ready(args.port, manifest.git_sha))
+        supervise([child], lambda: web_ready(args.port, manifest.git_sha, headers=headers))
     except (ReleaseError, OSError, ValueError):
         print("release: startup_failed")
         return 1
