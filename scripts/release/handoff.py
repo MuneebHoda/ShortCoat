@@ -1,6 +1,7 @@
 """Prepare a private, reversible release handoff. Never publish or change live state."""
 
 import argparse
+import re
 import shutil
 import tarfile
 import tempfile
@@ -12,8 +13,12 @@ from . import agent_image, rollback
 from .common import ReleaseError, digest
 from .manifest import verify
 from .preflight import check_agent_build
+from .public_smoke import check_public_package
 
 FILES = ("agent-build.json", "manifest.json", "release.tar", "worker-context.tar")
+PUBLIC_TEMPLATE = (
+    Path(__file__).resolve().parents[2] / "packaging/replit-public-synthetic.toml.example"
+)
 
 
 @dataclass(frozen=True)
@@ -39,7 +44,9 @@ def unpack(archive: Path, target: Path) -> None:
             stream.extract(member, target, filter="data")
 
 
-def stage(source: Candidate, web: Path, output: Path) -> Path:
+def stage(
+    source: Candidate, web: Path, output: Path, *, public_synthetic: bool
+) -> tuple[Path, dict[str, str]]:
     # Work on a private copy so inputs cannot change between hashing and use.
     original = source.directory
     if source.checksums.resolve().is_relative_to(original.resolve()) or source.checksums.samefile(
@@ -83,9 +90,20 @@ def stage(source: Candidate, web: Path, output: Path) -> Path:
     ):
         raise ReleaseError("worker_identity_mismatch")
     worker_tar.unlink()
-    template = (web / "packaging/replit-staging.toml.example").read_text()
+    python = manifest.tools["python"]
+    if public_synthetic:
+        # The first guarded build predates the new template. Use the same reviewed
+        # reference in both directions, never a private command from an older archive.
+        if not re.fullmatch(r"3\.12\.(?:0|[1-9][0-9]?)", python):
+            raise ReleaseError("invalid_public_interpreter")
+        template = PUBLIC_TEMPLATE.read_text().replace("REVIEWED_PYTHON_VERSION", python)
+        profile = "public-synthetic"
+    else:
+        template = (web / "packaging/replit-staging.toml.example").read_text()
+        profile = "synthetic"
     rendered = template.replace("REVIEWED_40_CHARACTER_SHA", manifest.git_sha)
-    deployment = tomllib.loads(rendered).get("deployment", {})
+    config = tomllib.loads(rendered)
+    deployment = config.get("deployment", {})
     if (
         not isinstance(deployment, dict)
         or deployment.get("deploymentTarget") != "vm"
@@ -94,16 +112,29 @@ def stage(source: Candidate, web: Path, output: Path) -> Path:
             and any(isinstance(arg, str) and needle in arg for arg in deployment[key])
             for key, needle in (
                 ("build", f"sha={manifest.git_sha}\n"),
-                ("run", f"--expected-sha {manifest.git_sha} --profile synthetic"),
+                ("run", f"--expected-sha {manifest.git_sha} --profile {profile}"),
             )
         )
     ):
         raise ReleaseError("invalid_release_template")
+    if public_synthetic:
+        # Only the profile and exact Python patch may differ from the reviewed
+        # private VM commands. Do not accept extra ports, flags or shell commands.
+        baseline = PUBLIC_TEMPLATE.with_name("replit-staging.toml.example").read_text()
+        expected = (
+            baseline.replace("REVIEWED_40_CHARACTER_SHA", manifest.git_sha)
+            .replace("--profile synthetic ", "--profile public-synthetic ")
+            .replace("uv venv --python 3.12 python", f"uv venv --python {python} python")
+        )
+        if config != tomllib.loads(expected):
+            raise ReleaseError("public_deployment_mismatch")
     (output / "replit-deployment.toml").write_text(rendered)
-    return worker
+    return worker, manifest.tools
 
 
-def prepare(current: Candidate, previous: Candidate, output: Path) -> None:
+def prepare(
+    current: Candidate, previous: Candidate, output: Path, *, public_synthetic: bool = False
+) -> None:
     if current.sha == previous.sha or output.exists() or output.is_symlink():
         raise ReleaseError("invalid_handoff_target")
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
@@ -111,8 +142,17 @@ def prepare(current: Candidate, previous: Candidate, output: Path) -> None:
         ready = work / "ready"
         ready.mkdir(mode=0o700)
         web, old_web = work / "web", work / "previous-web"
-        worker = stage(current, web, ready / "forward")
-        old_worker = stage(previous, old_web, ready / "rollback")
+        worker, tools = stage(current, web, ready / "forward", public_synthetic=public_synthetic)
+        old_worker, old_tools = stage(
+            previous, old_web, ready / "rollback", public_synthetic=public_synthetic
+        )
+        if public_synthetic:
+            if tools["python"] != old_tools["python"]:
+                raise ReleaseError("public_interpreter_mismatch")
+            if tools["uv"] != old_tools["uv"]:
+                raise ReleaseError("public_installer_mismatch")
+            check_public_package(web, current.sha)
+            check_public_package(old_web, previous.sha)
         rollback.rehearse(
             web, current.sha, old_web, previous.sha, worker_contexts=(worker, old_worker)
         )
@@ -120,18 +160,22 @@ def prepare(current: Candidate, previous: Candidate, output: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for prefix in ("", "previous-"):
         parser.add_argument(f"--{prefix}candidate", required=True, type=Path)
         parser.add_argument(f"--{prefix}sha", required=True)
         parser.add_argument(f"--{prefix}checksums", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--public-synthetic", action="store_true", help="Require guarded access in both directions"
+    )
     args = parser.parse_args()
     try:
         prepare(
             Candidate(args.candidate, args.sha, args.checksums),
             Candidate(args.previous_candidate, args.previous_sha, args.previous_checksums),
             args.output,
+            public_synthetic=args.public_synthetic,
         )
     except (ReleaseError, OSError, ValueError, tarfile.TarError):
         print("release: handoff_failed")
