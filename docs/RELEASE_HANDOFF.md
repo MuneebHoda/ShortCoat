@@ -9,22 +9,47 @@ checklist](RELEASE_CHECKLIST.md) and [runbook](RELEASE_RUNBOOK.md) in force.
 
 For each of the reviewed candidate and the previous known-good release, verify
 the canonical repository, push to main, full 40-character SHA, green required
-checks and successful release-candidate job. Record the SHA and the four
-checksum lines from the job summary in a private operator record. The checksum
-file must contain those four lines in order, with a final newline. Keep it
-separate from the packages. Never substitute the package's own checksum file.
+checks and successful release-candidate job. Record the SHA, run, job ID and four
+checksum lines from the job summary or the verified job log in a private
+operator record. The checksum file must contain those four lines in order,
+with a final newline. Keep it separate from the packages. Never substitute
+the package's own checksum file.
 The command checks the bytes against the supplied record. It cannot authenticate
 who made that record or determine whether a run was approved.
+
+To retrieve the same evidence using GitHub CLI, first inspect the run. Confirm
+the workflow is CI, the event is a push to main, the head SHA is the reviewed
+commit, and both required-ci and release-candidate succeeded. Use the numeric
+release-candidate job ID from that run. Set SHA to the reviewed full commit.
+
+```bash
+gh run view "$RUN_ID" --repo MuneebHoda/ShortCoat \
+  --json workflowName,event,headBranch,headSha,conclusion,jobs
+set -o pipefail
+gh run view --repo MuneebHoda/ShortCoat --job "$JOB_ID" --log --exit-status |
+  sed -n "s/^.*release-sha256 $SHA //p"
+```
+
+Stop on any CLI error, missing record or duplicate. Save only the four lines
+for `agent-build.json`, `manifest.json`, `release.tar` and `worker-context.tar`,
+in that order. Older runs without the log marker still require the original
+job summary. A local rebuild alone cannot establish what CI built.
 
 On a public repository the runner discards the packages. Rebuild in a private,
 clean checkout of each exact SHA using the same OS and toolchain, including
 the Python patch version. Use distinct private directories outside the repo.
-For each checkout, set SHA and DEST for that revision and run
+Set SHA and DEST for each revision. Set RELEASE_PYTHON to the exact CPython
+version from that run. New builds use 3.12.12 on Ubuntu 24.04.
 
 ```sh
-uv sync --all-packages --group dev --locked
+uv sync --all-packages --group dev --locked --python "$RELEASE_PYTHON"
 .venv/bin/python -B -m scripts.release.candidate --sha "$SHA" --output "$DEST"
 ```
+
+Check the target interpreter against `tools.python` in **both** verified
+manifests and test each installation in isolation before pausing interviews.
+The rollback rehearsal checks application compatibility, but the installer
+also requires the exact Python patch. Stop if either build cannot install.
 
 Stop if the reproduced hashes differ. Never upload these directories to public
 storage, source control or issue comments. Both releases must include stamped
