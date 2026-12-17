@@ -5,7 +5,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   // Keep a single run and privacy reporter, with parallel files only in CI.
-  workers: process.env.CI ? 3 : 1,
+  workers: process.env.CI ? 2 : 1,
   // "line" shows which tests failed; the privacy reporter fails closed on omissions.
   reporter: [["line"], ["./tests/privacy-reporter.ts"]],
   timeout: 20_000,
