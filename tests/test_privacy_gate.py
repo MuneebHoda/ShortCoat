@@ -83,3 +83,54 @@ def test_real_pytest_gate_fails_and_keeps_diagnostics(tmp_path: Path, behavior: 
     if behavior != "fail":
         assert "Privacy gate failed" in output
         assert "  tests/test_privacy_boundaries.py" in output
+
+
+@pytest.mark.parametrize("output", [{}, {"privacy_omissions": ["unexpected"]}])
+def test_missing_or_invalid_worker_summary_fails_closed(output: dict[str, object]) -> None:
+    gate = PrivacyGate()
+    gate.pytest_testnodedown(SimpleNamespace(workeroutput=output))
+    assert gate.omitted == set(REQUIRED)
+
+
+@pytest.mark.parametrize("fault", ["none", "missing", "deselected", "skip", "xfail"])
+def test_parallel_gate_requires_every_critical_flow(tmp_path: Path, fault: str) -> None:
+    # Every worker collects all suites. Only the controller sets the final exit code.
+    root = Path(__file__).resolve().parents[1]
+    for path in REQUIRED:
+        suite = tmp_path / path
+        suite.parent.mkdir(parents=True, exist_ok=True)
+        suite.write_text("def test_ok(): pass\n")
+    target = tmp_path / REQUIRED[0]
+    args: list[str] = []
+    if fault == "missing":
+        target.unlink()
+    elif fault == "deselected":
+        # Another test in the same file still runs, so file presence alone is insufficient.
+        target.write_text("def test_ok(): pass\ndef test_omitted(): pass\n")
+        args.append(f"--deselect={REQUIRED[0]}::test_omitted")
+    elif fault in {"skip", "xfail"}:
+        target.write_text(f'import pytest\ndef test_ok(): pytest.{fault}("synthetic")\n')
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "scripts.privacy_gate",
+            "--numprocesses=2",
+            "--dist=worksteal",
+            "--max-worker-restart=0",
+            "-q",
+            *args,
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(root), "PYTEST_ADDOPTS": ""},
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+    assert result.returncode == (0 if fault == "none" else 1), result.stdout
+    if fault != "none":
+        assert "Privacy gate failed" in result.stdout
+        assert REQUIRED[0] in result.stdout
