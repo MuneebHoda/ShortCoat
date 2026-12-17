@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="470" viewBox="0 0 600 470">
+  <title>A medical student practising a spoken interview at her laptop</title>
+  <defs>
+    <linearGradient id="sky" x2=".9" y2=".8">
+      <stop stop-color="#edf6ff"/>
+      <stop offset="1" stop-color="#c5dcff"/>
+    </linearGradient>
+    <linearGradient id="computer" x2=".8" y2="1">
+      <stop stop-color="#467bff"/>
+      <stop offset="1" stop-color="#1846bf"/>
+    </linearGradient>
+    <linearGradient id="coat">
+      <stop stop-color="#e4efff"/>
+      <stop offset=".6" stop-color="#fff"/>
+      <stop offset="1" stop-color="#edf4ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M78 397C5 289 58 144 168 80 270 21 449 22 521 147 570 233 560 350 532 415H94Z"/>
+  <circle cx="205" cy="126" r="62" fill="#ffdb88"/>
+  <g fill="#fff" opacity=".84">
+    <path d="M42 172h184q-7-19-33-16c-11-29-49-31-65-8q-24-6-34 13-40-7-52 11"/>
+    <path d="M130 84h80q-2-9-16-8-12-22-34-5-22-4-30 13"/>
+  </g>
+  <path d="M65 358q34-62 104-58 57-82 143-46 60-46 142-7 51 19 93-1v160H88Z" fill="#b5d6fd"/>
+  <!-- Leaves behind the desk -->
+  <path fill="#61b9af" d="M471 370q-27-119 51-173 16 85-51 173m6 6q20-96 94-102-13 79-94 102"/>
+  <path fill="#268e89" d="M500 385q33-67 86-55-4 40-86 55m-17-6q-25-66-1-109 30 55 1 109"/>
+  <g fill="none" stroke="#166c79" stroke-width="2.4" stroke-linecap="round">
+    <path d="M503 252q-33 71-24 156m63-112q-47 50-60 110m80-59q-40 14-68 54"/>
+  </g>
+  <!-- Hair, neck and profile -->
+  <g fill="#112747">
+    <path d="M363 99c-7-22 6-50 26-50 3-25 42-35 55-16 27-5 44 14 42 35 22 24 5 56-14 58-14 28-56 30-81 7Z"/>
+    <path d="M294 135c-10-44 26-70 60-66 32-20 75 2 85 33 24 18 20 65 0 83-3 20-24 33-44 34l-79-52Z"/>
+  </g>
+  <path d="M387 65q49-5 64 43" fill="none" stroke="#22aca2" stroke-width="8" stroke-linecap="round"/>
+  <path fill="#b96243" d="M341 213l63-33-1 44 17 18-52 79-52-52 25-14Z"/>
+  <path fill="#8b412c" d="M341 214l48-27q-6 48-48 61Z"/>
+  <path fill="#d7845a" d="M306 115q-14 18-12 47l-15 23q-3 6 12 8l3 15q5 27 25 25 39-3 56-39 18 4 25-16 6-18-8-22-10-3-18 8l-6-24Z"/>
+  <path fill="#112747" d="M291 137q-9-33 25-48l60-5 40 47-21 24q-15-4-20 19-11-13-11-31-34 4-49-24-3 12-24 18Z"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M302 152q7-5 16 0" stroke="#42282a" stroke-width="4"/>
+    <path d="M302 163q7 4 14-1" stroke="#192440" stroke-width="3"/>
+    <path d="M294 201q11 3 19-5" stroke="#752f2e" stroke-width="3"/>
+    <path d="M384 174q7-10 9-1" stroke="#a54f37" stroke-width="3"/>
+    <path d="M439 53q26-3 28 24m-136 26q10-18 32-14m61 44q6 6 4 17" stroke="#284168" stroke-width="5"/>
+  </g>
+  <ellipse cx="327" cy="183" rx="12" ry="6" fill="#d57051"/>
+  <circle cx="385" cy="191" r="5" fill="#ffdc80"/>
+  <!-- Scrubs and white coat -->
+  <path fill="#087b80" d="M332 247l24 35 51-54 45 122-52 61H269Z"/>
+  <path fill="none" stroke="#085d66" stroke-width="8" d="M330 253l25 39 54-57"/>
+  <path fill="url(#coat)" stroke="#adcaf4" stroke-width="2" d="M211 411l45-113c8-20 29-27 56-37l28-26-18 84 5 92Zm123 0 37-109 35-83 37 28c35 9 52 26 59 63l15 83q3 18-18 18Z"/>
+  <path fill="#cddffa" d="M340 235l-44 57 17 6-24 23 38 90-4-91Zm66-16-21 71 29-7-7 17 19 12-92 99 37-109Z"/>
+  <path d="M393 234q54-4 54 81m-133-56q-39 17-40 70" fill="none" stroke="#163664" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="447" cy="321" r="16" fill="#193b67"/>
+  <circle cx="447" cy="321" r="10" fill="#a4bfea"/>
+  <circle cx="447" cy="321" r="6" fill="#edf5ff"/>
+  <path fill="#d7845a" d="M385 403l-81-19-40-1-40 19 15 9h148Z"/>
+  <path fill="url(#coat)" stroke="#adcaf4" stroke-width="2" d="M470 299l-8 58-103 10-13 44h151q21 0 20-22l-13-67"/>
+  <path d="M375 368l-12 42m98-54 19 3" stroke="#adcaf4" fill="none" stroke-width="2"/>
+  <!-- Speech waveform -->
+  <path fill="#b2cff8" d="M99 209a18 18 0 0 1 18-18h110a18 18 0 0 1 18 18v49q0 18-18 18h-6l1 14-25-14h-80q-18 0-18-18Z"/>
+  <path fill="#fff" d="M97 203a18 18 0 0 1 18-18h110a18 18 0 0 1 18 18v49q0 18-18 18h-6l1 14-25-14h-80q-18 0-18-18Z"/>
+  <path d="M120 224v7m10-14v21m10-30v39m10-30v21m10-15v9m10-25v40m10-47v55m10-40v25m10-20v15m10-24v33m10-20v7" stroke="#2563eb" fill="none" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M255 202l8 1m-5-18 6 5m-9 28 7-5" stroke="#108782" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Laptop and desk -->
+  <rect x="23" y="413" width="552" height="6" rx="3" fill="#17396b"/>
+  <path fill="#17396b" d="M37 294h184q7 0 10 9l33 98h66q5 0 5 5t-7 7H75Z"/>
+  <path fill="url(#computer)" d="M36 294h174q9 0 12 9l33 102H68L30 304q-3-10 6-10Z"/>
+  <path fill="#fff" opacity=".92" d="M131 338h7l3 9h9l2 7h-9l3 9h-7l-3-9h-9l-2-7h9Z"/>
+  <path d="M64 431h211m158 0h89" stroke="#d9e8fe" stroke-width="4" stroke-linecap="round"/>
+</svg>
