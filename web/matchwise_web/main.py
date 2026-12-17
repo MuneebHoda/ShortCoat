@@ -2,12 +2,13 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from matchwise_core.instructions import (
     DEVELOPMENT_SPECIALTIES,
@@ -18,6 +19,7 @@ from matchwise_core.instructions import (
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from . import _revision
 from .admin.routes import add_admin_routes
 from .admin.service import AdminService
 from .allowance.routes import add_allowance_routes
@@ -252,7 +254,10 @@ def create_app(
     application.add_middleware(AccessLogMiddleware)
 
     @application.get("/api/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
+    def health(response: Response) -> HealthResponse:
+        sha = _revision.GIT_SHA
+        if sha is not None and re.fullmatch(r"[0-9a-f]{40}", sha):
+            response.headers["X-ShortCoat-Revision"] = sha
         return HealthResponse()
 
     @application.get("/api/config", response_model=PublicConfig)

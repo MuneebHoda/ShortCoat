@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from .common import ReleaseError
 from .manifest import verify
+from .run import web_ready
 from .supervisor import Child, process_environment, supervise
 
 
@@ -34,7 +35,7 @@ def unpack_wheels(root: Path, site: Path) -> None:
 
 
 def smoke(root: Path, sha: str) -> None:
-    verify(root, sha)
+    manifest = verify(root, sha)
     with tempfile.TemporaryDirectory(prefix="shortcoat-smoke-") as directory:
         site = Path(directory)
         unpack_wheels(root, site)
@@ -75,11 +76,7 @@ def smoke(root: Path, sha: str) -> None:
                 return error.code, error.read()
 
         def ready() -> bool:
-            try:
-                status, _ = get("/api/health")
-            except (urllib.error.URLError, TimeoutError):
-                return False
-            if status != 200:
+            if not web_ready(port, manifest.git_sha):
                 return False
             for route, expected in (
                 ("/api/config", 200),

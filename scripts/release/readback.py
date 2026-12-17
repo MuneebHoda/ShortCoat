@@ -1,0 +1,126 @@
+"""Check published web and worker revisions against a verified private handoff."""
+
+import argparse
+import json
+import re
+import tomllib
+from http.client import HTTPException, HTTPSConnection
+from pathlib import Path
+from typing import Never
+from urllib.parse import urlsplit
+
+from .agent_image import AgentBuild, load_build
+from .common import ReleaseError, command
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ReleaseError("ambiguous_evidence")
+    return fields
+
+
+def check_web(origin: str, sha: str) -> None:
+    # Validate the raw input first. URL parsing alone may discard control characters.
+    if not re.fullmatch(r"https://(?:[A-Za-z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]{1,5})?/?", origin):
+        raise ReleaseError("invalid_origin")
+    url = urlsplit(origin)
+    if not url.hostname or url.port == 0:
+        raise ReleaseError("invalid_origin")
+    # One direct TLS request, no proxy, redirects, cookies or credential lookup.
+    connection = HTTPSConnection(url.hostname, url.port, timeout=10)
+    try:
+        connection.request("GET", "/api/health", headers={"Cache-Control": "no-cache"})
+        with connection.getresponse() as response:
+            if response.status != 200 or response.getheader("X-ShortCoat-Revision") != sha:
+                raise ReleaseError("web_revision_unverified")
+            body = response.read(1025)
+            if len(body) > 1024 or json.loads(body, object_pairs_hook=_unique_fields) != {
+                "status": "ok"
+            }:
+                raise ReleaseError("web_health_unverified")
+    finally:
+        connection.close()
+
+
+def _validate_config(config: Path) -> None:
+    # Never let the CLI fall back to interactive selection or a default target.
+    if not config.is_file() or config.name.startswith("-"):
+        raise ReleaseError("invalid_worker_config")
+    with config.open("rb") as source:
+        settings = tomllib.load(source)
+    for section, key in (("project", "subdomain"), ("agent", "id")):
+        group = settings.get(section)
+        value = group.get(key) if isinstance(group, dict) else None
+        if not isinstance(value, str) or not value.strip():
+            raise ReleaseError("invalid_worker_config")
+
+
+def check_worker(config: Path, build: AgentBuild) -> None:
+    output = command(
+        ["lk", "--config", config.name, "--yes", "--quiet", "agent", "versions", "--json"],
+        config.parent,
+        timeout=30,
+    )
+    data = json.loads(output, object_pairs_hook=_unique_fields)
+    if not isinstance(data, dict) or not isinstance(data.get("versions"), list):
+        raise ReleaseError("invalid_versions")
+    active = []
+    for row in data["versions"]:
+        if not isinstance(row, dict):
+            raise ReleaseError("invalid_version")
+        # Historical rows can omit both flags. Reject conflicting or non-boolean markers.
+        if row.get("active", False) is False and row.get("current", False) is False:
+            continue
+        if row.get("active") is not True or row.get("current") is not True:
+            raise ReleaseError("ambiguous_worker")
+        active.append(row)
+    if len(active) != 1:
+        raise ReleaseError("ambiguous_worker")
+    worker = active[0]
+    attributes = worker.get("attributes")
+    version = worker.get("version")
+    if (
+        worker.get("status") != "Available"
+        or not isinstance(version, str)
+        or not version.strip()
+        or not isinstance(attributes, dict)
+        or attributes.get("git_commit") != build.git_sha
+        or attributes.get("instruction_version") != build.instruction_version
+    ):
+        raise ReleaseError("worker_revision_unverified")
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        # argparse otherwise echoes unexpected arguments, including private URLs.
+        self.exit(2, "readback: invalid_arguments\n")
+
+
+def main() -> int:
+    parser = _Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--sha", required=True)
+    parser.add_argument("--origin", required=True)
+    parser.add_argument("--lk-config", required=True, type=Path)
+    parser.add_argument("--agent-build", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        build = load_build(args.agent_build)
+        if (
+            build.format_version != 1
+            or build.git_sha != args.sha
+            or not re.fullmatch(r"[A-Za-z0-9._+-]{1,64}", build.instruction_version)
+        ):
+            raise ReleaseError("invalid_build")
+        _validate_config(args.lk_config)
+        check_web(args.origin, build.git_sha)
+        check_worker(args.lk_config, build)
+    except (ReleaseError, HTTPException, OSError, ValueError, RecursionError):
+        print("readback: verification_failed")
+        return 1
+    print("readback: web_and_worker_verified")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
