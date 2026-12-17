@@ -10,6 +10,10 @@ worker change, follow [component releases](COMPONENT_RELEASES.md). First
 prove that the three packages reproduce a verified coordinated baseline.
 The commands below continue to require the same web and worker revision.
 
+For a website with **all interviews locked**, use the separate
+[paused web procedure](PUBLIC_PAUSED_ACCESS.md). Its handoff and readback
+require `--public-paused` and never select or certify a worker.
+
 ## Gather independent evidence
 
 For each of the reviewed candidate and the previous known-good release, verify

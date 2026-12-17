@@ -14,7 +14,7 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .common import ReleaseError, command
+from .common import ReleaseError, clean_environment, command
 from .manifest import verify
 from .preflight import STAGING_BLOCKERS
 from .public_synthetic import REVISION_KEYS, PublicProfile, probe_headers
@@ -29,6 +29,22 @@ _LIVE_REQUIRED = {
     "MOCK_MODE": "false",
     "DEV_AUDIO_ENABLED": "false",
     "AVATAR_MODE": "none",
+}
+
+# This process serves invitations and aggregate metrics. It has no agent, model,
+# planner or room credentials and cannot be upgraded by changing a feature flag.
+_PAUSED_SETTINGS = {
+    *_LIVE_REQUIRED,
+    "DATABASE_URL",
+    "PUBLIC_ORIGIN",
+    "AUTH_MODE",
+    "SESSION_SECRET",
+    "EMAIL_HASH_SECRET",
+    "PILOT_CODE_SECRET",
+    "PILOT_CODE_VERSION",
+    "PILOT_ALLOWED_EMAILS",
+    "ADMIN_EMAILS",
+    "MAX_CONCURRENT_INTERVIEWS",
 }
 
 
@@ -110,7 +126,7 @@ def public_web_environment(
     if (
         source.get("SHORTCOAT_PRIVATE_SYNTHETIC")
         or environment.get("AUTH_MODE", "code") != "code"
-        or not environment.get("AGENT_SHARED_SECRET", "").strip()
+        or (profile != "public-paused" and not environment.get("AGENT_SHARED_SECRET", "").strip())
     ):
         raise ReleaseError("conflicting_pilot_configuration")
     if profile == "public-synthetic":
@@ -122,11 +138,16 @@ def public_web_environment(
         staff = {normalize_email(e) for e in environment.get("ADMIN_EMAILS", "").split(",")}
     except ValueError:
         raise ReleaseError("invalid_invitation_configuration") from None
-    if profile == "public-production" and not staff.issubset(invited):
+    if profile != "public-synthetic" and not staff.issubset(invited):
         raise ReleaseError("uninvited_staff")
     if not (invited & staff) or not (invited - staff):
         raise ReleaseError("invited_student_and_staff_required")
     probe_headers(source, sha, environment.get("PUBLIC_ORIGIN", ""), profile=profile)
+    if profile == "public-paused":
+        environment = clean_environment() | {
+            key: environment[key] for key in _PAUSED_SETTINGS if key in environment
+        }
+        environment.update(SETUP_PLANNER_ENABLED="false", EYE_TRACKING_ENABLED="false")
     environment[REVISION_KEYS[profile]] = sha
     environment["SHORTCOAT_HEALTH_TOKEN"] = source["SHORTCOAT_HEALTH_TOKEN"]
     return environment
@@ -138,6 +159,10 @@ def public_synthetic_app() -> "FastAPI":
 
 def public_production_app() -> "FastAPI":
     return _public_app("public-production")
+
+
+def public_paused_app() -> "FastAPI":
+    return _public_app("public-paused")
 
 
 def _public_app(profile: PublicProfile) -> "FastAPI":
@@ -152,9 +177,15 @@ def _public_app(profile: PublicProfile) -> "FastAPI":
     if _revision.GIT_SHA is None:
         raise ReleaseError("missing_public_pilot_revision")
     env = public_web_environment(os.environ, _revision.GIT_SHA, profile=profile)
+    if profile == "public-paused":
+        from .paused import check_paused
+
+        check_paused(env)
     host = env["PUBLIC_ORIGIN"].removeprefix("https://")
     return create_app(
-        public_pilot=(host, SecretStr(env["SHORTCOAT_HEALTH_TOKEN"])), public_profile=profile
+        public_pilot=(host, SecretStr(env["SHORTCOAT_HEALTH_TOKEN"])),
+        public_profile=profile,
+        environ=env if profile == "public-paused" else None,
     )
 
 
@@ -215,6 +246,8 @@ def main() -> int:
     try:
         root = args.release.resolve()
         manifest = verify(root, args.expected_sha)
+        if args.profile != "public-paused" and REVISION_KEYS["public-paused"] in os.environ:
+            raise ReleaseError("conflicting_paused_configuration")
         # Clear these fixed codes only by reviewed changes (runbook section 1).
         if args.profile in {"staging", "public-production"} and STAGING_BLOCKERS:
             reason = "staging_blocked" if args.profile == "staging" else "public_production_blocked"
@@ -225,6 +258,10 @@ def main() -> int:
         if profile is not None:
             _verify_installed(root)
             environment = public_web_environment(os.environ, manifest.git_sha, profile=profile)
+            if profile == "public-paused":
+                from .paused import check_paused
+
+                check_paused(environment)
             headers = probe_headers(
                 environment, manifest.git_sha, environment["PUBLIC_ORIGIN"], profile=profile
             )

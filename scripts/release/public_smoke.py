@@ -49,8 +49,8 @@ def check_public_package(web: Path, sha: str, *, profile: "PublicProfile") -> No
 
 
 def _probe(sha: str, profile: "PublicProfile") -> None:
-    # Import the package only inside the isolated subprocess. Do not start the
-    # production lifespan, connect to a database, or send a network request.
+    # Import the package only inside the isolated subprocess. No real settings,
+    # database connection or vendor access are used by this rehearsal.
     from fastapi.testclient import TestClient
     from matchwise_web import _revision, public_pilot
 
@@ -68,8 +68,7 @@ def _probe(sha: str, profile: "PublicProfile") -> None:
     token = secrets.token_hex(32)
     # Keep expectations independent of the package under test. Use a reserved
     # domain outside the pilot allowlist to detect a synthetic-only fallback.
-    production = profile == "public-production"
-    domain = "school.example" if production else "example.test"
+    domain = "example.test" if profile == "public-synthetic" else "school.example"
     os.environ.update(
         APP_ENV="production",
         MOCK_MODE="false",
@@ -82,6 +81,31 @@ def _probe(sha: str, profile: "PublicProfile") -> None:
         AGENT_SHARED_SECRET=secrets.token_hex(32),
         SHORTCOAT_HEALTH_TOKEN=token,
     )
+    if profile == "public-paused":
+        from scripts.release import paused
+
+        if Path(paused.__file__).resolve() != web / "scripts/release/paused.py":
+            raise ReleaseError("paused_package_source_mismatch")
+        os.environ.update(
+            SHORTCOAT_PUBLIC_PAUSED_SHA=sha,
+            DATABASE_URL="postgresql://127.0.0.1/fictional?sslmode=verify-full",
+            SESSION_SECRET=secrets.token_hex(32),
+            EMAIL_HASH_SECRET=secrets.token_hex(32),
+            PILOT_CODE_SECRET=secrets.token_hex(32),
+        )
+        # Simulate the two read-only observations only in this disposable process.
+        # Running the actual CLI or factory never accepts a pause flag as evidence.
+        with patch.object(paused, "check_paused", autospec=True) as observation:
+            environment = _launch_environment(web, sha, profile)
+            observation.assert_called_once_with(environment)
+            observation.reset_mock()
+            with patch.dict(os.environ, environment, clear=True):
+                app = run.public_paused_app()
+                observation.assert_called_once_with(environment)
+                with TestClient(app, base_url=origin, follow_redirects=False) as client:
+                    _check_routes(client, sha, token, profile)
+        return
+    production = profile == "public-production"
     pin = "SHORTCOAT_PUBLIC_PRODUCTION_SHA" if production else "SHORTCOAT_PUBLIC_SYNTHETIC_SHA"
     os.environ[pin] = sha
     environment = _launch_environment(web, sha, profile)
@@ -135,9 +159,7 @@ def _launch_environment(
         "-B",
         "-m",
         "uvicorn",
-        "scripts.release.run:public_production_app"
-        if profile == "public-production"
-        else "scripts.release.run:public_synthetic_app",
+        f"scripts.release.run:{profile.replace('-', '_')}_app",
         "--factory",
         "--host",
         "0.0.0.0",
@@ -167,7 +189,8 @@ def _check_routes(
         ):
             raise ReleaseError("public_homepage_missing")
     denied = client.get("/api/health")
-    private = client.get("/interview")
+    paused = profile == "public-paused"
+    private = client.get("/setup" if paused else "/interview")
     if (
         denied.status_code != 401
         or "X-ShortCoat-Revision" in denied.headers
@@ -175,9 +198,26 @@ def _check_routes(
         or private.status_code != 303
         or private.headers.get("location") != "/sign-in"
         or client.get("/", headers={"Host": "wrong.example.test"}).status_code != 403
-        or client.post("/internal/events", headers=operator).status_code != 401
+        or client.post("/internal/events", headers=operator).status_code != (404 if paused else 401)
     ):
         raise ReleaseError("public_boundary_unverified")
+    if paused:
+        config = client.get("/api/config")
+        if (
+            config.status_code != 200
+            or config.headers.get("X-ShortCoat-Interviews") != "paused"
+            or config.headers.get("Cache-Control") != "no-store"
+            or client.get("/api/auth/me").status_code != 401
+            or client.get("/api/admin/admission").status_code != 401
+            or client.get("/api/allowance").status_code != 404
+            or client.get("/interview").status_code != 404
+            or any(
+                client.post(path, headers={"Origin": str(client.base_url).rstrip("/")}).status_code
+                != 404
+                for path in ("/api/admin/admission", "/api/cv/parse", "/api/interview/start")
+            )
+        ):
+            raise ReleaseError("pause_unverified")
     health = client.get("/api/health", headers=operator)
     if (
         health.status_code != 200
@@ -191,7 +231,9 @@ def _check_routes(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("sha")
-    parser.add_argument("profile", choices=["public-synthetic", "public-production"])
+    parser.add_argument(
+        "profile", choices=["public-synthetic", "public-production", "public-paused"]
+    )
     args = parser.parse_args()
     _probe(args.sha, args.profile)
     print(_SUCCESS)

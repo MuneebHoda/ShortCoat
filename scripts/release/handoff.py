@@ -163,9 +163,17 @@ def prepare(
                 raise ReleaseError("public_installer_mismatch")
             check_public_package(web, current.sha, profile=profile)
             check_public_package(old_web, previous.sha, profile=profile)
-        rollback.rehearse(
-            web, current.sha, old_web, previous.sha, worker_contexts=(worker, old_worker)
-        )
+        if profile == "public-paused":
+            # Verify the complete candidate evidence above. Neither direction of
+            # this web-only handoff can supply a worker update.
+            for path in (worker, old_worker):
+                (path.parent / "agent-build.json").unlink()
+                path.rename(work / f"{path.parent.name}-worker")
+            rollback.rehearse(web, current.sha, old_web, previous.sha)
+        else:
+            rollback.rehearse(
+                web, current.sha, old_web, previous.sha, worker_contexts=(worker, old_worker)
+            )
         ready.rename(output)
 
 

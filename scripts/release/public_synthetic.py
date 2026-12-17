@@ -7,10 +7,12 @@ from typing import Literal
 
 from .common import ReleaseError
 
-PublicProfile = Literal["public-synthetic", "public-production"]
+CoordinatedProfile = Literal["public-synthetic", "public-production"]
+PublicProfile = Literal[CoordinatedProfile, "public-paused"]
 REVISION_KEYS: dict[PublicProfile, str] = {
     "public-synthetic": "SHORTCOAT_PUBLIC_SYNTHETIC_SHA",
     "public-production": "SHORTCOAT_PUBLIC_PRODUCTION_SHA",
+    "public-paused": "SHORTCOAT_PUBLIC_PAUSED_SHA",
 }
 
 _LABEL = r"(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -39,6 +41,11 @@ def probe_headers(
     ):
         raise ReleaseError("public_probe_target_invalid")
     token = source.get("SHORTCOAT_HEALTH_TOKEN", "")
+    extra_keys = (
+        ("LIVEKIT_API_KEY", "SONIOX_API_KEY", "BOSTON_HEALTH_AI_API_KEY")
+        if profile == "public-paused"
+        else ()
+    )
     if not re.fullmatch(r"[0-9a-f]{64}", token) or any(
         token == source.get(key)
         for key in (
@@ -48,6 +55,7 @@ def probe_headers(
             "EMAIL_HASH_SECRET",
             "LIVEKIT_API_SECRET",
             "ANTHROPIC_API_KEY",
+            *extra_keys,
         )
     ):
         raise ReleaseError("public_probe_credential_invalid")

@@ -16,7 +16,7 @@ from .common import ReleaseError, digest
 from .frontend_readback import check_frontend
 from .manifest import GitSha, Hash, Manifest, compatible, payload_files, save_manifest, verify
 from .public_smoke import check_public_package
-from .public_synthetic import PublicProfile
+from .public_synthetic import CoordinatedProfile
 from .routing import COMPONENTS, Component
 
 
@@ -30,7 +30,7 @@ class Pin(BaseModel):
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    profile: PublicProfile
+    profile: CoordinatedProfile
     frontend: Pin
     backend: Pin
     worker: Pin

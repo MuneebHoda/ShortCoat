@@ -91,6 +91,9 @@ class AllowanceService:
     async def admission(self) -> AdmissionStatus:
         return await self._call(self.store.admission)
 
+    async def locked_admission(self) -> AdmissionStatus:
+        return await self._call(self.store.locked_admission)
+
     async def set_admission(self, paused: bool) -> AdmissionStatus:
         """Callers must already have verified the current admin policy (#109)."""
         return await self._call(lambda: self.store.set_admission(paused))

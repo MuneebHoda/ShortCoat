@@ -11,6 +11,11 @@ compatibility, readback and recovery checks on a single-component update.
 The coordinated procedure below remains mandatory for first adoption and
 shared changes. All access, privacy and operator approvals still apply.
 
+The [paused web release](PUBLIC_PAUSED_ACCESS.md) is limited to public pages,
+invited sign-in and staff aggregates on the existing site. It keeps all
+interviews locked. The coordinated procedure below still governs first
+activation of interviews and any later return to live practice.
+
 Owner approval to implement #48 was relayed to the coding agent on 2026-11-11.
 On 2026-11-12 the owner (Taha Nasim) recorded decisions D1 to D6 in
 [decisions](DECISIONS.md#release-and-pilot-operations): hosting Option A,

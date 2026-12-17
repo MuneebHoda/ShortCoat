@@ -129,11 +129,13 @@ function defaultFilters(): Filters {
 
 function Tools({
   client,
+  paused,
   failure,
   lock,
   clearFailure,
 }: {
   client: AdminClient;
+  paused: boolean;
   failure: (error: unknown) => void;
   lock: (value: boolean) => void;
   clearFailure: () => void;
@@ -260,66 +262,70 @@ function Tools({
           </p>
         )}
       </form>
-      <form
-        aria-labelledby="grant-title"
-        onSubmit={(event) => void grant(event)}
-      >
-        <h2 id="grant-title">Session grants</h2>
-        <p>
-          Give an extra interview to an invited participant who has already
-          signed in.
-        </p>
-        <label htmlFor="grant-email">Email for extra interview</label>
-        <input
-          id="grant-email"
-          type="email"
-          autoComplete="off"
-          maxLength={254}
-          required
-          value={grantEmail}
-          disabled={grantState !== "ready"}
-          onChange={(event) => setGrantEmail(event.target.value)}
-        />
-        <button
-          type="submit"
-          disabled={grantState === "pending" || grantState === "done"}
+      {!paused && (
+        <form
+          aria-labelledby="grant-title"
+          onSubmit={(event) => void grant(event)}
         >
-          {grantState === "pending"
-            ? "Granting…"
-            : grantState === "retry"
-              ? "Retry the same grant"
-              : "Grant one more interview"}
-        </button>
-        {grantState === "retry" && (
+          <h2 id="grant-title">Session grants</h2>
           <p>
-            Outcome not confirmed. Retry uses the same request ID and recipient.
+            Give an extra interview to an invited participant who has already
+            signed in.
           </p>
-        )}
-        {grantState === "done" && (
+          <label htmlFor="grant-email">Email for extra interview</label>
+          <input
+            id="grant-email"
+            type="email"
+            autoComplete="off"
+            maxLength={254}
+            required
+            value={grantEmail}
+            disabled={grantState !== "ready"}
+            onChange={(event) => setGrantEmail(event.target.value)}
+          />
           <button
-            type="button"
-            onClick={() => {
-              action.current = null;
-              setGrantEmail("");
-              setGrantState("ready");
-              setNotice("");
-            }}
+            type="submit"
+            disabled={grantState === "pending" || grantState === "done"}
           >
-            Prepare another grant
+            {grantState === "pending"
+              ? "Granting…"
+              : grantState === "retry"
+                ? "Retry the same grant"
+                : "Grant one more interview"}
           </button>
-        )}
-        {notice && (
-          <p className="admin-result" role="status">
-            {notice}
-          </p>
-        )}
-      </form>
+          {grantState === "retry" && (
+            <p>
+              Outcome not confirmed. Retry uses the same request ID and
+              recipient.
+            </p>
+          )}
+          {grantState === "done" && (
+            <button
+              type="button"
+              onClick={() => {
+                action.current = null;
+                setGrantEmail("");
+                setGrantState("ready");
+                setNotice("");
+              }}
+            >
+              Prepare another grant
+            </button>
+          )}
+          {notice && (
+            <p className="admin-result" role="status">
+              {notice}
+            </p>
+          )}
+        </form>
+      )}
     </div>
   );
 }
 
 type DashboardProps = {
   preview?: boolean;
+  paused?: boolean;
   client?: AdminClient;
   onAccessDenied?: () => void;
 };
@@ -330,13 +336,14 @@ export function AdminDashboard(props: DashboardProps) {
 
 function DashboardView({
   preview = false,
+  paused = false,
   client: supplied,
   onAccessDenied,
 }: DashboardProps) {
   const [client] = useState(() => supplied ?? createAdminClient());
   const synthetic = import.meta.env.DEV && preview;
   const [view, setView] = useState<"access" | "reports" | "admission">(
-    synthetic ? "reports" : "access",
+    synthetic || paused ? "reports" : "access",
   );
   const [draft, setDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
@@ -440,24 +447,32 @@ function DashboardView({
           <nav className="admin-nav" aria-label="Dashboard sections">
             {(
               [
-                ["access", "Access & grants"],
+                ["access", paused ? "Invitations" : "Access & grants"],
                 ["reports", "Reports & analytics"],
                 ["admission", "Interview availability"],
               ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={view === key}
-                disabled={grantLocked && key !== view}
-                onClick={() => openView(key)}
-              >
-                {label}
-              </button>
-            ))}
+            )
+              .filter(([key]) => !paused || key !== "admission")
+              .map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={view === key}
+                  disabled={grantLocked && key !== view}
+                  onClick={() => openView(key)}
+                >
+                  {label}
+                </button>
+              ))}
           </nav>
         )}
       </div>
+      {paused && (
+        <p className="admin-banner" role="status">
+          <strong>Interviews are paused.</strong> You can generate sign-in codes
+          for invited students. They can sign in, but cannot start interviews.
+        </p>
+      )}
       {synthetic && (
         <p className="admin-banner">
           Synthetic development data. Filters, exports and pilot tools are
@@ -490,12 +505,13 @@ function DashboardView({
       {!denied && view === "access" && (
         <Tools
           client={client}
+          paused={paused}
           failure={failure}
           lock={setGrantLocked}
           clearFailure={() => setError(null)}
         />
       )}
-      {!denied && view === "admission" && (
+      {!denied && !paused && view === "admission" && (
         <AdmissionPanel client={client} failure={failure} />
       )}
       {!denied && view === "reports" && (
@@ -558,7 +574,7 @@ function DashboardView({
             <button type="submit" disabled={loading || synthetic}>
               Apply filters
             </button>
-            {data && (
+            {data && !paused && (
               <button
                 className="admin-export"
                 type="button"

@@ -6,9 +6,10 @@ import { mockConfig } from "./mock";
 const safeError = "Application configuration is unavailable.";
 const confidentialCanary = "synthetic-confidential-content-never-return";
 
-function respond(value: unknown = mockConfig) {
+function respond(value: unknown = mockConfig, headers = new Headers()) {
   const fetch = vi.fn().mockResolvedValue({
     ok: true,
+    headers,
     json: async () => value,
   });
   vi.stubGlobal("fetch", fetch);
@@ -131,9 +132,23 @@ describe("public configuration client", () => {
     await expect(createConfigClient().load()).rejects.toThrow(safeError);
   });
 
+  it("reads the interview pause only from the response header", async () => {
+    respond(mockConfig, new Headers({ "X-ShortCoat-Interviews": "paused" }));
+    expect(await createConfigClient().load()).toEqual({
+      ...mockConfig,
+      interviewsPaused: true,
+    });
+    respond(
+      mockConfig,
+      new Headers({ "X-ShortCoat-Interviews": "paused, open" }),
+    );
+    await expect(createConfigClient().load()).rejects.toThrow(safeError);
+  });
+
   it.each([
     null,
     [],
+    { ...mockConfig, interviewsPaused: true },
     { ...mockConfig, appName: " " },
     { ...mockConfig, personaName: 1 },
     { ...mockConfig, privatePrompt: confidentialCanary },

@@ -98,29 +98,13 @@ async def _safe(operation: Callable[[], Awaitable[Response]]) -> Response:
     return response
 
 
-def add_admin_routes(application: FastAPI) -> None:
+def add_admin_routes(application: FastAPI, *, paused: bool = False) -> None:
     @application.get("/api/admin/metrics", include_in_schema=False)
     async def metrics(request: Request) -> Response:
         async def operation() -> Response:
             await _admin(request)
             result = await run_in_threadpool(_service(request).dashboard, _filters(request))
             return JSONResponse(result.model_dump(mode="json", by_alias=True), headers=HEADERS)
-
-        return await _safe(operation)
-
-    @application.get("/api/admin/export.csv", include_in_schema=False)
-    async def export(request: Request) -> Response:
-        async def operation() -> Response:
-            await _admin(request)
-            result = await run_in_threadpool(_service(request).dashboard, _filters(request))
-            return Response(
-                export_csv(result),
-                media_type="text/csv; charset=utf-8",
-                headers=HEADERS
-                | {
-                    "Content-Disposition": 'attachment; filename="shortcoat-aggregates.csv"',
-                },
-            )
 
         return await _safe(operation)
 
@@ -151,8 +135,28 @@ def add_admin_routes(application: FastAPI) -> None:
 
         async def operation() -> Response:
             await _admin(request)
-            status = await _allowance(request).admission()
+            service = _allowance(request)
+            status = await service.locked_admission() if paused else await service.admission()
             return JSONResponse(status.model_dump(mode="json", by_alias=True), headers=HEADERS)
+
+        return await _safe(operation)
+
+    if paused:
+        return
+
+    @application.get("/api/admin/export.csv", include_in_schema=False)
+    async def export(request: Request) -> Response:
+        async def operation() -> Response:
+            await _admin(request)
+            result = await run_in_threadpool(_service(request).dashboard, _filters(request))
+            return Response(
+                export_csv(result),
+                media_type="text/csv; charset=utf-8",
+                headers=HEADERS
+                | {
+                    "Content-Disposition": 'attachment; filename="shortcoat-aggregates.csv"',
+                },
+            )
 
         return await _safe(operation)
 

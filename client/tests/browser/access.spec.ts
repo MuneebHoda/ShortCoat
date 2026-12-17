@@ -49,6 +49,7 @@ const syntheticCode = "Z7XY-W5UV";
 const privateDetail = "SYNTHETIC_PRIVATE_SERVER_DETAIL";
 
 type Scenario = {
+  paused?: boolean;
   authenticated: boolean;
   allowance: Allowance;
   loginStatus: number;
@@ -92,8 +93,14 @@ async function installApi(page: Page, initial: Partial<Scenario> = {}) {
     if (path === "/api/events") {
       scenario.events.push(readAnalyticsType(request));
       json = { schemaVersion: 1, code: "accepted" };
-    } else if (path === "/api/config") json = configuration;
-    else if (path === "/api/auth/me") {
+    } else if (path === "/api/config") {
+      if (scenario.paused)
+        return route.fulfill({
+          headers: { "X-ShortCoat-Interviews": "paused" },
+          json: configuration,
+        });
+      json = configuration;
+    } else if (path === "/api/auth/me") {
       status = scenario.authenticated ? 200 : 401;
       json = scenario.authenticated
         ? { authenticated: true, isAdmin: false }
@@ -174,6 +181,44 @@ async function signIn(page: Page, email = syntheticEmail) {
   await page.getByLabel("Personal code", { exact: true }).fill(syntheticCode);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
+
+test("paused students sign in, revisit and leave without starting setup or sending events", async ({
+  page,
+}) => {
+  const state = await installApi(page, { paused: true });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openSignIn(page);
+  const privacy = page.getByRole("link", { name: "Read the privacy notice" });
+  await expect(privacy).toHaveAttribute("href", "/privacy.html");
+  await signIn(page);
+  const heading = page.getByRole("heading", { name: "Interviews are paused" });
+  await expect(heading).toBeVisible();
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(
+    page.getByRole("link", { name: "Back to home" }),
+  ).toHaveAttribute("href", "/");
+  await expect(privacy).toHaveAttribute("href", "/privacy.html");
+  await expect(page.getByRole("form")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /start|setup|documents/i }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByText("You’re signed out.")).toBeVisible();
+  expect(new Set(state.calls.map(({ path }) => path))).toEqual(
+    new Set([
+      "/api/config",
+      "/api/auth/me",
+      "/api/auth/code",
+      "/api/auth/logout",
+    ]),
+  );
+});
 
 const noticeTitle = "Before you start: how ShortCoat handles your information";
 

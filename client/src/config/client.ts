@@ -20,9 +20,12 @@ export type PublicConfig = Readonly<{
   }>;
 }>;
 
+// The release state travels in a response header, outside the public JSON contract.
+export type LoadedConfig = PublicConfig & { readonly interviewsPaused?: true };
+
 export interface ConfigClient {
   readonly kind: "http" | "development-mock";
-  load(signal?: AbortSignal): Promise<PublicConfig>;
+  load(signal?: AbortSignal): Promise<LoadedConfig>;
 }
 
 const invalidConfig = () =>
@@ -170,9 +173,14 @@ export function createConfigClient(): ConfigClient {
           headers: { Accept: "application/json" },
         });
         if (!response.ok) throw invalidConfig();
+        const state = response.headers.get("X-ShortCoat-Interviews");
+        if (state !== null && state !== "paused") throw invalidConfig();
         const value: unknown = await response.json();
         throwIfAborted(signal);
-        return parseConfig(value);
+        const config = parseConfig(value);
+        return state === "paused"
+          ? { ...config, interviewsPaused: true }
+          : config;
       } catch {
         throwIfAborted(signal);
         throw invalidConfig();
