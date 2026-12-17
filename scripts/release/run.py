@@ -9,9 +9,8 @@ import argparse
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
 from collections.abc import Mapping
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 from .common import ReleaseError, command
@@ -81,12 +80,21 @@ def synthetic_web_environment(source: Mapping[str, str]) -> dict[str, str]:
     return environment
 
 
-def _ready(port: int) -> bool:
+def web_ready(port: int, expected_sha: str) -> bool:
+    """Probe the local child directly, without following redirects or using proxies."""
+    connection = HTTPConnection("127.0.0.1", port, timeout=0.5)
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=0.5) as reply:
-            return bool(reply.status == 200)
-    except (urllib.error.URLError, TimeoutError):
+        connection.request("GET", "/api/health")
+        with connection.getresponse() as reply:
+            if reply.status != 200:
+                return False
+            if reply.headers.get_all("X-ShortCoat-Revision") != [expected_sha]:
+                raise ReleaseError("web_revision_mismatch")
+            return True
+    except (OSError, HTTPException):
         return False
+    finally:
+        connection.close()
 
 
 def _verify_installed(root: Path) -> None:
@@ -113,7 +121,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         root = args.release.resolve()
-        verify(root, args.expected_sha)
+        manifest = verify(root, args.expected_sha)
         if args.profile in {"staging", "synthetic"}:
             # Fixed blocker codes; cleared only by reviewed changes (runbook section 1).
             if args.profile == "staging" and STAGING_BLOCKERS:
@@ -139,7 +147,7 @@ def main() -> int:
                 },
             )
             child = web_child(root, host="127.0.0.1", port=args.port, environment=environment)
-        supervise([child], lambda: _ready(args.port))
+        supervise([child], lambda: web_ready(args.port, manifest.git_sha))
     except (ReleaseError, OSError, ValueError):
         print("release: startup_failed")
         return 1

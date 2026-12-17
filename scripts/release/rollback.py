@@ -10,14 +10,32 @@ from .manifest import compatible, verify
 from .smoke import smoke
 
 
-def rehearse(current: Path, current_sha: str, target: Path, target_sha: str) -> None:
+def rehearse(
+    current: Path,
+    current_sha: str,
+    target: Path,
+    target_sha: str,
+    *,
+    worker_contexts: tuple[Path, Path] | None = None,
+) -> None:
     compatible(verify(current, current_sha), verify(target, target_sha))
     # Never change a deployed/current application path. No database mutation.
     with tempfile.TemporaryDirectory(prefix="shortcoat-rollback-") as directory:
         root = Path(directory)
+        worker = root / "worker"
+        if worker_contexts:
+            worker.symlink_to(worker_contexts[0].resolve(), target_is_directory=True)
         pointer = root / "current"
         pointer.symlink_to(current.resolve(), target_is_directory=True)
         smoke(pointer.resolve(), current_sha)
+        # Rehearse the runbook order on disposable pointers only. Never start a worker.
+        if worker_contexts:
+            previous = worker_contexts[1].resolve(strict=True)
+            staged = root / "next-worker"
+            staged.symlink_to(previous, target_is_directory=True)
+            os.replace(staged, worker)
+            if worker.resolve(strict=True) != previous:
+                raise ReleaseError("rollback_worker_pointer_failed")
         replacement = root / "next"
         replacement.symlink_to(target.resolve(), target_is_directory=True)
         os.replace(replacement, pointer)

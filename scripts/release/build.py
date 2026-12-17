@@ -116,6 +116,9 @@ def build(root: Path, sha: str, destination: Path) -> Path:
         command(["npm", "ci", "--ignore-scripts"], source / "client", environment=environment)
         command(["npm", "run", "build"], source / "client", environment=environment)
         check_public_assets(source / "client/dist", source / "instruction-sets")
+        # Stamp the wheel itself so a stale installation cannot echo the expected SHA.
+        revision = source / "web/matchwise_web/_revision.py"
+        revision.write_text(f'GIT_SHA: str | None = "{sha}"\n')
         payload = temp / "payload"
         payload.mkdir()
         command(
