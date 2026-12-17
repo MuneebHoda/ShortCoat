@@ -207,6 +207,10 @@ def _check_routes(
             config.status_code != 200
             or config.headers.get("X-ShortCoat-Interviews") != "paused"
             or config.headers.get("Cache-Control") != "no-store"
+            or client.get("/api/auth/me").status_code != 401
+            or client.get("/api/admin/admission").status_code != 401
+            or client.get("/api/allowance").status_code != 404
+            or client.get("/interview").status_code != 404
             or any(
                 client.post(path, headers={"Origin": str(client.base_url).rstrip("/")}).status_code
                 != 404

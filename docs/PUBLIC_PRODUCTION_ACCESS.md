@@ -5,6 +5,9 @@ notice and application together. The site can be publicly reachable while
 interviews require an invitation. This change does not authorize enrollment,
 publishing, a live interview or opening admission.
 
+For the earlier web-only stage, see [public access with interviews paused](PUBLIC_PAUSED_ACCESS.md).
+The worker and student interview access described below require a separate release.
+
 ## Who can enter
 
 | Caller | Access |

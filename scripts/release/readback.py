@@ -76,7 +76,7 @@ def check_paused_web(origin: str, candidate: Candidate) -> None:
         work = Path(directory)
         web = work / "web"
         stage(candidate, web, work / "verified", profile="public-paused")
-        # This binds origin to the independently configured host before any I/O.
+        # Bind the origin to the configured host before opening a network connection.
         check_web(origin, candidate.sha, profile="public-paused")
         check_frontend(origin, web / "client/dist")
         for path, status in (

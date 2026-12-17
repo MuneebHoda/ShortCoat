@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+from fastapi.testclient import TestClient
 from matchwise_web import _revision
 
 from scripts.release import handoff, paused, promotion, public_smoke, readback, rollback, run
@@ -110,6 +111,51 @@ def test_child_rechecks_after_successful_parent_observation(
         ):
             run.public_paused_app()
         assert check.call_args_list == [call(child), call(child)]
+
+
+def test_packaged_routes_and_private_boundaries_are_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from matchwise_web.main import create_app
+
+    pages = tmp_path / "public-site"
+    pages.mkdir()
+    (pages / "index.html").write_text('<a href="/admin"></a><a href="/sign-in"></a>practice.svg')
+    (pages / "privacy.html").write_text("Synthetic notice")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets/index-AbCd1234.js").write_text("synthetic")
+    (tmp_path / "index.html").write_text('<script src="/assets/index-AbCd1234.js"></script>')
+    environment = ENV | {
+        "DATABASE_URL": "postgresql://127.0.0.1/fictional",
+        "SESSION_SECRET": "synthetic session",
+        "PILOT_CODE_SECRET": "synthetic code",
+        "EMAIL_HASH_SECRET": "synthetic hash",
+    }
+    monkeypatch.setattr(_revision, "GIT_SHA", SHA)
+    with (
+        patch.dict(os.environ, environment, clear=True),
+        patch.object(paused, "check_paused") as observation,
+        patch(
+            "matchwise_web.main.create_app",
+            side_effect=lambda **kwargs: create_app(frontend_root=tmp_path, **kwargs),
+        ),
+        TestClient(run.public_paused_app(), base_url=ORIGIN, follow_redirects=False) as client,
+    ):
+        observation.assert_called_once()
+        public_smoke._check_routes(client, SHA, TOKEN, "public-paused")
+        get = client.get
+        for path in ("/api/admin/admission", "/api/allowance", "/interview"):
+            with (
+                patch.object(
+                    client,
+                    "get",
+                    side_effect=lambda url, target=path, **kw: get(
+                        "/" if url == target else url, **kw
+                    ),
+                ),
+                pytest.raises(ReleaseError, match="pause_unverified"),
+            ):
+                public_smoke._check_routes(client, SHA, TOKEN, "public-paused")
 
 
 def test_paused_handoff_verifies_both_packages_and_exports_web_only(tmp_path: Path) -> None:
