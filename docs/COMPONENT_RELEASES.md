@@ -124,7 +124,18 @@ and only the affected deployment target.
   runbook for installing and verifying the web package. Keep the worker fixed.
 - For a worker change, use only `worker-context/` and the matching
   `agent-build.json` for that direction. Keep the web deployment fixed.
-  Preserve all existing worker build, identity and drain checks.
+  Bind the hosted worker attributes to that file's `git_sha` and
+  `instruction_version` in each direction. Preserve the worker build,
+  identity and drain checks.
+
+**Admission boundary.** The coordinated `preflight --peer`,
+`preflight --agent-build` and `readback` commands require matching web and
+worker commits. Use `promotion prepare` and `promotion verify` for independent
+evidence. They cannot waive `preflight --staging` or the admission rule in
+[runbook section 5.2](RELEASE_RUNBOOK.md#52-compatibility-rule). A UI update
+can retain a matching API and worker pair. If an API or worker update would
+leave a mixed pair, stop before a live rollout and use a coordinated release
+for real interviews until an owner-approved admission policy covers that pair.
 
 ## Verify and recover
 

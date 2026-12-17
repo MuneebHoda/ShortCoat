@@ -52,9 +52,9 @@ and review of the features being released remain required.
 
 For [component releases](COMPONENT_RELEASES.md), retain the coordinated
 baseline record and attach the three independent pins, both rehearsal results
-and all three readbacks privately. Apply the same-SHA checks to coordinated
-builds. A mixed revision requires the component checks for each direction.
-All staging, privacy and live acceptance requirements still apply.
+and all three readbacks privately. Mixed revisions require the component
+checks for each direction. These checks cannot waive the same-SHA admission
+rule for the API and worker. All staging, privacy and live requirements apply.
 
 - [ ] Built from a clean checkout of the reviewed SHA with the pinned toolchain
       (`scripts.release.build`).
